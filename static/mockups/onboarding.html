@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Create household: Money Matters</title>
+<link rel="stylesheet" href="tokens.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<div class="auth-wrap">
+  <div class="auth-card" style="max-width: 480px;">
+    <div class="brand">Money<span>Matters</span></div>
+    <p class="tagline">Step 1 of 2: tell us about your household.</p>
+    <div class="card">
+      <div class="field">
+        <label for="hh-name">Household name</label>
+        <input id="hh-name" type="text" value="The Jordan Household" readonly>
+      </div>
+      <div class="field">
+        <label for="currency">Base currency</label>
+        <select id="currency">
+          <option selected>GBP</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fy-start">Fiscal year starts</label>
+        <select id="fy-start">
+          <option selected>January</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="label">Your label</label>
+        <select id="label">
+          <option selected>Primary User</option>
+        </select>
+      </div>
+      <button class="btn large" style="width: 100%;" onclick="location.href='onboarding-pots.html'">Continue</button>
+    </div>
+    <p style="text-align: center; font-size: var(--fs-sm); color: var(--muted);">
+      Step 2 sets up your savings pots and invites. Mockup: see <a href="onboarding-pots.html">next step</a>.
+    </p>
+  </div>
+</div>
+</body>
+</html>

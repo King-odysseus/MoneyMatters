@@ -1,0 +1,714 @@
+/* Money Matters mockups: shared design tokens and layout.
+   HeroUI-inspired component styling (soft surfaces, large radii, glassy cards,
+   clear focus rings) driven entirely by CSS variables so a theme is just a
+   different variable set. Themes are chosen by data-theme on <html>
+   ("light" or "dark"); theme.js sets it from localStorage or, when the user
+   has not chosen, from the system colour-scheme preference.
+   Design direction stays midnight-navy + bronze (docs/STATUS.md): bronze is
+   the primary accent, so the primary/secondary/contrast components below are
+   wired to the brand palette rather than to a generic blue.
+   Mockups only: no real features, no data wiring. The same tokens are intended
+   to seed the future tokens.css described in docs/UI_ROADMAP.md UI item 2. */
+
+/* ---------- Light theme ---------- */
+:root {
+  color-scheme: light;
+  /* Base surfaces */
+  --bg: #eef1f8;
+  --surface: #ffffff;
+  --surface-2: #f1f4fb;
+  --border: #dfe5f0;
+  /* Soft gradient behind the whole page */
+  --bg-gradient:
+    radial-gradient(1000px 520px at 12% -10%, rgba(190, 120, 50, 0.12), transparent 60%),
+    radial-gradient(900px 520px at 105% 0%, rgba(90, 120, 200, 0.12), transparent 55%),
+    radial-gradient(700px 420px at 92% 112%, rgba(190, 120, 50, 0.07), transparent 60%),
+    var(--bg);
+  /* Text */
+  --text: #1a2436;
+  --muted: #5d6b84;
+  /* Primary (bronze) */
+  --primary: #a06423;
+  --primary-strong: #7f4d17;
+  --primary-soft: rgba(190, 130, 60, 0.14);
+  /* Contrast: colour that sits on top of --primary fills */
+  --contrast: #ffffff;
+  --bronze: var(--primary);
+  --bronze-bright: var(--primary-strong);
+  --bronze-dim: var(--primary-soft);
+  /* Secondary (slate blue) */
+  --secondary: #3d5a99;
+  --secondary-soft: rgba(61, 90, 153, 0.12);
+  /* Signal colours: negatives must render red per MAIN-05 */
+  --red: #c24141;
+  --red-soft: rgba(194, 65, 65, 0.12);
+  --green: #2e8b62;
+  --green-soft: rgba(46, 139, 98, 0.12);
+  /* Elevation: glassy cards use a translucent surface + soft shadow.
+     Layered (tight contact shadow + wide ambient shadow) so surfaces read
+     as floating above the gradient instead of flat against it. */
+  --glass: rgba(255, 255, 255, 0.72);
+  --shadow-sm: 0 1px 2px rgba(23, 32, 53, 0.05), 0 4px 14px rgba(23, 32, 53, 0.06);
+  --shadow-md: 0 2px 4px rgba(23, 32, 53, 0.05), 0 16px 40px rgba(23, 32, 53, 0.10);
+  --ring: 0 0 0 3px rgba(160, 100, 35, 0.28);
+  /* Type scale */
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.25rem;
+  --fs-xl: 1.75rem;
+  --fs-2xl: 2.25rem;
+  /* Spacing scale (4px base) */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-6: 1.5rem;
+  --sp-8: 2rem;
+  /* HeroUI-ish shape language: generous radii */
+  --radius-sm: 10px;
+  --radius: 14px;
+  --radius-lg: 22px;
+  /* HeroUI-style pill shape for buttons, tabs, chips and badges */
+  --radius-full: 999px;
+}
+
+/* ---------- Dark theme ---------- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1524;
+  --surface: #161f33;
+  --surface-2: #1d2942;
+  --border: #2b3a58;
+  --bg-gradient:
+    radial-gradient(1000px 520px at 12% -10%, rgba(224, 160, 90, 0.10), transparent 60%),
+    radial-gradient(900px 520px at 105% 0%, rgba(90, 120, 200, 0.14), transparent 55%),
+    radial-gradient(700px 420px at 92% 112%, rgba(224, 160, 90, 0.06), transparent 60%),
+    var(--bg);
+  --text: #e9eef7;
+  --muted: #94a2bb;
+  --primary: #e0a05a;
+  --primary-strong: #f0c188;
+  --primary-soft: rgba(224, 160, 90, 0.16);
+  --contrast: #241503;
+  --secondary: #93b2ec;
+  --secondary-soft: rgba(147, 178, 236, 0.14);
+  --red: #e57373;
+  --red-soft: rgba(229, 115, 115, 0.14);
+  --green: #5cbf8f;
+  --green-soft: rgba(92, 191, 143, 0.14);
+  --glass: rgba(22, 31, 51, 0.78);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.30), 0 4px 16px rgba(0, 0, 0, 0.24);
+  --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.30), 0 18px 44px rgba(0, 0, 0, 0.40);
+  --ring: 0 0 0 3px rgba(224, 160, 90, 0.32);
+}
+
+/* ---------- Base ---------- */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg-gradient);
+  background-attachment: fixed;
+  color: var(--text);
+  /* Prefer the newer Windows variable font when present; graceful fallback. */
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 { line-height: 1.15; }
+
+a { color: var(--primary); text-decoration: none; }
+:root[data-theme="dark"] a { color: var(--primary-strong); }
+a:hover { text-decoration: underline; }
+
+/* ---------- Theme toggle (rendered by theme.js) ---------- */
+.theme-toggle {
+  position: fixed;
+  top: var(--sp-4);
+  right: var(--sp-4);
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-sm);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.theme-toggle:hover { color: var(--text); box-shadow: var(--shadow-md); }
+.theme-toggle:focus-visible { outline: none; box-shadow: var(--ring); }
+
+/* ---------- App shell: sidebar + main ---------- */
+.shell { display: flex; min-height: 100vh; }
+
+.sidebar {
+  width: 240px;
+  flex-shrink: 0;
+  /* Sticky, viewport-tall sidebar: on tall pages the flex row stretches the
+     sidebar to the document height, which would push the account footer a
+     full scroll away. Sticky keeps it in view. */
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  background: var(--glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-right: 1px solid var(--border);
+  padding: var(--sp-6) var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.brand {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--primary);
+  /* Hairline under the wordmark separates branding from navigation,
+     matching the border already between sidebar and main. */
+  padding-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--sp-4);
+}
+.brand span { color: var(--text); }
+
+.sidebar nav { display: flex; flex-direction: column; gap: var(--sp-1); }
+.sidebar nav a {
+  color: var(--muted);
+  /* Generous vertical padding: nav rows should feel like targets, not links. */
+  padding: var(--sp-3) var(--sp-3);
+  /* Icon column: flex so the leading SVG lines up with the label and the
+     icons still centre when the rail is collapsed. */
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  /* Pill shape matches the buttons and tabs so the whole UI shares one shape language. */
+  border-radius: var(--radius-full);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.sidebar nav a:hover {
+  color: var(--text);
+  background: var(--surface-2);
+  text-decoration: none;
+}
+.sidebar nav a.active {
+  color: var(--primary);
+  background: var(--primary-soft);
+  font-weight: 600;
+}
+/* Left accent bar marks the current page beyond the pill fill, so the active
+   item is findable by position as well as colour. */
+.sidebar nav a.active::before {
+  content: "";
+  width: 3px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  flex-shrink: 0;
+  margin-left: calc(-1 * var(--sp-1));
+}
+:root[data-theme="dark"] .sidebar nav a.active { color: var(--primary-strong); }
+
+.sidebar .user-chip {
+  /* Soft inset card instead of a plain footer row: echoes the .card surface
+     language and anchors the eye at the bottom of the nav. The chip and the
+     collapse toggle sit on one line inside .sidebar-footer, so the chip needs
+     no clearance margin of its own any more. */
+  min-width: 0; /* lets the long email ellipsis instead of pushing the toggle out */
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.sidebar .user-chip strong {
+  color: var(--text);
+  /* Avatar and name share one row instead of the avatar sitting on its own. */
+  display: flex;
+  align-items: center;
+}
+/* Compact footer: one quiet line for the e-mail, clipped instead of
+   wrapping to two lines and stretching the chip. */
+.sidebar .user-chip .user-email {
+  display: block;
+  margin-top: var(--sp-1);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+
+/* ---------- Collapsible sidebar: icon-rail mode ----------
+   theme.js toggles data-collapsed="1" on <html> and persists the choice in
+   localStorage, so every mockup page restores the same state. The rail hides
+   all text except the brand initials; nav links keep their accessible names
+   through title/aria-label set by theme.js. Collapse is ignored on mobile:
+   below 720px the sidebar stacks full-width, where a rail has no meaning. */
+/* Icons show in the expanded sidebar too (leading column per nav row);
+   on the mobile stacked layout they are hidden again in the media query. */
+.sidebar .icon {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+/* Footer row: user card on the left, collapse toggle on the right, on one line.
+   margin-top:auto still pins the whole row to the sidebar bottom. */
+.sidebar-footer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.sidebar-footer .user-chip {
+  flex: 1;
+  min-width: 0;
+}
+.sidebar-toggle {
+  /* Static flex item of .sidebar-footer (was absolutely positioned below the
+     chip, which stacked the two). */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+  flex-shrink: 0; /* the card may shrink; the button never does */
+}
+.sidebar-toggle:hover { color: var(--primary); border-color: var(--primary); }
+.sidebar-toggle:focus-visible { outline: none; box-shadow: var(--ring); }
+.sidebar-toggle .icon { width: 16px; height: 16px; }
+
+:root[data-collapsed="1"] .sidebar {
+  width: 72px;
+  padding: var(--sp-6) var(--sp-2);
+  align-items: center;
+}
+:root[data-collapsed="1"] .sidebar .brand {
+  /* Full brand text does not fit the rail; show the "M" initial instead. */
+  font-size: var(--fs-lg);
+  margin-bottom: var(--sp-4);
+}
+:root[data-collapsed="1"] .sidebar .brand span { display: none; }
+:root[data-collapsed="1"] .sidebar nav { width: 100%; }
+:root[data-collapsed="1"] .sidebar nav a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-2) 0;
+}
+:root[data-collapsed="1"] .sidebar .icon { display: inline-block; }
+:root[data-collapsed="1"] .sidebar .nav-label { display: none; }
+:root[data-collapsed="1"] .sidebar .user-chip {
+  border: none;
+  background: none;
+  padding: var(--sp-2) 0;
+  text-align: center;
+}
+/* On the icon rail there is no room for a row: stack the avatar above the
+   toggle so both stay visible and centred. */
+:root[data-collapsed="1"] .sidebar-footer {
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+:root[data-collapsed="1"] .sidebar .user-chip .avatar { margin-right: 0; }
+:root[data-collapsed="1"] main { padding-left: var(--sp-4); }
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  margin-right: var(--sp-2);
+}
+:root[data-theme="dark"] .avatar { color: var(--primary-strong); }
+/* HeroUI avatar sizes */
+.avatar.sm { width: 24px; height: 24px; font-size: var(--fs-xs); }
+.avatar.lg { width: 44px; height: 44px; font-size: var(--fs-lg); }
+
+/* Chips: HeroUI-style removable pills for tags and filters (mockup only, no JS) */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.chip .chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--border);
+  color: var(--text);
+  font-size: 10px;
+  line-height: 1;
+}
+.chip.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+:root[data-theme="dark"] .chip.active { color: var(--primary-strong); }
+
+/* No max-width: content should fill the viewport on desktop; padding gives breathing room. */
+main { flex: 1; padding: var(--sp-6); }
+
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-6);
+  flex-wrap: wrap;
+}
+.page-head h1 { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.02em; }
+.page-head .sub { color: var(--muted); font-size: var(--fs-sm); }
+
+/* ---------- Cards, tables, forms ---------- */
+.card {
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: var(--sp-6);
+  margin-bottom: var(--sp-4);
+}
+.card h2 { font-size: var(--fs-lg); margin-bottom: var(--sp-3); letter-spacing: -0.01em; }
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-4);
+}
+/* KPI cards keep the plain card surface; an eyebrow-style label lets the
+   number read first and the value steps up to the largest size in the scale. */
+.kpi .label {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.kpi .value {
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  margin-top: var(--sp-1);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.kpi .delta { font-size: var(--fs-sm); color: var(--muted); }
+
+table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 600;
+  /* Eyebrow-style header row, matching the KPI labels for one type voice. */
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) 0;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+td { padding: var(--sp-3) var(--sp-3) var(--sp-3) 0; border-bottom: 1px solid var(--border); }
+/* Row hover gives dense tables a scannable, app-like feel (mockup affordance only). */
+tbody tr { transition: background 0.12s ease; }
+tbody tr:hover { background: var(--surface-2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr:last-child td, tr:last-child td { border-bottom: none; }
+tr.current-month td { background: var(--primary-soft); }
+.negative { color: var(--red); }
+.positive { color: var(--green); }
+
+.table-scroll { overflow-x: auto; scrollbar-width: thin; }
+.table-scroll::-webkit-scrollbar { height: 8px; }
+.table-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+
+/* Buttons: HeroUI-style pill variants (primary, secondary, light, outline, ghost, danger) plus sizes */
+.btn {
+  display: inline-block;
+  background: linear-gradient(180deg, var(--primary), var(--primary-strong));
+  color: var(--contrast);
+  border: none;
+  border-radius: var(--radius-full);
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  /* Inset highlight along the top edge gives the gradient button a soft sheen. */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), var(--shadow-sm);
+  transition: box-shadow 0.15s ease, transform 0.05s ease, filter 0.15s ease;
+}
+.btn:hover { filter: brightness(1.06); }
+.btn:hover { box-shadow: var(--shadow-md); }
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline: none; box-shadow: var(--ring); }
+.btn.secondary {
+  background: var(--secondary-soft);
+  color: var(--secondary);
+  box-shadow: none;
+}
+:root[data-theme="dark"] .btn.secondary { color: var(--secondary); }
+/* HeroUI "flat": quiet tinted fill, no border, for low-emphasis actions */
+.btn.light {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: none;
+}
+.btn.light:hover { background: var(--border); }
+/* HeroUI "bordered": transparent fill with a visible border */
+.btn.outline {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+.btn.outline:hover { border-color: var(--primary); color: var(--primary); }
+.btn.ghost {
+  background: transparent;
+  color: var(--primary);
+  border: 1px solid var(--primary);
+  box-shadow: none;
+}
+:root[data-theme="dark"] .btn.ghost { color: var(--primary-strong); }
+/* HeroUI "danger": destructive actions, always red per MAIN-05 */
+.btn.danger {
+  background: linear-gradient(180deg, var(--red), var(--red));
+  color: #fff;
+}
+.btn.danger.soft {
+  background: var(--red-soft);
+  color: var(--red);
+  box-shadow: none;
+}
+.btn.small { padding: var(--sp-1) var(--sp-3); font-size: var(--fs-xs); }
+.btn.large { padding: var(--sp-3) var(--sp-6); font-size: var(--fs-md); }
+
+.field { margin-bottom: var(--sp-4); }
+.field label { display: block; font-size: var(--fs-sm); color: var(--muted); margin-bottom: var(--sp-1); }
+.field input, .field select {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-md);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.field input:focus, .field select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: var(--ring);
+}
+
+/* Badges: soft tinted pills */
+.badge {
+  display: inline-block;
+  padding: 2px var(--sp-2);
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.badge.bronze {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: transparent;
+  font-weight: 600;
+}
+:root[data-theme="dark"] .badge.bronze { color: var(--primary-strong); }
+.badge.success { background: var(--green-soft); color: var(--green); border-color: transparent; font-weight: 600; }
+.badge.danger { background: var(--red-soft); color: var(--red); border-color: transparent; font-weight: 600; }
+.badge.info { background: var(--secondary-soft); color: var(--secondary); border-color: transparent; font-weight: 600; }
+.badge .dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+/* Tabs: HeroUI-style pill segmented control */
+.tabs {
+  display: inline-flex;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-4);
+  flex-wrap: wrap;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  padding: var(--sp-1);
+}
+.tabs .tab {
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--radius-full);
+  color: var(--muted);
+  border: none;
+  font-size: var(--fs-sm);
+}
+.tabs .tab:hover { color: var(--text); text-decoration: none; }
+.tabs .tab.active {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+/* Toggle switch look for EXP-02 month toggles (pure CSS, no JS) */
+.toggle {
+  display: inline-block;
+  width: 38px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  position: relative;
+  transition: background 0.15s ease;
+}
+.toggle::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: left 0.15s ease, background 0.15s ease;
+}
+.toggle.on { background: var(--primary); border-color: var(--primary); }
+.toggle.on::after { left: 20px; background: var(--contrast); }
+
+/* Bars for the simple chart mockups: divs sized by inline style width */
+.chart { display: flex; flex-direction: column; gap: var(--sp-2); }
+.bar-row { display: grid; grid-template-columns: 120px 1fr 70px; align-items: center; gap: var(--sp-3); font-size: var(--fs-sm); }
+.bar-row .bar {
+  height: 14px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary), var(--primary-strong));
+}
+.bar-row .bar.alt { background: var(--secondary-soft); border: 1px solid var(--secondary); }
+.bar-row .val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.note {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  border-left: 3px solid var(--primary);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  box-shadow: var(--shadow-sm);
+  margin-bottom: var(--sp-4);
+}
+
+/* Auth pages: centred glass card, no sidebar */
+.auth-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-4);
+}
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: var(--sp-8) var(--sp-6);
+}
+/* Same bronze hairline as the KPI cards, so the auth pages share the accent. */
+.auth-card { position: relative; overflow: hidden; }
+.auth-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--primary), transparent 72%);
+  opacity: 0.65;
+}
+.auth-card .brand { text-align: center; margin-bottom: var(--sp-2); }
+.auth-card .tagline { text-align: center; color: var(--muted); font-size: var(--fs-sm); margin-bottom: var(--sp-6); }
+
+/* ---------- Responsive: stack below 720px (DASH-06) ---------- */
+@media (max-width: 720px) {
+  .shell { flex-direction: column; }
+  .sidebar {
+    /* Sticky + 100vh only make sense for the side rail; the stacked mobile
+       sidebar must size to its content again. */
+    position: static;
+    height: auto;
+    overflow: visible;
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding: var(--sp-4);
+    padding-right: 96px; /* keep room for the fixed theme toggle */
+  }
+  .sidebar nav { flex-direction: row; flex-wrap: wrap; }
+  .sidebar .user-chip { margin-top: var(--sp-4); margin-bottom: 0; /* toggle is hidden on mobile, no clearance needed */ }
+  /* Collapse is a desktop convenience; the stacked mobile sidebar always shows labels */
+  :root[data-collapsed="1"] .sidebar {
+    width: 100%;
+    padding: var(--sp-4);
+    padding-right: 96px;
+    align-items: stretch;
+  }
+  :root[data-collapsed="1"] .sidebar .nav-label { display: inline; }
+  :root[data-collapsed="1"] .sidebar nav a { justify-content: flex-start; padding: var(--sp-2) var(--sp-3); }
+  /* The stacked mobile nav is a wrapped row of pills; leading icons and the
+     active bar add noise there, so both stay hidden below 720px. */
+  :root[data-collapsed="1"] .sidebar .icon { display: none; }
+  .sidebar .icon { display: none; }
+  .sidebar nav a.active::before { display: none; }
+  /* No rail on mobile, so the toggle would be a no-op: hide it. */
+  .sidebar-toggle { display: none; }
+  .kpi-grid { grid-template-columns: 1fr; }
+  main { padding: var(--sp-4); }
+}

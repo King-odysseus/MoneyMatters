@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Recurring Expenses: Money Matters</title>
+<link rel="stylesheet" href="tokens.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">Money<span>Matters</span></div>
+    <nav>
+      <a href="dashboard.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg><span class="nav-label">Dashboard</span></a>
+      <a href="ledger.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="4" y1="9" x2="20" y2="9"/><line x1="10" y1="9" x2="10" y2="21"/></svg><span class="nav-label">Ledger</span></a>
+      <a href="expenses.html" class="active"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg><span class="nav-label">Expenses</span></a>
+      <a href="transactions.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><span class="nav-label">Transactions</span></a>
+      <a href="mortgage.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span class="nav-label">Mortgage</span></a>
+      <a href="settings.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span class="nav-label">Settings</span></a>
+      <a href="profile.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span class="nav-label">Profile</span></a>
+    </nav>
+    <div class="user-chip"><strong><span class="avatar">PS</span><span class="nav-label">Primary User</span></strong><span class="nav-label user-email">primary@demo.money-matters.test</span></div>
+  </aside>
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>Recurring Expenses</h1>
+        <p class="sub">Every expense is assumed active each month. Toggle a month off only when it is skipped.</p>
+      </div>
+      <button class="btn">+ Add expense</button>
+    </div>
+
+    <div class="card" style="display: flex; gap: var(--sp-4); align-items: end; flex-wrap: wrap;">
+      <div class="field" style="margin: 0; min-width: 180px;">
+        <label for="owner-filter">Owner (EXP-05)</label>
+        <select id="owner-filter"><option selected>All users</option><option>Sam</option><option>Alex</option></select>
+      </div>
+      <div class="field" style="margin: 0; min-width: 180px;">
+        <label for="cat-filter">Category</label>
+        <select id="cat-filter"><option selected>All categories</option></select>
+      </div>
+      <div style="display: flex; gap: var(--sp-2); flex-wrap: wrap; width: 100%;">
+        <span class="chip active">All users</span>
+        <span class="chip">Sam</span>
+        <span class="chip">Alex</span>
+        <span class="chip">Joint</span>
+      </div>
+    </div>
+
+    <div class="note">Toggles below are the exception-based design (EXP-02): bronze means active, grey means skipped that month. Changes flow into the Ledger and Dashboard automatically.</div>
+
+    <div class="card table-scroll">
+      <table>
+        <tr>
+          <th>Expense</th><th class="num">Projected</th><th>Owner</th><th>Category</th>
+          <th>Jan</th><th>Feb</th><th>Mar</th><th>Apr</th><th>May</th><th>Jun</th><th>Jul</th><th>Aug</th><th>Sep</th><th>Oct</th><th>Nov</th><th>Dec</th>
+        </tr>
+        <tr>
+          <td colspan="4" style="color: var(--bronze-bright); font-weight: 600;">Housing</td>
+          <td colspan="12"></td>
+        </tr>
+        <tr>
+          <td>Mortgage payment</td><td class="num">£1,150</td><td>Joint</td><td>Housing</td>
+          <td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td>
+        </tr>
+        <tr>
+          <td>Energy direct debit</td><td class="num">£140</td><td>Sam</td><td>Bills</td>
+          <td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td>
+        </tr>
+        <tr>
+          <td colspan="4" style="color: var(--bronze-bright); font-weight: 600;">Household</td>
+          <td colspan="12"></td>
+        </tr>
+        <tr>
+          <td>Groceries allowance</td><td class="num">£400</td><td>Alex</td><td>Food</td>
+          <td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td>
+        </tr>
+        <tr>
+          <td>Childcare</td><td class="num">£320</td><td>Joint</td><td>Children</td>
+          <td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle off"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td>
+        </tr>
+        <tr>
+          <td><strong>Monthly total (EXP-03)</strong></td><td class="num"><strong>£2,010</strong></td><td colspan="13"></td>
+        </tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Category subtotals (EXP-04)</h2>
+      <table>
+        <tr><th>Category</th><th class="num">May total</th></tr>
+        <tr><td><span class="chip">Housing</span></td><td class="num">£1,290</td></tr>
+        <tr><td><span class="chip">Bills</span></td><td class="num">£140</td></tr>
+        <tr><td><span class="chip">Food</span></td><td class="num">£400</td></tr>
+        <tr><td><span class="chip">Children</span></td><td class="num">£320</td></tr>
+      </table>
+    </div>
+  </main>
+</div>
+</body>
+</html>

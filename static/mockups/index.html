@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Money Matters: Mockup Index</title>
+<link rel="stylesheet" href="tokens.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<main style="max-width: 720px; margin: 0 auto;">
+  <div class="page-head" style="margin-top: var(--sp-8);">
+    <div>
+      <h1>Money<span style="color: var(--bronze-bright);">Matters</span> mockups</h1>
+      <p class="sub">Static design mockups. Midnight-navy and bronze direction. No real features behind these pages.</p>
+    </div>
+  </div>
+
+  <div class="note">These pages show every planned screen at mockup level. Numbers are sample data. Links between pages work so you can click through the flow.</div>
+
+  <div class="card">
+    <h2>Getting started</h2>
+    <table>
+      <tr><td><a href="sign-in.html">Sign in</a></td><td><span class="badge">AUTH-02</span></td></tr>
+      <tr><td><a href="sign-up.html">Sign up</a></td><td><span class="badge">AUTH-01</span></td></tr>
+      <tr><td><a href="forgot-password.html">Forgot password</a></td><td><span class="badge">AUTH-07</span></td></tr>
+      <tr><td><a href="onboarding.html">Create household (onboarding)</a></td><td><span class="badge">AUTH-03</span></td></tr>
+      <tr><td><a href="invite.html">Accept invitation</a></td><td><span class="badge">AUTH-04</span></td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>App screens</h2>
+    <table>
+      <tr><td><a href="bank-home.html">Bank home (responsive redesign)</a></td><td><span class="badge">DESIGN</span></td></tr>
+      <tr><td><a href="dashboard.html">Dashboard</a></td><td><span class="badge">DASH-01 to DASH-07</span></td></tr>
+      <tr><td><a href="ledger.html">Income and Savings Ledger</a></td><td><span class="badge">MAIN-01 to MAIN-10</span></td></tr>
+      <tr><td><a href="expenses.html">Recurring Expenses</a></td><td><span class="badge">EXP-01 to EXP-07</span></td></tr>
+      <tr><td><a href="transactions.html">Transactions log</a></td><td><span class="badge">LOG-01 to LOG-07</span></td></tr>
+      <tr><td><a href="mortgage.html">Mortgage Tracker</a></td><td><span class="badge">MTG-01 to MTG-09</span></td></tr>
+      <tr><td><a href="settings.html">Household settings</a></td><td><span class="badge">CFG-01 to CFG-07, AUTH-05</span></td></tr>
+      <tr><td><a href="profile.html">Profile</a></td><td><span class="badge">AUTH-08</span></td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Component styles</h2>
+    <p style="font-size: var(--fs-sm); color: var(--muted); margin-bottom: var(--sp-3);">HeroUI direction: pill-shaped buttons, chips, tinted badges, toggles and avatars, shared by every page through tokens.css.</p>
+    <div style="display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; margin-bottom: var(--sp-4);">
+      <button class="btn">Primary</button>
+      <button class="btn secondary">Secondary</button>
+      <button class="btn light">Light</button>
+      <button class="btn outline">Outline</button>
+      <button class="btn ghost">Ghost</button>
+      <button class="btn danger">Danger</button>
+      <button class="btn danger soft">Danger soft</button>
+    </div>
+    <div style="display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center;">
+      <span class="chip active">Active chip</span>
+      <span class="chip">Chip <span class="chip-x">x</span></span>
+      <span class="badge bronze">Bronze</span>
+      <span class="badge success"><span class="dot"></span>Success</span>
+      <span class="badge danger">Danger</span>
+      <span class="badge info"><span class="dot"></span>Info</span>
+      <span class="toggle on"></span>
+      <span class="toggle"></span>
+      <span class="avatar sm">SJ</span>
+      <span class="avatar">SJ</span>
+      <span class="avatar lg">SJ</span>
+    </div>
+  </div>
+
+  <p class="sub" style="color: var(--muted); font-size: var(--fs-sm);">Deferred P3 modules (Crypto Holdings, savings challenges, treasury, business accounts) are intentionally not mocked; see docs/UI_ROADMAP.md "Not now".</p>
+</main>
+</body>
+</html>

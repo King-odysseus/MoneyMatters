@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sign up: Money Matters</title>
+<link rel="stylesheet" href="tokens.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="brand">Money<span>Matters</span></div>
+    <p class="tagline">Create your account to start or join a household.</p>
+    <div class="card">
+      <div class="field">
+        <label for="name">Full name</label>
+        <input id="name" type="text" value="Sam Jordan" readonly>
+      </div>
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" type="email" value="sam@demo.money-matters.test" readonly>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" type="password" value="demo-password" readonly>
+      </div>
+      <div class="field">
+        <label for="confirm">Confirm password</label>
+        <input id="confirm" type="password" value="demo-password" readonly>
+      </div>
+      <button class="btn large" style="width: 100%;" onclick="location.href='onboarding.html'">Create account</button>
+      <p style="text-align: center; margin-top: var(--sp-4); font-size: var(--fs-sm); color: var(--muted);">
+        We email a verification link before your account becomes active.
+      </p>
+    </div>
+    <p style="text-align: center; font-size: var(--fs-sm); color: var(--muted);">
+      Already have an account? <a href="sign-in.html">Sign in</a>
+    </p>
+  </div>
+</div>
+</body>
+</html>

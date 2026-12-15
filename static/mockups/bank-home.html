@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Money Matters: Bank Home (Responsive Redesign)</title>
+<link rel="stylesheet" href="tokens.css">
+<script src="theme.js"></script>
+<style>
+/* Bank-home layout. This page is the responsive-redesign mockup: it must
+   visibly reflow. Breakpoints, deliberately distinct from tokens.css' single
+   720px switch:
+     >= 1100px  bank cards 4-across, sidebar expanded, bottom row 2 columns
+     640-1100px bank cards 2-across, bottom row stacks under 1000px
+     < 640px    everything one column, sidebar becomes a hamburger drawer
+   Page-specific rules live here (after the tokens.css link) so they win ties
+   against the shared stylesheet at equal specificity. */
+
+/* ---------- App shell ---------- */
+.bank-shell { display: flex; min-height: 100vh; }
+
+/* Sidebar keeps the .sidebar class so theme.js injects the collapse toggle
+   and the icon-rail styles from tokens.css apply unchanged. */
+
+/* ---------- Top bar ---------- */
+.topbar {
+  position: sticky; top: 0; z-index: 40;
+  display: flex; align-items: center; gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-6);
+  background: var(--glass);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border);
+}
+/* Room for the fixed theme toggle in the corner */
+.topbar { padding-right: 150px; }
+.menu-btn {
+  display: none; /* only on mobile drawer layout */
+  align-items: center; justify-content: center;
+  width: 38px; height: 38px; flex-shrink: 0;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); cursor: pointer;
+}
+.menu-btn .icon { width: 20px; height: 20px; }
+.topnav { display: flex; gap: var(--sp-1); overflow-x: auto; scrollbar-width: none; }
+.topnav::-webkit-scrollbar { display: none; }
+.topnav a {
+  padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-full);
+  color: var(--muted); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap;
+}
+.topnav a:hover { color: var(--text); background: var(--surface-2); text-decoration: none; }
+.topnav a.active { color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+.topbar .spacer { flex: 1; }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; flex-shrink: 0; position: relative;
+  border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface); color: var(--muted); cursor: pointer;
+}
+.icon-btn .icon { width: 17px; height: 17px; }
+.icon-btn .notif-dot {
+  position: absolute; top: 7px; right: 8px; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--red); border: 1.5px solid var(--surface);
+}
+.topbar .who { font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+
+.bank-main { flex: 1; min-width: 0; padding: var(--sp-6); }
+/* Flex/grid children default to min-width:auto, which lets a wide table stretch
+   the whole column past the viewport. min-width:0 lets .table-scroll scroll. */
+/* The content column is a bare <div>; flex:1 makes it stretch to fill the
+   viewport instead of shrink-wrapping its content. The backdrop is position:fixed,
+   so it is unaffected by flex-grow. */
+.bank-shell > div { min-width: 0; flex: 1; }
+.bottom-row > .card, .hero-row > .card, .bank-grid > .card { min-width: 0; }
+.bank-main-inner { width: 100%; }
+
+/* ---------- Hero row: account card + promo card ---------- */
+.hero-row {
+  display: grid; grid-template-columns: 1.6fr 1fr;
+  gap: var(--sp-4); margin-bottom: var(--sp-4);
+}
+.hero-row .card { margin-bottom: 0; }
+
+.account-card .row-top {
+  display: flex; justify-content: space-between; gap: var(--sp-3);
+  color: var(--muted); font-size: var(--fs-xs); font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.07em;
+}
+.account-card h2 { font-size: var(--fs-xl); margin: var(--sp-2) 0 var(--sp-1); }
+.account-card .acct-number { color: var(--muted); font-size: var(--fs-sm); }
+.account-card .balance {
+  font-size: clamp(1.9rem, 1.2rem + 2.2vw, 2.9rem);
+  font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+  margin: var(--sp-3) 0 var(--sp-4);
+}
+.account-card .actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+
+/* Promo card keeps its teal identity from the reference design; a fixed
+   gradient is fine in both themes because white text sits on it either way. */
+.promo-card {
+  position: relative; overflow: hidden;
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3);
+  color: #fff;
+  background: linear-gradient(115deg, #0f5f5c 0%, #17836f 55%, #3aa06c 100%);
+  border: none;
+}
+.promo-card::after {
+  /* faint contour rings, echoing the reference illustration */
+  content: ""; position: absolute; right: -70px; top: -70px;
+  width: 260px; height: 260px; border-radius: 50%;
+  border: 34px solid rgba(255, 255, 255, 0.08); pointer-events: none;
+}
+.promo-card h2 { color: #fff; font-size: var(--fs-xl); margin: 0; }
+.promo-card p { font-size: var(--fs-sm); opacity: 0.92; max-width: 42ch; }
+.promo-card .btn { background: #fff; color: #0f5f5c; margin-top: auto; }
+.promo-card .btn:hover { filter: brightness(0.96); }
+
+/* ---------- Linked-bank cards ---------- */
+.bank-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  gap: var(--sp-4); margin-bottom: var(--sp-4);
+}
+.bank-grid .card { margin-bottom: 0; padding: var(--sp-4) var(--sp-4) var(--sp-3); }
+.bank-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-2); }
+.bank-card-top .bank-name { font-weight: 700; font-size: var(--fs-sm); }
+.bank-card-top .bank-mark {
+  width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 11px; font-weight: 700;
+}
+.bank-card .masked { color: var(--muted); font-size: var(--fs-xs); margin: var(--sp-1) 0 var(--sp-3); }
+.bank-card .bank-bottom { display: flex; justify-content: space-between; align-items: center; }
+.bank-card .amount { font-weight: 700; font-variant-numeric: tabular-nums; }
+.kebab {
+  border: none; background: none; color: var(--muted); cursor: pointer;
+  width: 28px; height: 28px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.kebab:hover { background: var(--surface-2); color: var(--text); }
+
+/* ---------- Bottom row: transactions + expenses ---------- */
+.bottom-row { display: grid; grid-template-columns: 1.5fr 1fr; gap: var(--sp-4); }
+.bottom-row .card { margin-bottom: 0; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.card-head h2 { margin: 0; }
+.see-more { display: block; text-align: center; margin-top: var(--sp-3); font-size: var(--fs-sm); font-weight: 600; }
+
+/* Category chip with a coloured dot, per the reference rows */
+.cat-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px var(--sp-2); border-radius: var(--radius-full);
+  background: var(--surface-2); border: 1px solid var(--border);
+  font-size: var(--fs-xs); color: var(--muted); white-space: nowrap;
+}
+.cat-chip .swatch { width: 7px; height: 7px; border-radius: 50%; }
+
+/* Expenses stats: three figures in a row that stays 3-across even on phones */
+.exp-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.exp-stats .stat .label { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.exp-stats .stat .value { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.donut-wrap { display: flex; align-items: center; justify-content: space-around; gap: var(--sp-4); flex-wrap: wrap; }
+.donut {
+  width: 168px; height: 168px; border-radius: 50%; flex-shrink: 0;
+  /* Segment order and sizes mirror the reference: navy, purple, orange, red
+     (highlighted), light blue, yellow. */
+  background: conic-gradient(
+    #3d5a99 0deg 80deg,
+    #7c5cc4 80deg 130deg,
+    #e08a3c 130deg 200deg,
+    #d45555 200deg 290deg,
+    #6fa8dc 290deg 330deg,
+    #e3c04b 330deg 360deg);
+  display: flex; align-items: center; justify-content: center;
+  position: relative;
+}
+.donut::before {
+  content: ""; position: absolute; inset: 26%;
+  border-radius: 50%; background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.donut .centre { position: relative; text-align: center; }
+.donut .centre .cap { font-size: var(--fs-xs); color: var(--muted); }
+.donut .centre .val { font-weight: 700; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.legend .item { display: flex; align-items: center; gap: var(--sp-2); }
+.legend .swatch { width: 10px; height: 10px; border-radius: 3px; }
+
+/* Sidebar count badges (reference image 2: green and amber pills) */
+.side-badge {
+  margin-left: auto; padding: 0 7px; border-radius: var(--radius-full);
+  font-size: 11px; font-weight: 700; line-height: 18px;
+}
+.side-badge.green { background: var(--green-soft); color: var(--green); }
+.side-badge.amber { background: rgba(224, 138, 60, 0.16); color: #c26f1e; }
+:root[data-theme="dark"] .side-badge.amber { color: #e8a86a; }
+:root[data-collapsed="1"] .side-badge { display: none; }
+
+/* ---------- Responsive: wide desktop -> tablet ---------- */
+@media (max-width: 1100px) {
+  .bank-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 1000px) {
+  .bottom-row { grid-template-columns: 1fr; }
+}
+@media (max-width: 900px) {
+  .hero-row { grid-template-columns: 1fr; }
+}
+
+/* ---------- Responsive: mobile drawer ----------
+   Below 720px the sidebar leaves the flow and becomes a slide-in drawer,
+   opened by the hamburger in the top bar. This overrides both tokens.css'
+   stacked-sidebar rules and the collapse rail: a drawer always shows labels. */
+.drawer-backdrop {
+  display: none; position: fixed; inset: 0; z-index: 55;
+  background: rgba(10, 16, 28, 0.45);
+}
+@media (max-width: 720px) {
+  .menu-btn { display: inline-flex; }
+  .topbar { padding: var(--sp-3) var(--sp-4); padding-right: 150px; }
+  .bank-main { padding: var(--sp-4); }
+  .topbar .who { display: none; }
+  .topbar .icon-btn { display: none; } /* the drawer covers nav on mobile */
+
+  .bank-shell .sidebar,
+  .bank-shell .sidebar:is([data-collapsed]) {
+    position: fixed; top: 0; left: 0; bottom: 0; z-index: 60;
+    width: 264px; padding: var(--sp-6) var(--sp-4);
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+    align-items: stretch;
+    overflow-y: auto;
+  }
+  body.drawer-open .sidebar { transform: translateX(0); box-shadow: var(--shadow-md); }
+  body.drawer-open .drawer-backdrop { display: block; }
+  /* Drawer ignores the desktop collapse state: labels and icons always show.
+     tokens.css lays the mobile sidebar out as wrapping rows; the drawer is a
+     vertical panel, so force a single column and bring the icons back. */
+  .bank-shell .sidebar nav { flex-direction: column; flex-wrap: nowrap; }
+  .bank-shell .sidebar .icon { display: inline-block; }
+  :root[data-collapsed="1"] .bank-shell .sidebar { width: 264px; padding: var(--sp-6) var(--sp-4); }
+  :root[data-collapsed="1"] .bank-shell .sidebar .nav-label { display: inline; }
+  :root[data-collapsed="1"] .bank-shell .sidebar nav a {
+    justify-content: flex-start; padding: var(--sp-2) var(--sp-3);
+  }
+  :root[data-collapsed="1"] .bank-shell .sidebar .icon { display: inline-block; }
+  :root[data-collapsed="1"] .side-badge { display: inline-block; }
+  .sidebar-toggle { display: none; } /* no rail on mobile, so no collapse toggle */
+}
+
+@media (max-width: 640px) {
+  .bank-grid { grid-template-columns: 1fr; }
+  .account-card .balance { margin-bottom: var(--sp-3); }
+  .donut-wrap { justify-content: center; }
+}
+@media (max-width: 480px) {
+  .topnav a { padding: var(--sp-2); }
+  .hero-row .card, .bank-grid .card, .bottom-row .card { padding: var(--sp-4); }
+  .exp-stats { gap: var(--sp-2); }
+}
+</style>
+</head>
+<body>
+<div class="bank-shell">
+
+  <!-- Sidebar: .sidebar class so theme.js adds the collapse toggle and the
+       icon-rail behaviour on desktop; becomes a drawer under 720px. -->
+  <aside class="sidebar">
+    <div class="brand">Money<span>Matters</span></div>
+    <nav aria-label="Main navigation">
+      <a class="active" href="bank-home.html">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span class="nav-label">Home</span>
+      </a>
+      <a href="transactions.html">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+        <span class="nav-label">Transactions</span>
+      </a>
+      <a href="expenses.html">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+        <span class="nav-label">Expenses</span>
+        <span class="side-badge green">8</span>
+      </a>
+      <a href="ledger.html">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span class="nav-label">Ledger</span>
+        <span class="side-badge amber">3</span>
+      </a>
+      <a href="mortgage.html">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5V21a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1z"/></svg>
+        <span class="nav-label">Mortgage</span>
+      </a>
+      <a href="settings.html">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span class="nav-label">Settings</span>
+      </a>
+      <a href="profile.html">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span class="nav-label">Profile</span>
+      </a>
+    </nav>
+    <div class="user-chip"><span class="avatar sm">SJ</span> <strong>Sarah J.</strong> Household admin</div>
+  </aside>
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+
+  <div>
+    <header class="topbar">
+      <button class="menu-btn" id="menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="drawer">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <nav class="topnav" aria-label="Bank sections">
+        <a class="active" href="bank-home.html">My account</a>
+        <a href="transactions.html">Transactions</a>
+        <a href="expenses.html">Cards</a>
+        <a href="ledger.html">Offers</a>
+      </nav>
+      <span class="spacer"></span>
+      <button class="icon-btn" type="button" aria-label="Notifications">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span class="notif-dot"></span>
+      </button>
+      <span class="who">Sarah J.</span>
+    </header>
+
+    <main class="bank-main">
+      <div class="bank-main-inner">
+
+        <!-- Hero: account card + promo card -->
+        <section class="hero-row" aria-label="Main account">
+          <div class="card account-card">
+            <div class="row-top"><span>Main account</span><span>Available funds</span></div>
+            <h2>Money Matters Savings</h2>
+            <div class="acct-number">88 1240 **** **** 3667 &rarr;</div>
+            <div class="balance">$68,789.56</div>
+            <div class="actions">
+              <button class="btn" type="button">Transfer money</button>
+              <button class="btn outline" type="button">Link accounts</button>
+            </div>
+          </div>
+          <div class="card promo-card">
+            <h2>Define standing orders</h2>
+            <p>We help you remember recurring payments for a fixed price. Define a standing order once and Money Matters takes care of your regular transfers.</p>
+            <button class="btn" type="button">Define standing order</button>
+          </div>
+        </section>
+
+        <!-- Linked bank cards: 4 across -> 2 -> 1 -->
+        <section class="bank-grid" aria-label="Linked accounts">
+          <div class="card bank-card">
+            <div class="bank-card-top"><span class="bank-name">Santander</span><span class="bank-mark" style="background:#c24141;">S</span></div>
+            <div class="masked">88 **** 9448</div>
+            <div class="bank-bottom">
+              <span class="amount">$12,220.65</span>
+              <button class="kebab" type="button" aria-label="Santander options">&#8942;</button>
+            </div>
+          </div>
+          <div class="card bank-card">
+            <div class="bank-card-top"><span class="bank-name">CityBank</span><span class="bank-mark" style="background:#3d5a99;">C</span></div>
+            <div class="masked">45 **** 8854</div>
+            <div class="bank-bottom">
+              <span class="amount">$25,070.65</span>
+              <button class="kebab" type="button" aria-label="CityBank options">&#8942;</button>
+            </div>
+          </div>
+          <div class="card bank-card">
+            <div class="bank-card-top"><span class="bank-name">Deutsche Bank</span><span class="bank-mark" style="background:#1a3a6b;">D</span></div>
+            <div class="masked">67 **** 6821</div>
+            <div class="bank-bottom">
+              <span class="amount">$570.00</span>
+              <button class="kebab" type="button" aria-label="Deutsche Bank options">&#8942;</button>
+            </div>
+          </div>
+          <div class="card bank-card">
+            <div class="bank-card-top"><span class="bank-name">Credit Agricole</span><span class="bank-mark" style="background:#2e8b62;">A</span></div>
+            <div class="masked">55 **** 7655</div>
+            <div class="bank-bottom">
+              <span class="amount">$2,680.50</span>
+              <button class="kebab" type="button" aria-label="Credit Agricole options">&#8942;</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Bottom: transactions + expenses donut -->
+        <section class="bottom-row" aria-label="Transactions and expenses">
+          <div class="card">
+            <div class="card-head">
+              <h2>Latest transactions</h2>
+              <a class="badge bronze" href="transactions.html" title="Open full transactions log">View all</a>
+            </div>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr><th>Date</th><th>Merchant</th><th>Category</th><th class="num">Amount</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Today</td><td>Starbucks Cafe</td><td><span class="cat-chip"><span class="swatch" style="background:#6fa8dc;"></span>Food</span></td><td class="num negative">&minus;$15.00</td></tr>
+                  <tr><td>Today</td><td>Off White Oxford Street 41</td><td><span class="cat-chip"><span class="swatch" style="background:#d45555;"></span>Clothes</span></td><td class="num negative">&minus;$260.40</td></tr>
+                  <tr><td>20.05</td><td>Spotify Premium</td><td><span class="cat-chip"><span class="swatch" style="background:#7c5cc4;"></span>Entertainment</span></td><td class="num negative">&minus;$10.00</td></tr>
+                  <tr><td>20.05</td><td>Google Inc.</td><td><span class="cat-chip"><span class="swatch" style="background:#2e8b62;"></span>Salary</span></td><td class="num positive">+$9,500.00</td></tr>
+                  <tr><td>19.05</td><td>Allegro.pl Sp.z.o.o</td><td><span class="cat-chip"><span class="swatch" style="background:#d45555;"></span>Clothes</span></td><td class="num negative">&minus;$25.67</td></tr>
+                  <tr><td>19.05</td><td>Super-Pharm Warsaw</td><td><span class="cat-chip"><span class="swatch" style="background:#e08a3c;"></span>Pharmacy</span></td><td class="num negative">&minus;$98.90</td></tr>
+                  <tr><td>18.05</td><td>Carrefour Express</td><td><span class="cat-chip"><span class="swatch" style="background:#6fa8dc;"></span>Food</span></td><td class="num negative">&minus;$45.78</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <a class="see-more" href="transactions.html">See more &rarr;</a>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>All expenses</h2>
+              <span class="chip active">This month</span>
+            </div>
+            <div class="exp-stats">
+              <div class="stat"><div class="label">Daily</div><div class="value">$275.40</div></div>
+              <div class="stat"><div class="label">Weekly</div><div class="value">$1,420.65</div></div>
+              <div class="stat"><div class="label">Monthly</div><div class="value">$8,200.00</div></div>
+            </div>
+            <div class="field">
+              <select aria-label="Choose month">
+                <option>All months</option>
+                <option>Last month</option>
+                <option>Last 3 months</option>
+              </select>
+            </div>
+            <div class="donut-wrap">
+              <div class="donut" role="img" aria-label="Donut chart of expenses by category, total 8,400 dollars">
+                <div class="centre"><div class="cap">Total</div><div class="val">$8,400</div></div>
+              </div>
+              <div class="legend">
+                <div class="item"><span class="swatch" style="background:#3d5a99;"></span>Other</div>
+                <div class="item"><span class="swatch" style="background:#7c5cc4;"></span>Bills</div>
+                <div class="item"><span class="swatch" style="background:#e08a3c;"></span>Education</div>
+                <div class="item"><span class="swatch" style="background:#d45555;"></span>Entertainment</div>
+                <div class="item"><span class="swatch" style="background:#6fa8dc;"></span>Health</div>
+                <div class="item"><span class="swatch" style="background:#e3c04b;"></span>Clothes</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+/* Mobile drawer: the hamburger opens the sidebar as a slide-in panel.
+   Closes on backdrop tap, Escape, or picking a nav link, so keyboard and
+   touch users are not trapped behind the overlay. */
+(function () {
+  "use strict";
+  var menuBtn = document.getElementById("menu-btn");
+  var backdrop = document.getElementById("drawer-backdrop");
+
+  function setDrawer(open) {
+    document.body.classList.toggle("drawer-open", open);
+    menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    menuBtn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+  }
+
+  menuBtn.addEventListener("click", function () {
+    setDrawer(!document.body.classList.contains("drawer-open"));
+  });
+  backdrop.addEventListener("click", function () { setDrawer(false); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { setDrawer(false); }
+  });
+  var sidebar = document.querySelector(".sidebar");
+  sidebar.addEventListener("click", function (e) {
+    if (e.target.closest("a")) { setDrawer(false); }
+  });
+})();
+</script>
+</body>
+</html>

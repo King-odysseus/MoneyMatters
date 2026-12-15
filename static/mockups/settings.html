@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Household settings: Money Matters</title>
+<link rel="stylesheet" href="tokens.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">Money<span>Matters</span></div>
+    <nav>
+      <a href="dashboard.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg><span class="nav-label">Dashboard</span></a>
+      <a href="ledger.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="4" y1="9" x2="20" y2="9"/><line x1="10" y1="9" x2="10" y2="21"/></svg><span class="nav-label">Ledger</span></a>
+      <a href="expenses.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg><span class="nav-label">Expenses</span></a>
+      <a href="transactions.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><span class="nav-label">Transactions</span></a>
+      <a href="mortgage.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span class="nav-label">Mortgage</span></a>
+      <a href="settings.html" class="active"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span class="nav-label">Settings</span></a>
+      <a href="profile.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span class="nav-label">Profile</span></a>
+    </nav>
+    <div class="user-chip"><strong><span class="avatar">PS</span><span class="nav-label">Primary User</span></strong><span class="nav-label user-email">primary@demo.money-matters.test</span></div>
+  </aside>
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>Household settings</h1>
+        <p class="sub">Members, pots, categories and household profile. Admin role only (AUTH-05).</p>
+      </div>
+    </div>
+
+    <div class="note">Viewers do not see this page's edit controls, and the API refuses their writes. Roles: Admin (full), Member (read/write on money data), Viewer (read-only).</div>
+
+    <div class="card">
+      <h2>Members (CFG-06, AUTH-05)</h2>
+      <table>
+        <tr><th>Member</th><th>Label</th><th>Role</th><th></th></tr>
+        <tr>
+          <td><span class="avatar">SJ</span>Sam Jordan</td><td>Primary User</td>
+          <td><span class="badge bronze">Admin</span></td><td style="color: var(--muted);">you</td>
+        </tr>
+        <tr>
+          <td><span class="avatar">AJ</span>Alex Jordan</td><td>Secondary User</td>
+          <td><span class="badge info">Member</span></td><td><button class="btn ghost small">Change role</button></td>
+        </tr>
+        <tr>
+          <td><span class="avatar">GJ</span>Grandma Joan</td><td>Joint</td>
+          <td><span class="badge">Viewer</span></td><td><button class="btn ghost small">Change role</button></td>
+        </tr>
+      </table>
+      <h2 style="margin-top: var(--sp-6);">Invite a member</h2>
+      <div style="display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: end;">
+        <div class="field" style="margin: 0; flex: 1; min-width: 180px;">
+          <label for="inv-email">Email</label>
+          <input id="inv-email" type="email" placeholder="name@example.com" readonly>
+        </div>
+        <div class="field" style="margin: 0;">
+          <label for="inv-role">Role</label>
+          <select id="inv-role"><option selected>Member</option><option>Viewer</option></select>
+        </div>
+        <button class="btn">Generate invite link</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Savings pots (CFG-01)</h2>
+      <p class="sub" style="color: var(--muted); font-size: var(--fs-sm); margin-bottom: var(--sp-3);">Drag to reorder; order drives Ledger columns and Dashboard chart.</p>
+      <table>
+        <tr><th></th><th>Pot</th><th class="num">Order</th><th></th></tr>
+        <tr><td style="color: var(--muted);">::</td><td>Rainy Day</td><td class="num">1</td><td><button class="btn ghost small">Rename</button></td></tr>
+        <tr><td style="color: var(--muted);">::</td><td>Holiday Savings</td><td class="num">2</td><td><button class="btn ghost small">Rename</button></td></tr>
+        <tr><td style="color: var(--muted);">::</td><td>Car Savings</td><td class="num">3</td><td><button class="btn ghost small">Rename</button></td></tr>
+        <tr><td style="color: var(--muted);">::</td><td>Emergency Funds</td><td class="num">4</td><td><button class="btn ghost small">Rename</button></td></tr>
+        <tr><td style="color: var(--muted);">::</td><td>Investment Cash</td><td class="num">5</td><td><button class="btn ghost small">Rename</button></td></tr>
+      </table>
+      <button class="btn ghost small" style="margin-top: var(--sp-3);">+ Add pot</button>
+    </div>
+
+    <div class="card">
+      <h2>Categories (CFG-02) and Transaction types (CFG-03)</h2>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-6);">
+        <div>
+          <h2 style="font-size: var(--fs-md);">Expense categories</h2>
+          <div style="display: flex; gap: var(--sp-2); flex-wrap: wrap;">
+            <span class="chip">Housing</span>
+            <span class="chip">Bills</span>
+            <span class="chip">Food</span>
+            <span class="chip">Children</span>
+            <span class="chip">Transport</span>
+            <span class="chip">Home</span>
+            <span class="chip">Health</span>
+            <span class="chip">Fun</span>
+          </div>
+          <button class="btn ghost small" style="margin-top: var(--sp-2);">Manage</button>
+        </div>
+        <div>
+          <h2 style="font-size: var(--fs-md);">Transaction types</h2>
+          <p style="font-size: var(--fs-sm); color: var(--muted);">Expense, Refund, Expense from Pot, Refund to Pot, Interest earned to Pot, Interest earned main account</p>
+          <button class="btn ghost small" style="margin-top: var(--sp-2);">Manage</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>FX rates (CFG-04) and Years (CFG-05)</h2>
+      <div class="table-scroll">
+        <table>
+          <tr><th>Currency pair</th><th class="num">Rate</th><th></th></tr>
+          <tr><td>GBP to USD</td><td class="num">1.27</td><td><button class="btn ghost small">Edit</button></td></tr>
+          <tr><td>GBP to EUR</td><td class="num">1.17</td><td><button class="btn ghost small">Edit</button></td></tr>
+        </table>
+      </div>
+      <div class="tabs" style="margin-top: var(--sp-4); margin-bottom: 0;">
+        <a class="tab" href="settings.html">2025 (archived)</a>
+        <a class="tab active" href="settings.html">2026</a>
+        <a class="tab" href="settings.html">+ New year</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Household profile (CFG-07)</h2>
+      <div class="field"><label>Household name</label><input type="text" value="The Jordan Household" readonly></div>
+      <div class="field"><label>Base currency</label><select><option selected>GBP</option></select></div>
+      <div class="field"><label>Fiscal year starts</label><select><option selected>January</option></select></div>
+      <button class="btn">Save profile</button>
+      <button class="btn danger soft" style="margin-left: var(--sp-2);">Delete household</button>
+    </div>
+  </main>
+</div>
+</body>
+</html>

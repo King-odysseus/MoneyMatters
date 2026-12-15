@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mortgage: Money Matters</title>
+<link rel="stylesheet" href="tokens.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">Money<span>Matters</span></div>
+    <nav>
+      <a href="dashboard.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg><span class="nav-label">Dashboard</span></a>
+      <a href="ledger.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="4" y1="9" x2="20" y2="9"/><line x1="10" y1="9" x2="10" y2="21"/></svg><span class="nav-label">Ledger</span></a>
+      <a href="expenses.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg><span class="nav-label">Expenses</span></a>
+      <a href="transactions.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><span class="nav-label">Transactions</span></a>
+      <a href="mortgage.html" class="active"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span class="nav-label">Mortgage</span></a>
+      <a href="settings.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span class="nav-label">Settings</span></a>
+      <a href="profile.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span class="nav-label">Profile</span></a>
+    </nav>
+    <div class="user-chip"><strong><span class="avatar">PS</span><span class="nav-label">Primary User</span></strong><span class="nav-label user-email">primary@demo.money-matters.test</span></div>
+  </aside>
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>Mortgage Tracker</h1>
+        <p class="sub">Amortisation schedule with rate changes and what-if analysis.</p>
+      </div>
+      <button class="btn ghost">Save what-if scenario</button>
+    </div>
+
+    <div class="kpi-grid" style="grid-template-columns: repeat(3, 1fr);">
+      <div class="card kpi"><div class="label">Monthly Payment</div><div class="value">£1,150</div></div>
+      <div class="card kpi"><div class="label">Current Balance</div><div class="value">£214,300</div></div>
+      <div class="card kpi"><div class="label">Payoff Date</div><div class="value">Aug 2051</div></div>
+      <div class="card kpi"><div class="label">Total Interest</div><div class="value">£148,900</div></div>
+      <div class="card kpi"><div class="label">Total Paid</div><div class="value">£68,400</div></div>
+      <div class="card kpi"><div class="label">Interest Paid to Date</div><div class="value">£41,700</div></div>
+    </div>
+
+    <div class="card">
+      <h2>Loan parameters</h2>
+      <p class="sub" style="color: var(--muted); font-size: var(--fs-sm); margin-bottom: var(--sp-3);">Any change recalculates the schedule instantly (MTG-01).</p>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--sp-3);">
+        <div class="field" style="margin: 0;"><label>Loan amount</label><input type="text" value="£260,000" readonly></div>
+        <div class="field" style="margin: 0;"><label>Start date</label><input type="text" value="01/09/2021" readonly></div>
+        <div class="field" style="margin: 0;"><label>Term (years)</label><input type="text" value="30" readonly></div>
+        <div class="field" style="margin: 0;"><label>Initial rate</label><input type="text" value="5.8%" readonly></div>
+        <div class="field" style="margin: 0;"><label>Fixed period</label><input type="text" value="5 years" readonly></div>
+        <div class="field" style="margin: 0;"><label>Rate after fixed</label><input type="text" value="4.9%" readonly></div>
+        <div class="field" style="margin: 0;"><label>Extra monthly</label><input type="text" value="£0" readonly></div>
+        <div class="field" style="margin: 0;"><label>Deposit paid</label><input type="text" value="£52,000" readonly></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>What-if mode (MTG-06)</h2>
+      <div style="display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-3);">
+        <span class="chip">Baseline</span>
+        <span class="chip">Rate +0.5%</span>
+        <span class="chip active">Extra payment scenario</span>
+      </div>
+      <div class="field">
+        <label for="wi-rate">Rate adjustment: +0.5%</label>
+        <input id="wi-rate" type="range" min="-2" max="2" step="0.1" value="0.5">
+      </div>
+      <div class="field">
+        <label for="wi-extra">Extra monthly payment: £100</label>
+        <input id="wi-extra" type="range" min="0" max="500" step="25" value="100">
+      </div>
+      <p style="font-size: var(--fs-sm); color: var(--muted);">
+        Impact: payoff moves from Aug 2051 to <strong style="color: var(--bronze-bright);">Mar 2048</strong>, total interest falls by <strong style="color: var(--green);">£31,200</strong>.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Rate changes (MTG-02)</h2>
+      <table>
+        <tr><th>Effective date</th><th class="num">Annual rate</th><th></th></tr>
+        <tr><td>01/09/2021</td><td class="num">5.8%</td><td><button class="btn ghost small">Edit</button></td></tr>
+        <tr><td>01/09/2026</td><td class="num">4.9% <span class="badge info">upcoming</span></td><td><button class="btn ghost small">Edit</button></td></tr>
+      </table>
+      <button class="btn ghost small" style="margin-top: var(--sp-3);">+ Add rate change</button>
+    </div>
+
+    <div class="card table-scroll">
+      <h2>Schedule (MTG-04)</h2>
+      <p class="sub" style="color: var(--muted); font-size: var(--fs-sm); margin-bottom: var(--sp-3);">Up to 360 rows; the current month is highlighted (MTG-08). Balance-over-time chart above this table in the real app (MTG-07).</p>
+      <table>
+        <tr><th>#</th><th>Date</th><th class="num">Rate</th><th class="num">Payment</th><th class="num">Interest</th><th class="num">Principal</th><th class="num">Balance</th></tr>
+        <tr><td>56</td><td>Apr 2026</td><td class="num">5.8%</td><td class="num">£1,150</td><td class="num">£864</td><td class="num">£286</td><td class="num">£215,420</td></tr>
+        <tr class="current-month"><td>57</td><td>May 2026 (current)</td><td class="num">5.8%</td><td class="num">£1,150</td><td class="num">£863</td><td class="num">£287</td><td class="num">£215,133</td></tr>
+        <tr><td>58</td><td>Jun 2026</td><td class="num">5.8%</td><td class="num">£1,150</td><td class="num">£862</td><td class="num">£288</td><td class="num">£214,845</td></tr>
+        <tr><td>...</td><td colspan="6" style="color: var(--muted);">240+ more rows</td></tr>
+      </table>
+    </div>
+  </main>
+</div>
+</body>
+</html>

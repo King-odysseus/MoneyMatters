@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Set up pots: Money Matters</title>
+<link rel="stylesheet" href="tokens.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<div class="auth-wrap">
+  <div class="auth-card" style="max-width: 480px;">
+    <div class="brand">Money<span>Matters</span></div>
+    <p class="tagline">Step 2 of 2: name your savings pots and invite your household.</p>
+    <div class="card">
+      <h2>Savings pots</h2>
+      <p class="sub" style="color: var(--muted); font-size: var(--fs-sm); margin-bottom: var(--sp-3);">
+        These become columns in the Ledger and slices in the Dashboard chart. You can change them later.
+      </p>
+      <div class="field"><input type="text" value="Rainy Day" readonly></div>
+      <div class="field"><input type="text" value="Holiday Savings" readonly></div>
+      <div class="field"><input type="text" value="Car Savings" readonly></div>
+      <button class="btn ghost small" style="margin-bottom: var(--sp-4);">+ Add pot</button>
+      <h2>Invite members (optional)</h2>
+      <div class="field">
+        <label for="invite-email">Email</label>
+        <input id="invite-email" type="email" value="alex@demo.money-matters.test" readonly>
+      </div>
+      <div class="field">
+        <label for="invite-role">Role</label>
+        <select id="invite-role"><option selected>Member</option></select>
+      </div>
+      <button class="btn large" style="width: 100%;" onclick="location.href='dashboard.html'">Finish and open dashboard</button>
+    </div>
+    <p style="text-align: center; font-size: var(--fs-sm); color: var(--muted);">
+      <a href="onboarding.html">Back to step 1</a>
+    </p>
+  </div>
+</div>
+</body>
+</html>

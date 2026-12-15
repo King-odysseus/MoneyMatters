@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sign in: Money Matters</title>
+<link rel="stylesheet" href="tokens.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="brand">Money<span>Matters</span></div>
+    <p class="tagline">Your household money, in one calm place.</p>
+    <div class="card">
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" type="email" value="primary@demo.money-matters.test" readonly>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" type="password" value="demo-password" readonly>
+      </div>
+      <button class="btn large" style="width: 100%;" onclick="location.href='dashboard.html'">Sign in</button>
+      <p style="text-align: center; margin-top: var(--sp-4); font-size: var(--fs-sm);">
+        <a href="forgot-password.html">Forgot your password?</a>
+      </p>
+    </div>
+    <p style="text-align: center; font-size: var(--fs-sm); color: var(--muted);">
+      No account yet? <a href="sign-up.html">Sign up</a>
+    </p>
+  </div>
+</div>
+</body>
+</html>
