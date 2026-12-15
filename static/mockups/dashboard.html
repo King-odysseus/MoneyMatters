@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard: Money Matters</title>
+<link rel="stylesheet" href="tokens.css">
+<script src="theme.js"></script>
+<style>
+/* Household dashboard layout. The page is grounded in what the Money Matters
+   mockups already model: the ledger's income/expenses/savings rows, the five
+   savings pots, recurring expenses with owners, the mortgage tracker, and the
+   household members with their permission roles. It no longer imitates a bank
+   home screen; every card links to the page it summarises. Component styles
+   are shared with bank-home.html where it makes sense (card, badges, chips)
+   and stay page-scoped otherwise so bank-home.html stays untouched. */
+
+/* Flex/grid children default to min-width:auto, which lets a wide table
+   stretch the whole column past the viewport. */
+main > * { min-width: 0; }
+.hero-row > .card, .kpi-grid > .card, .middle-row > .card, .bottom-row > .card { min-width: 0; }
+
+/* ---------- Hero row: this month + savings pots ---------- */
+.hero-row {
+  display: grid; grid-template-columns: 1.6fr 1fr;
+  gap: var(--sp-4); margin-bottom: var(--sp-4);
+}
+.hero-row .card { margin-bottom: 0; }
+
+.month-card .row-top {
+  display: flex; justify-content: space-between; gap: var(--sp-3);
+  color: var(--muted); font-size: var(--fs-xs); font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.07em;
+}
+.month-card .savings {
+  font-size: clamp(1.9rem, 1.2rem + 2.2vw, 2.9rem);
+  font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+  margin: var(--sp-3) 0 var(--sp-1);
+}
+.month-card .savings-cap { color: var(--muted); font-size: var(--fs-sm); margin-bottom: var(--sp-4); }
+/* Income to spending bar. The fill width is savings/income (2,150/4,850 =
+   44%); the legend under it names the split so the ratio reads honestly. */
+.month-split { display: flex; height: 12px; border-radius: var(--radius-full); overflow: hidden; background: var(--surface-2); }
+.month-split .keep { width: 44%; background: linear-gradient(90deg, #3d5a99, #2c4372); }
+.month-split .spend { flex: 1; background: linear-gradient(90deg, #d45555, #b23e3e); }
+.split-legend { display: flex; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.split-legend .item { display: flex; align-items: center; gap: var(--sp-2); }
+.split-legend .swatch { width: 10px; height: 10px; border-radius: 3px; }
+.split-legend .swatch.keep { background: linear-gradient(180deg, #3d5a99, #2c4372); }
+.split-legend .swatch.spend { background: linear-gradient(180deg, #d45555, #b23e3e); }
+.month-card .actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-4); }
+
+/* Pots card: one row per pot with a share-of-total bar. Colour matches the
+   dot used in the ledger drill-down chips. */
+.pots-card ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.pots-card li { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: var(--sp-3); }
+.pots-card .pot-dot { width: 10px; height: 10px; border-radius: 50%; }
+.pots-card .pot-name { font-size: var(--fs-sm); font-weight: 600; }
+.pots-card .pot-track { height: 6px; border-radius: var(--radius-full); background: var(--surface-2); margin-top: 5px; overflow: hidden; }
+.pots-card .pot-fill { height: 100%; border-radius: var(--radius-full); }
+.pots-card .pot-amt { font-weight: 700; font-variant-numeric: tabular-nums; font-size: var(--fs-sm); }
+.pots-card .pot-amt.negative { color: var(--red, #d45555); }
+.pots-total {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--border);
+  font-size: var(--fs-sm); color: var(--muted);
+}
+.pots-total strong { color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* ---------- KPI row: 4 across -> 2 -> 1 ---------- */
+.kpi-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  gap: var(--sp-4); margin-bottom: var(--sp-4);
+}
+.kpi-grid .card { margin-bottom: 0; padding: var(--sp-4); }
+.kpi-grid .label { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.kpi-grid .value { font-weight: 700; font-size: var(--fs-lg); font-variant-numeric: tabular-nums; margin-top: var(--sp-1); }
+.kpi-grid .sub { color: var(--muted); font-size: var(--fs-xs); margin-top: var(--sp-1); }
+.kpi-grid .value.negative { color: #d45555; }
+
+/* ---------- Middle row: budget + mortgage ---------- */
+.middle-row { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--sp-4); margin-bottom: var(--sp-4); }
+.middle-row .card { margin-bottom: 0; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.card-head h2 { margin: 0; }
+
+/* Budget bars reuse the shared .chart/.bar-row primitives from tokens.css;
+   the third column shows planned amounts. Over-budget rows turn red. */
+.budget-bars .bar-row { grid-template-columns: 96px 1fr 110px; }
+.budget-bars .bar-row .plan { color: var(--muted); font-size: var(--fs-xs); }
+.budget-bars .bar-row.over .bar { background: #d45555; }
+
+.mortgage-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.mortgage-row .stat .label { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.mortgage-row .stat .value { font-weight: 700; font-variant-numeric: tabular-nums; }
+/* Progress bar in the Recharts style: flat colour, no gradient, thin track. */
+.mortgage-track { height: 8px; border-radius: var(--radius-full); background: var(--surface-2); overflow: hidden; margin-bottom: var(--sp-2); }
+.mortgage-fill { height: 100%; width: 24%; border-radius: var(--radius-full); background: #3d5a99; }
+.mortgage-cap { font-size: var(--fs-sm); color: var(--muted); margin-bottom: var(--sp-3); }
+
+/* ---------- Members strip ---------- */
+.members-card { margin-bottom: var(--sp-4); }
+.members-card ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-4); }
+.members-card li { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.members-card .who { min-width: 0; }
+.members-card .who .name { font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.members-card .who .meta { color: var(--muted); font-size: var(--fs-xs); }
+
+/* ---------- Bottom row: recurring + transactions ---------- */
+.bottom-row { display: grid; grid-template-columns: 1fr 1.4fr; gap: var(--sp-4); }
+.bottom-row .card { margin-bottom: 0; }
+
+/* Category chip with a coloured dot, matching the shared category palette */
+.cat-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px var(--sp-2); border-radius: var(--radius-full);
+  background: var(--surface-2); border: 1px solid var(--border);
+  font-size: var(--fs-xs); color: var(--muted); white-space: nowrap;
+}
+.cat-chip .swatch { width: 7px; height: 7px; border-radius: 50%; }
+
+.recur-total {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--border);
+  font-weight: 600; font-size: var(--fs-sm);
+}
+
+/* ---------- Chart row: savings line + category pie ---------- */
+/* The charts are styled to look like Recharts output (smooth monotone line,
+   gradient area fill, CartesianGrid, round active dots) but stay library-free
+   inline SVG, because the mockups must not pull in a chart dependency. */
+/* Charts open the page, so the grid sits right under the mockup note and
+   keeps its bottom margin for the hero row below. */
+.chart-row { display: grid; grid-template-columns: 1.6fr 1fr; gap: var(--sp-4); margin-bottom: var(--sp-4); }
+/* Each chart card is a column: head, growing body, note pinned to the bottom.
+   Without the grow the taller line-chart card would leave blank space under
+   the shorter donut card's content. */
+.chart-row .card { margin-bottom: 0; min-width: 0; display: flex; flex-direction: column; }
+.chart-row .chart-body { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+/* The shared .note margin exists for notes followed by content; here the note
+   is the card's last child, so the margin would just open a dead strip. */
+.chart-row .card .note { margin-bottom: 0; }
+/* The SVG scales to the card width; the viewBox keeps the proportions. */
+.line-chart { width: 100%; height: auto; display: block; }
+/* CartesianGrid: thin strokes with a small dot at every tick, matching
+   Recharts' default CartesianGrid + tick rendering. */
+.line-chart .grid-line { stroke: var(--border); stroke-width: 1; }
+.line-chart .grid-tick { fill: var(--border); }
+.line-chart .trend {
+  fill: none; stroke: #3d5a99; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+:root[data-theme="dark"] .line-chart .trend { stroke: var(--primary-strong, #7a97d4); }
+:root[data-theme="dark"] .line-chart .area-fill stop { stop-color: var(--primary-strong, #7a97d4); }
+/* Area fill under the line: the classic Recharts AreaChart gradient, fading
+   to transparent at the baseline. */
+.line-chart .area-fill stop { stop-color: #3d5a99; stop-opacity: 0.35; }
+.line-chart .area-fill stop.fill-end { stop-opacity: 0.03; }
+/* Round dots with a surface-coloured ring, like Recharts active dots. */
+.line-chart .dot { fill: #3d5a99; stroke: var(--surface, #fff); stroke-width: 2; }
+:root[data-theme="dark"] .line-chart .dot { stroke: var(--surface); }
+.line-chart .dot.current { fill: #e3c04b; }
+/* XAxis/YAxis ticks: Recharts uses a small grey sans-serif label. */
+.line-chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* Donut + legend side by side, then a two-stat strip (kept vs spent) under
+   it so the card fills its height instead of ending after the note. */
+.pie-wrap { display: flex; align-items: center; justify-content: center; gap: var(--sp-4); flex-wrap: wrap; }
+.pie { width: 150px; height: 150px; flex-shrink: 0; }
+.pie-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); min-width: 150px; flex: 1; }
+.pie-legend li { display: flex; align-items: center; gap: var(--sp-2); }
+/* Legend swatches are dots, matching Recharts' round Legend icon. */
+.pie-legend .swatch { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.pie-legend .amt { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; padding-left: var(--sp-3); }
+.pie-stats {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3);
+  margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--border);
+}
+.pie-stats .stat .label { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.pie-stats .stat .value { font-weight: 700; font-variant-numeric: tabular-nums; }
+/* --green is defined per theme in tokens.css, so the value stays readable. */
+.pie-stats .stat .value.keep { color: var(--green); }
+
+/* ---------- Responsive: same breakpoints as bank-home ---------- */
+@media (max-width: 1100px) {
+  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 1000px) {
+  .bottom-row { grid-template-columns: 1fr; }
+  .middle-row { grid-template-columns: 1fr; }
+  .chart-row { grid-template-columns: 1fr; }
+}
+@media (max-width: 900px) {
+  .hero-row { grid-template-columns: 1fr; }
+  .members-card ul { grid-template-columns: 1fr; gap: var(--sp-3); }
+}
+@media (max-width: 640px) {
+  .kpi-grid { grid-template-columns: 1fr; }
+  .mortgage-row { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) {
+  .hero-row .card, .kpi-grid .card, .middle-row .card, .bottom-row .card, .members-card { padding: var(--sp-4); }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">Money<span>Matters</span></div>
+    <nav>
+      <a href="dashboard.html" class="active"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg><span class="nav-label">Dashboard</span></a>
+      <a href="ledger.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="4" y1="9" x2="20" y2="9"/><line x1="10" y1="9" x2="10" y2="21"/></svg><span class="nav-label">Ledger</span></a>
+      <a href="expenses.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg><span class="nav-label">Expenses</span></a>
+      <a href="transactions.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><span class="nav-label">Transactions</span></a>
+      <a href="mortgage.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span class="nav-label">Mortgage</span></a>
+      <a href="settings.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="8"/><circle cx="4" cy="11" r="2"/><circle cx="12" cy="10" r="2"/><circle cx="20" cy="14" r="2"/></svg><span class="nav-label">Settings</span></a>
+      <a href="profile.html"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span class="nav-label">Profile</span></a>
+    </nav>
+    <div class="user-chip"><strong><span class="avatar">SJ</span><span class="nav-label">Sam Jordan</span></strong><span class="nav-label user-email">sam@demo.money-matters.test</span></div>
+  </aside>
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>Dashboard</h1>
+        <p class="sub">How are we doing? The Jordan Household &middot; May 2026.</p>
+      </div>
+      <div style="display: flex; gap: var(--sp-3); align-items: center;">
+        <span class="badge success"><span class="dot"></span>Ledger up to date</span>
+      </div>
+    </div>
+
+    <div class="note">Mockup note: every figure here comes from the other mockup pages, so the pages agree with each other. May savings &pound;2,150 and joint balance &pound;12,520 match the Ledger, pot balances are its May row, the &pound;2,010 monthly total matches the Recurring Expenses page, and the mortgage figures match the Mortgage page. Loading shows skeleton blocks, a household that has not entered its first month shows "Enter your first ledger month to get started", and an unfinished month shows a "Finish May" prompt card. Dummy data.</div>
+
+    <!-- Chart row: savings trend (line) + May spending split (pie). Both are
+         static inline SVG so the mockup needs no chart library. -->
+    <section class="chart-row" aria-label="Savings trend and spending split">
+      <div class="card">
+        <div class="card-head">
+          <h2>Savings per month</h2>
+          <a class="badge bronze" href="ledger.html" title="Open the ledger for the full history">Ledger</a>
+        </div>
+        <!-- Points are the Ledger's savings column: Jan 2,250, Feb 2,300,
+             Mar 2,450, Apr 1,650, May 2,150. The April dip was a heavy
+             spending month (3,200), the gold dot marks the current month. -->
+        <div class="chart-body">
+        <svg class="line-chart" viewBox="0 0 560 240" role="img"
+             aria-label="Line chart of monthly savings from January to May 2026: 2,250, 2,300, 2,450, 1,650 pounds, then 2,150 pounds in May.">
+          <defs>
+            <!-- Gradient for the area under the line, Recharts AreaChart style. -->
+            <linearGradient id="savings-area" class="area-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop class="area-start" offset="0"/>
+              <stop class="fill-end" offset="1"/>
+            </linearGradient>
+          </defs>
+          <!-- Horizontal guides at 0, 1k and 2k, with a tick dot at each
+               vertical line so the grid reads like a Recharts CartesianGrid. -->
+          <line class="grid-line" x1="46" y1="200" x2="545" y2="200"/>
+          <line class="grid-line" x1="46" y1="108" x2="545" y2="108"/>
+          <line class="grid-line" x1="46" y1="16" x2="545" y2="16"/>
+          <circle class="grid-tick" cx="60" cy="200" r="1"/><circle class="grid-tick" cx="60" cy="108" r="1"/><circle class="grid-tick" cx="60" cy="16" r="1"/>
+          <circle class="grid-tick" cx="175" cy="200" r="1"/><circle class="grid-tick" cx="175" cy="108" r="1"/><circle class="grid-tick" cx="175" cy="16" r="1"/>
+          <circle class="grid-tick" cx="290" cy="200" r="1"/><circle class="grid-tick" cx="290" cy="108" r="1"/><circle class="grid-tick" cx="290" cy="16" r="1"/>
+          <circle class="grid-tick" cx="405" cy="200" r="1"/><circle class="grid-tick" cx="405" cy="108" r="1"/><circle class="grid-tick" cx="405" cy="16" r="1"/>
+          <circle class="grid-tick" cx="520" cy="200" r="1"/><circle class="grid-tick" cx="520" cy="108" r="1"/><circle class="grid-tick" cx="520" cy="16" r="1"/>
+          <text x="40" y="204" text-anchor="end">0</text>
+          <text x="40" y="112" text-anchor="end">1k</text>
+          <text x="40" y="20" text-anchor="end">2k</text>
+          <!-- Gradient area under the line, down to the 0 baseline. -->
+          <path class="area" fill="url(#savings-area)"
+                d="M60,34 C98.5,33.3 136.5,32.2 175,31 C213.1,29.5 252.9,27.8 290,20 C323,14.8 372.4,61.8 405,78 C436.4,93.4 487.1,50.4 520,42 L520,200 L60,200 Z"/>
+          <!-- Smooth monotone curve through the five points, like Recharts
+               type="monotone"; control points keep the curve from overshooting
+               the data (April stays the local minimum, May the local max). -->
+          <path class="trend"
+                d="M60,34 C98.5,33.3 136.5,32.2 175,31 C213.1,29.5 252.9,27.8 290,20 C323,14.8 372.4,61.8 405,78 C436.4,93.4 487.1,50.4 520,42"/>
+          <circle class="dot" cx="60" cy="34" r="4"/>
+          <circle class="dot" cx="175" cy="31" r="4"/>
+          <circle class="dot" cx="290" cy="20" r="4"/>
+          <circle class="dot" cx="405" cy="78" r="4"/>
+          <circle class="dot current" cx="520" cy="42" r="4"/>
+          <text x="60" y="224" text-anchor="middle">Jan</text>
+          <text x="175" y="224" text-anchor="middle">Feb</text>
+          <text x="290" y="224" text-anchor="middle">Mar</text>
+          <text x="405" y="224" text-anchor="middle">Apr</text>
+          <text x="520" y="224" text-anchor="middle">May</text>
+        </svg>
+        <p class="note" style="margin-top: var(--sp-3);">April was the low point at &pound;1,650; May recovered to &pound;2,150 as spending fell back towards plan.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Spending by category</h2>
+          <span class="chip active">May 2026</span>
+        </div>
+        <!-- Slices are the May category subtotals shared with the Budget vs
+             actual card, so the two never disagree. Donut built with the r=15.915
+             trick: the circumference is 100, so one dash unit equals one
+             percent and the slices need no angle maths. Total 2,150 is tracked
+             spending (1,290 + 140 + 400 + 320); the pot movements on the
+             Transactions card are separate. -->
+        <div class="chart-body">
+        <div class="pie-wrap">
+          <svg class="pie" viewBox="0 0 42 42" role="img"
+               aria-label="Pie chart of May 2026 spending: Housing 60 percent, Food 19 percent, Children 15 percent, Bills 7 percent.">
+            <!-- Percentages are unchanged; each slice gives up one dash unit
+                 to a transparent gap so the slices sit apart like Recharts
+                 paddingAngle segments instead of touching. -->
+            <circle cx="21" cy="21" r="15.915" fill="none" stroke="#3d5a99" stroke-width="9"
+                    stroke-dasharray="59 41" stroke-dashoffset="25.5"/>
+            <circle cx="21" cy="21" r="15.915" fill="none" stroke="#e08a3c" stroke-width="9"
+                    stroke-dasharray="18 82" stroke-dashoffset="-34.5"/>
+            <circle cx="21" cy="21" r="15.915" fill="none" stroke="#e3c04b" stroke-width="9"
+                    stroke-dasharray="14 86" stroke-dashoffset="-53.5"/>
+            <circle cx="21" cy="21" r="15.915" fill="none" stroke="#7c5cc4" stroke-width="9"
+                    stroke-dasharray="6 94" stroke-dashoffset="-68.5"/>
+            <text x="21" y="20.5" text-anchor="middle" style="font-size:5.5px; font-weight:700; fill:var(--text);">&pound;2,150</text>
+            <text x="21" y="26.5" text-anchor="middle" style="font-size:2.8px; fill:var(--muted);">spent in May</text>
+          </svg>
+          <ul class="pie-legend">
+            <li><span class="swatch" style="background:#3d5a99;"></span>Housing<span class="amt">&pound;1,290 &middot; 60%</span></li>
+            <li><span class="swatch" style="background:#e08a3c;"></span>Food<span class="amt">&pound;400 &middot; 19%</span></li>
+            <li><span class="swatch" style="background:#e3c04b;"></span>Children<span class="amt">&pound;320 &middot; 15%</span></li>
+            <li><span class="swatch" style="background:#7c5cc4;"></span>Bills<span class="amt">&pound;140 &middot; 7%</span></li>
+          </ul>
+        </div>
+        <!-- Kept vs spent mirrors the hero card's split, so the donut card
+             carries its own summary and fills the card height. Figures:
+             income 4,850, spent 2,700, kept 2,150 (Ledger, May 2026). -->
+        <div class="pie-stats">
+          <div class="stat"><div class="label">Kept this month</div><div class="value keep">&pound;2,150</div></div>
+          <div class="stat"><div class="label">Spent this month</div><div class="value">&pound;2,700</div></div>
+        </div>
+        </div>
+        <p class="note" style="margin-top: var(--sp-3);">Housing alone is three fifths of May spending, and most of it is the mortgage payment.</p>
+      </div>
+    </section>
+
+
+    <!-- Hero: this month's ledger figures + savings pots -->
+    <section class="hero-row" aria-label="This month and savings pots">
+      <div class="card month-card">
+        <div class="row-top"><span>This month</span><span>May 2026</span></div>
+        <div class="savings">&pound;2,150.00</div>
+        <div class="savings-cap">Saved this month: income &pound;4,850 minus expenses &pound;2,700, calculated by the app (Ledger).</div>
+        <div class="month-split" role="img" aria-label="Bar showing 44 percent of income kept and 56 percent spent">
+          <span class="keep"></span><span class="spend"></span>
+        </div>
+        <div class="split-legend">
+          <span class="item"><span class="swatch keep"></span>Kept &pound;2,150 (44%)</span>
+          <span class="item"><span class="swatch spend"></span>Spent &pound;2,700 (56%)</span>
+        </div>
+        <div class="actions">
+          <button class="btn" type="button">Enter June figures</button>
+          <a class="btn outline" href="ledger.html">Open ledger</a>
+        </div>
+      </div>
+      <div class="card pots-card">
+        <div class="card-head">
+          <h2>Savings pots</h2>
+          <a class="badge bronze" href="ledger.html" title="Open pot drill-down in the ledger">May detail</a>
+        </div>
+        <!-- Balances are the Ledger's May row. Bars are share of the largest
+             pot (Investment Cash). The Emergency pot is overdrawn, shown in
+             red per the ledger's negative-value rule (MAIN-05). -->
+        <ul>
+          <li>
+            <span class="pot-dot" style="background:#3d5a99;"></span>
+            <div><div class="pot-name">Rainy Day</div><div class="pot-track"><div class="pot-fill" style="width:32%; background:#3d5a99;"></div></div></div>
+            <span class="pot-amt">&pound;400</span>
+          </li>
+          <li>
+            <span class="pot-dot" style="background:#7c5cc4;"></span>
+            <div><div class="pot-name">Holiday Savings</div><div class="pot-track"><div class="pot-fill" style="width:24%; background:#7c5cc4;"></div></div></div>
+            <span class="pot-amt">&pound;300</span>
+          </li>
+          <li>
+            <span class="pot-dot" style="background:#e08a3c;"></span>
+            <div><div class="pot-name">Car Savings</div><div class="pot-track"><div class="pot-fill" style="width:20%; background:#e08a3c;"></div></div></div>
+            <span class="pot-amt">&pound;250</span>
+          </li>
+          <li>
+            <span class="pot-dot" style="background:#d45555;"></span>
+            <div><div class="pot-name">Emergency Funds</div><div class="pot-track"><div class="pot-fill" style="width:5%; background:#d45555;"></div></div></div>
+            <span class="pot-amt negative">-&pound;60</span>
+          </li>
+          <li>
+            <span class="pot-dot" style="background:#e3c04b;"></span>
+            <div><div class="pot-name">Investment Cash</div><div class="pot-track"><div class="pot-fill" style="width:100%; background:#e3c04b;"></div></div></div>
+            <span class="pot-amt">&pound;1,260</span>
+          </li>
+        </ul>
+        <div class="pots-total"><span>Joint balance across pots and main</span><strong>&pound;12,520</strong></div>
+      </div>
+    </section>
+
+    <!-- KPIs: the four numbers a household checks first, each opens its page -->
+    <section class="kpi-grid" aria-label="Key figures">
+      <div class="card">
+        <div class="label">Joint income</div>
+        <div class="value">&pound;4,850</div>
+        <div class="sub">May 2026, from the Ledger</div>
+      </div>
+      <div class="card">
+        <div class="label">Recurring this month</div>
+        <div class="value">&pound;2,010</div>
+        <div class="sub">4 active expenses</div>
+      </div>
+      <div class="card">
+        <div class="label">Mortgage balance</div>
+        <div class="value">&pound;215,133</div>
+        <div class="sub">After May payment of &pound;1,150</div>
+      </div>
+      <div class="card">
+        <div class="label">Emergency Funds</div>
+        <div class="value negative">-&pound;60</div>
+        <div class="sub">Pot went negative in May</div>
+      </div>
+    </section>
+
+    <!-- Middle: budget vs actual + mortgage snapshot -->
+    <section class="middle-row" aria-label="Budget and mortgage">
+      <div class="card">
+        <div class="card-head">
+          <h2>Budget vs actual</h2>
+          <span class="chip active">May 2026</span>
+        </div>
+        <!-- Actuals are the Recurring Expenses category subtotals (May); the
+             planned figure for each is the allowance the household set. Only
+             Children is over budget, and its bar and value turn red. -->
+        <div class="chart budget-bars" role="img" aria-label="Bar chart of budget against actual spending by category for May 2026. Children is over budget.">
+          <div class="bar-row"><span>Housing</span><span class="bar" style="width:100%; background:#3d5a99;"></span><span class="val">&pound;1,290 <span class="plan">/ &pound;1,300</span></span></div>
+          <div class="bar-row"><span>Bills</span><span class="bar" style="width:11%; background:#7c5cc4;"></span><span class="val">&pound;140 <span class="plan">/ &pound;150</span></span></div>
+          <div class="bar-row"><span>Food</span><span class="bar" style="width:31%; background:#e08a3c;"></span><span class="val">&pound;400 <span class="plan">/ &pound;450</span></span></div>
+          <div class="bar-row over"><span>Children</span><span class="bar" style="width:25%; background:#d45555;"></span><span class="val">&pound;320 <span class="plan">/ &pound;300</span></span></div>
+        </div>
+        <p class="note" style="margin-top: var(--sp-3);">Categories and allowances are set on the Settings page. Expenses flow into the Ledger automatically.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Mortgage</h2>
+          <a class="badge bronze" href="mortgage.html" title="Open the mortgage tracker">Tracker</a>
+        </div>
+        <div class="mortgage-row">
+          <div class="stat"><div class="label">Balance</div><div class="value">&pound;215,133</div></div>
+          <div class="stat"><div class="label">Monthly payment</div><div class="value">&pound;1,150</div></div>
+          <div class="stat"><div class="label">Payoff date</div><div class="value">Aug 2051</div></div>
+          <div class="stat"><div class="label">Fixed rate ends</div><div class="value">Sep 2026</div></div>
+        </div>
+        <div class="mortgage-track" role="img" aria-label="Progress bar showing 24 percent of the mortgage repaid"><div class="mortgage-fill"></div></div>
+        <div class="mortgage-cap">&pound;68,400 paid of &pound;283,300 borrowed since Sep 2021 (24%).</div>
+        <p class="note">The rate moves from 5.8% to 4.9% on 01/09/2026. Open the tracker to see what a rate change or an extra payment would do.</p>
+      </div>
+    </section>
+
+    <!-- Members: descriptive label from the profile page, permission role from settings -->
+    <section class="card members-card" aria-label="Household members">
+      <div class="card-head">
+        <h2>Household members</h2>
+        <a class="badge bronze" href="settings.html" title="Manage roles and invites">Manage</a>
+      </div>
+      <ul>
+        <li>
+          <span class="avatar">SJ</span>
+          <div class="who"><div class="name">Sam Jordan</div><div class="meta">Primary User &middot; Admin &middot; you</div></div>
+          <span class="badge bronze" style="margin-left:auto;">Admin</span>
+        </li>
+        <li>
+          <span class="avatar">AJ</span>
+          <div class="who"><div class="name">Alex Jordan</div><div class="meta">Secondary User &middot; owns groceries allowance</div></div>
+          <span class="badge info" style="margin-left:auto;">Member</span>
+        </li>
+        <li>
+          <span class="avatar">GJ</span>
+          <div class="who"><div class="name">Grandma Joan</div><div class="meta">Joint &middot; joined Feb 2026</div></div>
+          <span class="badge" style="margin-left:auto;">Viewer</span>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Bottom: recurring expenses + latest transactions -->
+    <section class="bottom-row" aria-label="Recurring expenses and transactions">
+      <div class="card">
+        <div class="card-head">
+          <h2>Recurring this month</h2>
+          <a class="badge bronze" href="expenses.html" title="Open the recurring expenses page">Manage</a>
+        </div>
+        <!-- The four active expenses from the Expenses page, with the owner
+             each member carries. Toggling one off there flows into this list. -->
+        <table>
+          <thead>
+            <tr><th>Expense</th><th>Owner</th><th>Category</th><th class="num">Amount</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Mortgage payment</td><td>Joint</td><td><span class="cat-chip"><span class="swatch" style="background:#3d5a99;"></span>Housing</span></td><td class="num">&pound;1,150</td></tr>
+            <tr><td>Energy direct debit</td><td>Sam</td><td><span class="cat-chip"><span class="swatch" style="background:#7c5cc4;"></span>Bills</span></td><td class="num">&pound;140</td></tr>
+            <tr><td>Groceries allowance</td><td>Alex</td><td><span class="cat-chip"><span class="swatch" style="background:#e08a3c;"></span>Food</span></td><td class="num">&pound;400</td></tr>
+            <tr><td>Childcare</td><td>Joint</td><td><span class="cat-chip"><span class="swatch" style="background:#e3c04b;"></span>Children</span></td><td class="num">&pound;320</td></tr>
+          </tbody>
+        </table>
+        <div class="recur-total"><span>Monthly total</span><span>&pound;2,010</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Latest transactions</h2>
+          <a class="badge bronze" href="transactions.html" title="Open full transactions log">View all</a>
+        </div>
+        <!-- The May entries from the Transactions page, which are also the
+             pot drill-down shown on the Ledger page: servicing came out of
+             Car Savings, the plumbing refund came back in, and the Rainy Day
+             pot earned interest. -->
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr><th>Date</th><th>Category</th><th>Type</th><th>Notes</th><th class="num">Signed</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>14 May</td>
+                <td><span class="cat-chip"><span class="swatch" style="background:#e08a3c;"></span>Car</span></td>
+                <td><span class="badge danger">From pot</span></td>
+                <td>Servicing, Car pot</td>
+                <td class="num negative">-&pound;450</td>
+              </tr>
+              <tr>
+                <td>06 May</td>
+                <td><span class="cat-chip"><span class="swatch" style="background:#6fa8dc;"></span>Home</span></td>
+                <td><span class="badge success">Refund</span></td>
+                <td>Plumbing reimbursement</td>
+                <td class="num positive">+&pound;85</td>
+              </tr>
+              <tr>
+                <td>01 May</td>
+                <td><span class="cat-chip"><span class="swatch" style="background:#3d5a99;"></span>Savings</span></td>
+                <td><span class="badge bronze">Interest to pot</span></td>
+                <td>Rainy Day interest</td>
+                <td class="num positive">+&pound;12</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note" style="margin-top: var(--sp-3);">May subtotals: expenses from pot &pound;450, refunds &pound;85, interest to pot &pound;12. Quick-add entries appear here the moment they are saved.</p>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>
