@@ -712,3 +712,114 @@ tr.current-month td { background: var(--primary-soft); }
   .kpi-grid { grid-template-columns: 1fr; }
   main { padding: var(--sp-4); }
 }
+/* ---------- Redesign prototype (redesign.html), scoped to body.v2 ----------
+   White and grey surfaces, depth from shadow instead of hairlines, pill
+   controls and friendly colours. Scoped so the older mockups do not change. */
+body.v2 {
+  --bg: #f3f4f6; --surface: #ffffff; --surface-2: #eef0f3; --border: transparent;
+  --text: #18181b; --muted: #6b6f7b;
+  --primary: #1a6fe0; --primary-strong: #1558b8; --primary-soft: #e6f0fd; --contrast: #ffffff;
+  --secondary: #7c4dce; --secondary-soft: #f0eafb;
+  --green: #148a53; --green-soft: #e3f6ec; --red: #d13b4f; --red-soft: #fdebee;
+  --amber: #9a6200; --amber-soft: #fff3da;
+  --shadow-sm: 0 1px 2px rgba(20, 24, 35, 0.06), 0 6px 20px rgba(20, 24, 35, 0.06);
+  --shadow-md: 0 4px 10px rgba(20, 24, 35, 0.08), 0 20px 48px rgba(20, 24, 35, 0.14);
+  --ring: 0 0 0 3px rgba(26, 111, 224, 0.35);
+  background: var(--bg); color: var(--text);
+}
+:root[data-theme="dark"] body.v2 {
+  --bg: #111214; --surface: #1c1d21; --surface-2: #292b31;
+  --text: #f1f2f4; --muted: #a2a6b1;
+  --primary: #6aa8ff; --primary-strong: #93c0ff; --primary-soft: #1e2f4a; --contrast: #08111f;
+  --secondary: #b69cf0; --secondary-soft: #2c2540;
+  --green: #5fd39a; --green-soft: #173327; --red: #ff8494; --red-soft: #3d2027;
+  --amber: #f2bd57; --amber-soft: #3a2e14;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.3);
+}
+.v2 .sidebar { background: var(--surface); border: none; box-shadow: var(--shadow-sm); }
+.v2 .brand { border: none; color: var(--text); }
+.v2 .brand span { color: var(--primary); }
+.v2 .sidebar nav a.active, :root[data-theme="dark"] .v2 .sidebar nav a.active { color: var(--primary); background: var(--primary-soft); }
+.v2 .sidebar nav a.active::before { display: none; }
+.v2 main { min-width: 0; padding: var(--sp-6) var(--sp-8); }
+.v2 section[data-screen] { display: none; max-width: 1180px; margin: 0 auto; }
+.v2 section[data-screen].show { display: block; }
+.v2 .page-head { padding-right: 56px; }
+.v2 .card { border: none; background: var(--surface); backdrop-filter: none; margin: 0; }
+.v2 .grid { display: grid; gap: var(--sp-4); margin-bottom: var(--sp-4); align-items: start; }
+.v2 .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.v2 .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.v2 .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; }
+.v2 .main-side { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.v2 .stack { display: grid; gap: var(--sp-4); align-content: start; }
+.v2 .row { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.v2 .between { justify-content: space-between; }
+.v2 .mb { margin-bottom: var(--sp-4); }
+.v2 .muted { color: var(--muted); font-size: var(--fs-sm); }
+.v2 .big { font-size: var(--fs-2xl); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.v2 .mid { font-size: var(--fs-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.v2 .hero { background: var(--primary); color: var(--contrast); }
+.v2 .hero .muted { color: var(--contrast); }
+.v2 .btn { background: var(--primary); box-shadow: none; padding: var(--sp-2) var(--sp-6); text-decoration: none; }
+.v2 .btn.light { background: var(--surface-2); color: var(--text); }
+.v2 .btn.soft { background: var(--primary-soft); color: var(--primary); }
+.v2 .btn.danger.soft { background: var(--red-soft); color: var(--red); }
+.v2 .btn.small { padding: var(--sp-1) var(--sp-3); }
+.v2 .btn.wide { width: 100%; text-align: center; }
+.v2 .field input, .v2 .field select { background: var(--surface-2); border: none; border-radius: var(--radius-full); padding: var(--sp-2) var(--sp-4); }
+.v2 .badge { border: none; font-weight: 600; padding: 3px var(--sp-3); }
+.v2 .badge.warn { background: var(--amber-soft); color: var(--amber); }
+.v2 .tabs { border: none; max-width: 100%; }
+.v2 .tab { cursor: pointer; background: none; font-family: inherit; }
+/* List rows: spacing and a hover fill separate items, so no dividing lines. */
+.v2 .list { display: grid; gap: var(--sp-1); list-style: none; }
+.v2 .item { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); }
+.v2 .item:hover { background: var(--surface-2); }
+.v2 .item strong { display: block; font-size: var(--fs-sm); }
+.v2 .item .amt { font-weight: 700; font-variant-numeric: tabular-nums; }
+.v2 .dot { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; font-weight: 700; font-size: var(--fs-sm); background: var(--primary-soft); color: var(--primary); }
+.v2 .c-green { background: var(--green-soft); color: var(--green); }
+.v2 .c-red { background: var(--red-soft); color: var(--red); }
+.v2 .c-amber { background: var(--amber-soft); color: var(--amber); }
+.v2 .c-violet { background: var(--secondary-soft); color: var(--secondary); }
+.v2 .meter { height: 10px; border-radius: var(--radius-full); background: var(--surface-2); overflow: hidden; margin: var(--sp-2) 0; }
+.v2 .meter i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+.v2 .meter.over i { background: var(--red); }
+.v2 .meter.good i { background: var(--green); }
+.v2 th, .v2 td { border: none; padding: var(--sp-3); }
+.v2 tbody tr:nth-child(odd) td { background: var(--surface-2); }
+.v2 tbody td:first-child { border-radius: var(--radius-full) 0 0 var(--radius-full); }
+.v2 tbody td:last-child { border-radius: 0 var(--radius-full) var(--radius-full) 0; }
+/* Twelve month pills per bill: tap to include or skip that month. */
+.v2 .months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--sp-1); }
+.v2 .month { border: none; border-radius: var(--radius-full); padding: var(--sp-1) 0; font: inherit; font-size: var(--fs-xs); cursor: pointer; background: var(--primary-soft); color: var(--primary); }
+.v2 .month[aria-pressed="false"] { background: var(--surface-2); color: var(--muted); text-decoration: line-through; }
+.v2 .bill-year { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: var(--sp-3); align-items: center; padding: var(--sp-2) 0; }
+.v2 .bubble { padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-lg); background: var(--surface-2); font-size: var(--fs-sm); max-width: 85%; }
+.v2 .bubble.me { background: var(--primary); color: var(--contrast); margin-left: auto; }
+.v2 .solo { max-width: 440px; margin: var(--sp-8) auto; }
+.v2 .modal { max-width: 520px; margin: 0 auto; box-shadow: var(--shadow-md); }
+.v2 .tabbar { display: none; }
+.v2 button:focus-visible, .v2 a:focus-visible { outline: none; box-shadow: var(--ring); }
+@media (max-width: 960px) {
+  .v2 .g3, .v2 .g4, .v2 .main-side { grid-template-columns: minmax(0, 1fr); }
+  .v2 .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .v2 .sidebar { display: none; }
+  .v2 main { padding: var(--sp-4) var(--sp-4) 96px; }
+  .v2 .g2 { grid-template-columns: minmax(0, 1fr); }
+  .v2 .months { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .v2 .bill-year { grid-template-columns: minmax(0, 1fr); }
+  .v2 .item { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .v2 .item > :nth-child(4) { grid-column: 2 / -1; justify-self: start; }
+  .v2 .tabbar { display: flex; position: fixed; inset: auto var(--sp-3) var(--sp-3); justify-content: space-around; padding: var(--sp-2); border-radius: var(--radius-full); background: var(--surface); box-shadow: var(--shadow-md); z-index: 40; }
+  .v2 .tabbar a { font-size: var(--fs-xs); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-full); color: var(--muted); }
+  .v2 .tabbar a.active { background: var(--primary-soft); color: var(--primary); }
+}
+.v2 [hidden] { display: none; }
+/* The shared dark-mode link colour outranks button and nav colours; restate them. */
+:root[data-theme="dark"] .v2 a.btn { color: var(--contrast); }
+:root[data-theme="dark"] .v2 a.btn.light { color: var(--text); }
+:root[data-theme="dark"] .v2 a.btn.soft { color: var(--primary); }
+:root[data-theme="dark"] .v2 .sidebar nav a:not(.active), :root[data-theme="dark"] .v2 .tabbar a:not(.active) { color: var(--muted); }

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Money Matters: redesign mockup</title>
+<link rel="stylesheet" href="tokens.css">
+<script src="theme.js"></script>
+</head>
+<body class="v2">
+<div class="shell">
+<aside class="sidebar">
+  <div class="brand">Money<span>Matters</span></div>
+  <nav id="nav"></nav>
+</aside>
+<main>
+
+<section data-screen="home" data-title="Home">
+  <div class="page-head"><div><h1>Good evening, Sam</h1><p class="sub">Sample Home, December 2026. All figures are made-up examples.</p></div><a class="btn" href="#add">+ Add</a></div>
+  <div class="grid main-side">
+    <div class="stack">
+      <div class="card hero"><div class="muted">Safe to spend until 31 December</div><div class="big">&pound;1,240</div><div class="muted">&pound;3,800 came in, &pound;2,030 is spent and &pound;530 of bills are still to pay.</div></div>
+      <div class="grid g3">
+        <div class="card"><div class="muted">Money in</div><div class="mid positive">&pound;3,800</div></div>
+        <div class="card"><div class="muted">Spent so far</div><div class="mid">&pound;2,030</div></div>
+        <div class="card"><div class="muted">Bills still to pay</div><div class="mid">&pound;530</div></div>
+      </div>
+      <div class="card"><div class="row between"><h2>Coming up</h2><a class="btn soft small" href="#bills">All bills</a></div><ul class="list" data-bills="due"></ul></div>
+    </div>
+    <div class="stack">
+      <div class="card"><h2>Budgets</h2><div data-budgets></div></div>
+      <div class="card"><h2>Savings goals</h2><div data-goals></div></div>
+      <div class="card"><div class="muted">What you own minus what you owe</div><div class="mid">&pound;70,730</div><a href="#accounts">See accounts</a></div>
+    </div>
+  </div>
+</section>
+
+<section data-screen="bills" data-title="Bills">
+  <div class="page-head"><div><h1>Bills</h1><p class="sub">Everything that repeats, what is due and what is paid.</p></div><a class="btn" href="#bill-edit">+ New bill</a></div>
+  <div class="grid g4">
+    <div class="card"><div class="muted">This month</div><div class="mid">&pound;1,948</div></div>
+    <div class="card"><div class="muted">Paid</div><div class="mid positive">&pound;1,418</div></div>
+    <div class="card"><div class="muted">Still to pay</div><div class="mid">&pound;530</div></div>
+    <div class="card"><div class="muted">Cost per year</div><div class="mid">&pound;23,376</div></div>
+  </div>
+  <div class="card mb"><div class="row between"><strong>December progress</strong><span class="muted">4 of 8 paid</span></div><div class="meter good"><i data-w="73"></i></div></div>
+  <div class="row between">
+    <div class="tabs" data-tabs="bill"><button class="tab active" data-tab="month">This month</button><button class="tab" data-tab="year">Whole year</button></div>
+    <div class="tabs" data-tabs="who"><button class="tab active">Everyone</button><button class="tab">Sam</button><button class="tab">Alex</button><button class="tab">Joint</button></div>
+  </div>
+  <div data-panel="bill:month" class="grid g2">
+    <div class="card"><div class="row between"><h2>Still to pay</h2><span class="badge warn">4 due</span></div><ul class="list" data-bills="due"></ul></div>
+    <div class="card"><div class="row between"><h2>Paid</h2><span class="badge success">4 done</span></div><ul class="list" data-bills="paid"></ul></div>
+  </div>
+  <div data-panel="bill:year" class="card mb" hidden><p class="muted mb">Tap a month to skip it, for example childcare in the holidays.</p><div id="year"></div></div>
+</section>
+
+<section data-screen="bill-edit" data-title="Edit bill">
+  <div class="page-head"><div><h1>New bill</h1><p class="sub">One short form. It also handles weekly and yearly costs.</p></div></div>
+  <div class="card modal">
+    <div class="field"><label for="bn">Name</label><input id="bn" value="Childcare"></div>
+    <div class="grid g2"><div class="field"><label for="ba">Amount</label><input id="ba" value="320.00"></div><div class="field"><label for="bf">How often</label><select id="bf"><option>Monthly</option><option>Weekly</option><option>Every 3 months</option><option>Yearly</option></select></div>
+    <div class="field"><label for="bd">Next due date</label><input id="bd" type="date" value="2026-12-30"></div><div class="field"><label for="bc">Category</label><select id="bc"><option>Children</option><option>Housing</option><option>Bills</option></select></div>
+    <div class="field"><label for="bp">Paid from</label><select id="bp"><option>Current account</option><option>Credit card</option><option>Cash</option></select></div><div class="field"><label for="bw">Who pays</label><select id="bw"><option>Joint</option><option>Sam</option><option>Alex</option></select></div></div>
+    <div class="row between mb"><span>Record it automatically on the due date</span><span class="toggle on" role="switch" aria-checked="true" tabindex="0"></span></div>
+    <div class="row"><a class="btn" href="#bills">Save bill</a><a class="btn light" href="#bills">Cancel</a></div>
+  </div>
+</section>
+
+<section data-screen="transactions" data-title="Transactions">
+  <div class="page-head"><div><h1>Transactions</h1><p class="sub">Search and filter everything, not just the latest 50.</p></div><div class="row"><a class="btn light" href="#import">Import statement</a><a class="btn" href="#add">+ Add</a></div></div>
+  <div class="card mb"><div class="field"><label for="q">Search</label><input id="q" placeholder="Shop, note or amount"></div><div class="tabs"><button class="tab active">All</button><button class="tab">Money in</button><button class="tab">Spending</button><button class="tab">Moved to pots</button></div></div>
+  <div class="card mb"><div class="row between"><h2>December</h2><span class="muted">In &pound;3,800, out &pound;2,030</span></div><ul class="list" data-tx></ul></div>
+  <a class="btn light wide" href="#transactions">Show November</a>
+</section>
+
+<section data-screen="add" data-title="Add">
+  <div class="page-head"><div><h1>Add money in or out</h1><p class="sub">Opens from the Add button on any screen.</p></div></div>
+  <div class="card modal">
+    <div class="tabs"><button class="tab active">Spent</button><button class="tab">Received</button><button class="tab">Move money</button></div>
+    <div class="field"><label for="am">Amount</label><input id="am" value="42.00"></div>
+    <div class="row mb"><button class="btn soft small">Food</button><button class="btn light small">Transport</button><button class="btn light small">Fun</button><button class="btn light small">Home</button><button class="btn light small">Other</button></div>
+    <div class="grid g2"><div class="field"><label for="dt">Date</label><input id="dt" type="date" value="2026-12-25"></div><div class="field"><label for="ac">From</label><select id="ac"><option>Current account</option><option>Cash</option><option>Credit card</option></select></div></div>
+    <div class="field"><label for="nt">Note</label><input id="nt" placeholder="Optional"></div>
+    <div class="row"><a class="btn" href="#transactions">Save</a><a class="btn light" href="#add">Save and add another</a></div>
+  </div>
+</section>
+
+<section data-screen="import" data-title="Import">
+  <div class="page-head"><div><h1>Import a bank statement</h1><p class="sub">The file is read on this computer. Nothing is saved until you approve it.</p></div></div>
+  <div class="card mb"><div class="row between"><span>december-statement.csv, 24 rows, 3 already recorded and skipped</span><button class="btn light">Choose another file</button></div></div>
+  <div class="card mb table-scroll"><table><thead><tr><th>Date</th><th>Bank description</th><th>Category</th><th>Match</th><th class="num">Amount</th></tr></thead><tbody>
+    <tr><td>22 Dec</td><td>GREENWAY STORES 114</td><td><span class="badge info">Food</span></td><td><span class="badge success">New</span></td><td class="num">&pound;58.20</td></tr>
+    <tr><td>20 Dec</td><td>STREAMBOX</td><td><span class="badge info">Bills</span></td><td><span class="badge warn">Matches a bill</span></td><td class="num">&pound;18.00</td></tr>
+    <tr><td>18 Dec</td><td>CITY PARKING</td><td><span class="badge info">Transport</span></td><td><span class="badge success">New</span></td><td class="num">&pound;6.50</td></tr></tbody></table></div>
+  <div class="row"><a class="btn" href="#transactions">Add 21 entries</a><a class="btn light" href="#transactions">Cancel</a></div>
+</section>
+
+<section data-screen="accounts" data-title="Accounts">
+  <div class="page-head"><div><h1>Accounts</h1><p class="sub">Your starting position, kept up to date as you record.</p></div><a class="btn" href="#start">Set starting balances</a></div>
+  <div class="grid g3"><div class="card"><div class="muted">You own</div><div class="mid positive">&pound;253,770</div></div><div class="card"><div class="muted">You owe</div><div class="mid negative">&pound;183,040</div></div><div class="card hero"><div class="muted">Difference</div><div class="mid">&pound;70,730</div></div></div>
+  <div class="grid g2">
+    <div class="card"><h2>You own</h2><ul class="list" data-acc="own"></ul></div>
+    <div class="card"><h2>You owe</h2><ul class="list" data-acc="owe"></ul></div>
+  </div>
+</section>
+
+<section data-screen="pots" data-title="Pots and goals">
+  <div class="page-head"><div><h1>Pots and goals</h1><p class="sub">Pots are slices of your savings account, so money is never counted twice.</p></div><a class="btn" href="#add">Move money</a></div>
+  <div class="grid g3" data-potcards></div>
+</section>
+
+<section data-screen="budgets" data-title="Budgets">
+  <div class="page-head"><div><h1>Budgets</h1><p class="sub">A monthly limit per category, separate from bills.</p></div><button class="btn">+ New budget</button></div>
+  <div class="grid g2"><div class="card"><h2>December</h2><div data-budgets></div></div><div class="card"><h2>Heads up</h2><p>Fun is &pound;30 over its limit. Food has &pound;64 left for 6 days.</p></div></div>
+</section>
+
+<section data-screen="ledger" data-title="Ledger">
+  <div class="page-head"><div><h1>Year ledger</h1><p class="sub">Month by month, with yearly totals and a running balance.</p></div><div class="row"><div class="tabs"><button class="tab">2025</button><button class="tab active">2026</button></div><button class="btn light">Export</button></div></div>
+  <div class="card table-scroll"><table><thead><tr><th>Month</th><th class="num">In</th><th class="num">Out</th><th class="num">Saved</th><th class="num">Running total</th></tr></thead><tbody id="ledger"></tbody></table></div>
+</section>
+
+<section data-screen="mortgage" data-title="Mortgage">
+  <div class="page-head"><div><h1>Mortgage</h1><p class="sub">Today's balance first. The numbers here are examples, not a calculation.</p></div><button class="btn light">Edit details</button></div>
+  <div class="grid g3"><div class="card hero"><div class="muted">Left to pay today</div><div class="big">&pound;182,400</div></div><div class="card"><div class="muted">Monthly payment</div><div class="mid">&pound;1,200</div><div class="muted">Fixed rate ends March 2027</div></div><div class="card"><div class="muted">Paid off</div><div class="mid">June 2046</div></div></div>
+  <div class="card mb"><div class="row between"><strong>Repaid</strong><span class="muted">17%</span></div><div class="meter good"><i data-w="17"></i></div></div>
+  <div class="card modal"><h2>What if we pay more?</h2><div class="field"><label for="ex">Extra each month: <strong id="exv">&pound;100</strong></label><input id="ex" type="range" min="0" max="500" step="50" value="100"></div><p class="muted">The finished app would show the new end date and interest saved here.</p></div>
+</section>
+
+<section data-screen="assistant" data-title="Assistant">
+  <div class="page-head"><div><h1>Assistant</h1><p class="sub">Optional. Off until an admin turns it on.</p></div><span class="badge success">On this computer: nothing leaves the house</span></div>
+  <div class="card modal"><div class="stack mb"><div class="bubble me">Where did our money go in December?</div><div class="bubble">Bills paid so far came to &pound;1,418. Other spending was &pound;612, mostly food at &pound;386. Fun is &pound;30 over budget.</div><div class="bubble me">Spent 12 on parking today</div><div class="bubble">Add &pound;12.00, Transport, today? <div class="row"><a class="btn small" href="#transactions">Approve</a><button class="btn light small">Change</button></div></div></div><div class="field"><label for="ask">Ask about your money</label><input id="ask" placeholder="Type a question"></div></div>
+</section>
+
+<section data-screen="settings" data-title="Settings">
+  <div class="page-head"><div><h1>Settings</h1><p class="sub">One place, replacing Configuration, Settings and Profile.</p></div></div>
+  <div class="tabs" data-tabs="set"><button class="tab active" data-tab="home">Household</button><button class="tab" data-tab="people">People</button><button class="tab" data-tab="cats">Categories</button><button class="tab" data-tab="backup">Backup</button><button class="tab" data-tab="ai">AI</button></div>
+  <div data-panel="set:home" class="card modal"><div class="field"><label for="hn">Household name</label><input id="hn" value="Sample Home"></div><div class="field"><label for="cur">Currency</label><select id="cur"><option>GBP, British pound</option><option>NGN, Nigerian naira</option><option>USD, US dollar</option></select></div><div class="field"><label for="fy">Year starts in</label><select id="fy"><option>January</option><option>April</option></select></div><button class="btn">Save</button></div>
+  <div data-panel="set:people" class="card modal" hidden><ul class="list"><li class="item"><span class="dot">SA</span><span><strong>Sam</strong><span class="muted">Admin, that is you</span></span><span></span><button class="btn light small">Change password</button></li><li class="item"><span class="dot c-violet">AL</span><span><strong>Alex</strong><span class="muted">Member</span></span><span></span><button class="btn light small">Manage</button></li></ul><button class="btn soft">+ Add a person</button></div>
+  <div data-panel="set:cats" class="card modal" hidden><div class="row mb"><span class="badge info">Food</span><span class="badge success">Salary</span><span class="badge warn">Fun</span><span class="badge info">Transport</span><span class="badge danger">Health</span></div><button class="btn soft">+ Add category</button></div>
+  <div data-panel="set:backup" class="card modal" hidden><h2>Backups</h2><p class="muted mb">Last backup today at 18:00 to the USB stick.</p><div class="row between mb"><span>Back up every day</span><span class="toggle on" role="switch" aria-checked="true" tabindex="0"></span></div><div class="row between mb"><span>Protect backups with a password</span><span class="toggle on" role="switch" aria-checked="true" tabindex="0"></span></div><div class="row"><button class="btn">Back up now</button><button class="btn danger soft">Restore from a backup</button><button class="btn light">Export to Excel</button></div></div>
+  <div data-panel="set:ai" class="card modal" hidden><div class="row between mb"><strong>Use the assistant</strong><span class="toggle" role="switch" aria-checked="false" tabindex="0"></span></div><div class="field"><label for="pv">Provider</label><select id="pv"><option>Ollama (this computer)</option><option>LM Studio (this computer)</option><option>OpenAI</option><option>Claude</option><option>Google Gemini</option><option>Mistral</option><option>OpenRouter</option><option>Custom, OpenAI-compatible</option></select></div><div class="field"><label for="url">Web address</label><input id="url" value="http://localhost:11434/v1"></div><div class="field"><label for="key">Key</label><input id="key" type="password" placeholder="Not needed for models on this computer"></div><div class="field"><label for="md">Model</label><input id="md" placeholder="Model name"></div><p class="muted mb">Online providers receive what you send them. Keys are never put in backups.</p><div class="row"><button class="btn">Save</button><button class="btn light">Test connection</button></div></div>
+</section>
+
+<section data-screen="signin" data-title="Sign in">
+  <div class="card solo"><h1>Welcome home</h1><p class="muted mb">Who is using Money Matters?</p><div class="row mb"><button class="btn soft">Sam</button><button class="btn light">Alex</button></div><div class="field"><label for="pw">Password</label><input id="pw" type="password"></div><a class="btn wide" href="#home">Sign in</a><p class="mb"></p><a href="#recover">I forgot my password</a></div>
+</section>
+
+<section data-screen="recover" data-title="Recovery">
+  <div class="card solo"><h1>Use your recovery code</h1><p class="muted mb">You wrote this down during setup. No email is needed.</p><div class="field"><label for="rc">Recovery code</label><input id="rc" placeholder="XXXX-XXXX-XXXX"></div><div class="field"><label for="np">New password</label><input id="np" type="password"></div><a class="btn wide" href="#signin">Set new password</a></div>
+</section>
+
+<section data-screen="setup" data-title="First setup">
+  <div class="card solo"><span class="badge info">Step 1 of 3</span><h1>Set up your home</h1><p class="muted mb">Done once, on this computer.</p><div class="field"><label for="sh">Household name</label><input id="sh" placeholder="Our home"></div><div class="field"><label for="sn">Your name</label><input id="sn"></div><div class="field"><label for="sp">Password</label><input id="sp" type="password"></div><div class="field"><label for="sc">Currency</label><select id="sc"><option>GBP, British pound</option><option>NGN, Nigerian naira</option></select></div><a class="btn wide" href="#start">Continue</a></div>
+</section>
+
+<section data-screen="start" data-title="Starting balances">
+  <div class="page-head"><div><h1>Where do you stand today?</h1><p class="sub">Step 2 of 3. These are balances, not income. Skip anything you do not have.</p></div></div>
+  <div class="card modal"><div class="field"><label for="sd">As of</label><input id="sd" type="date" value="2027-01-01"></div>
+    <div class="grid g2"><div class="field"><label for="s1">Current account</label><input id="s1" value="2450"></div><div class="field"><label for="s2">Savings account</label><input id="s2" value="6200"></div><div class="field"><label for="s3">Cash at home</label><input id="s3" value="120"></div><div class="field"><label for="s4">Credit card owed</label><input id="s4" value="640"></div><div class="field"><label for="s5">Mortgage left</label><input id="s5" value="182400"></div><div class="field"><label for="s6">Home value (estimate)</label><input id="s6" value="245000"></div></div>
+    <p class="muted mb">Next: split savings into pots and add your regular bills.</p><div class="row"><a class="btn" href="#accounts">Save and continue</a><a class="btn light" href="#home">Skip for now</a></div></div>
+</section>
+
+</main>
+</div>
+<nav class="tabbar" id="tabbar" aria-label="Main"></nav>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelectorAll(s); };
+  var pounds = function (n) { return (n < 0 ? "-" : "") + "\u00a3" + Math.abs(n).toLocaleString("en-GB"); };
+  var fill = function (sel, html) { $(sel).forEach(function (el) { el.innerHTML = html; }); };
+  var item = function (tone, name, sub, amount, extra) {
+    return '<li class="item"><span class="dot ' + tone + '">' + name.slice(0, 2).toUpperCase() + "</span><span><strong>" + name +
+      '</strong><span class="muted">' + sub + '</span></span><span class="amt">' + amount + "</span>" + (extra || "<span></span>") + "</li>";
+  };
+
+  var menu = [["home", "Home"], ["transactions", "Transactions"], ["bills", "Bills"], ["accounts", "Accounts"], ["pots", "Pots and goals"],
+    ["budgets", "Budgets"], ["ledger", "Ledger"], ["mortgage", "Mortgage"], ["assistant", "Assistant"], ["settings", "Settings"],
+    ["setup", "First setup"], ["signin", "Sign in"]];
+  var link = function (m) { return '<a href="#' + m[0] + '"><span class="nav-label">' + m[1] + "</span></a>"; };
+  document.getElementById("nav").innerHTML = menu.map(link).join("");
+  document.getElementById("tabbar").innerHTML = [["home", "Home"], ["transactions", "Activity"], ["add", "+ Add"], ["bills", "Bills"], ["settings", "More"]].map(link).join("");
+
+  var bills = [["Energy", "Due 26 Dec, Sam", 140, "c-amber"], ["Phone", "Due 28 Dec, Alex", 28, "c-violet"], ["Car insurance", "Due 29 Dec, Joint", 42, ""], ["Childcare", "Due 30 Dec, Joint", 320, "c-red"]];
+  var paid = [["Rent or mortgage", "Paid 1 Dec, Joint", 1200], ["Council tax", "Paid 3 Dec, Joint", 165], ["Internet", "Paid 12 Dec, Sam", 35], ["Streaming", "Paid 20 Dec, Alex", 18]];
+  fill('[data-bills="due"]', bills.map(function (b) { return item(b[3], b[0], b[1], pounds(b[2]), '<button class="btn soft small" data-pay>Mark paid</button>'); }).join(""));
+  fill('[data-bills="paid"]', paid.map(function (b) { return item("c-green", b[0], b[1], pounds(b[2]), '<span class="badge success">Paid</span>'); }).join(""));
+
+  var months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+  fill("#year", bills.concat(paid).map(function (b) {
+    return '<div class="bill-year"><strong>' + b[0] + '</strong><div class="months">' + months.map(function (m, i) {
+      var on = !(b[0] === "Childcare" && i === 7);
+      return '<button class="month" aria-pressed="' + on + '" aria-label="' + b[0] + " " + m + '">' + m + "</button>";
+    }).join("") + "</div></div>";
+  }).join(""));
+
+  var budgets = [["Food", 386, 450], ["Transport", 96, 150], ["Fun", 130, 100], ["Health", 0, 60]];
+  fill("[data-budgets]", budgets.map(function (b) {
+    return '<div class="mb"><div class="row between"><strong>' + b[0] + '</strong><span class="muted">' + pounds(b[1]) + " of " + pounds(b[2]) +
+      '</span></div><div class="meter' + (b[1] > b[2] ? " over" : "") + '"><i data-w="' + Math.min(100, Math.round(b[1] / b[2] * 100)) + '"></i></div></div>';
+  }).join(""));
+
+  var pots = [["Emergency", 4000, 6000, "by December 2027"], ["Holiday", 1300, 2000, "by June 2027"], ["Car", 900, 1500, "by September 2027"]];
+  var bar = function (p) { return '<div class="meter good"><i data-w="' + Math.round(p[1] / p[2] * 100) + '"></i></div>'; };
+  fill("[data-goals]", pots.map(function (p) { return '<div class="mb"><div class="row between"><strong>' + p[0] + '</strong><span class="muted">' + pounds(p[1]) + " of " + pounds(p[2]) + "</span></div>" + bar(p) + "</div>"; }).join(""));
+  fill("[data-potcards]", pots.map(function (p) {
+    return '<div class="card"><h2>' + p[0] + '</h2><div class="big">' + pounds(p[1]) + "</div>" + bar(p) + '<p class="muted mb">Goal ' + pounds(p[2]) + " " + p[3] + '</p><a class="btn soft small" href="#add">Add money</a></div>';
+  }).join(""));
+
+  fill('[data-acc="own"]', item("", "Current account", "Bank", "\u00a32,450") + item("c-green", "Savings account", "Holds your three pots", "\u00a36,200") + item("c-amber", "Cash", "At home", "\u00a3120") + item("c-violet", "Home", "Your estimate", "\u00a3245,000"));
+  fill('[data-acc="owe"]', item("c-red", "Credit card", "Due 14 Jan", "\u00a3640") + item("c-red", "Mortgage", "17% repaid", "\u00a3182,400"));
+  fill("[data-tx]", item("c-amber", "Greenway Stores", "Food, 22 Dec, Alex", "-\u00a358") + item("c-violet", "Streaming", "Bills, 20 Dec, Alex", "-\u00a318") + item("", "City Parking", "Transport, 18 Dec, Sam", "-\u00a37") + item("c-green", "Salary", "Income, 15 Dec, Alex", '<span class="positive">+\u00a31,600</span>') + item("c-green", "Salary", "Income, 1 Dec, Sam", '<span class="positive">+\u00a32,200</span>'));
+
+  var run = 0, totalIn = 0, totalOut = 0;
+  var spend = [3010, 2890, 3120, 2950, 3060, 2980, 3400, 3550, 2900, 2940, 3100, 2030];
+  var row = function (label, i, o, total) { return "<tr><td>" + label + '</td><td class="num">' + pounds(i) + '</td><td class="num">' + pounds(o) + '</td><td class="num positive">' + pounds(i - o) + '</td><td class="num">' + pounds(total) + "</td></tr>"; };
+  var rows = spend.map(function (o, k) { run += 3800 - o; totalIn += 3800; totalOut += o; return row(months[k], 3800, o, run); });
+  fill("#ledger", rows.join("") + row("<strong>Year</strong>", totalIn, totalOut, run));
+
+  $("[data-w]").forEach(function (el) { el.style.width = el.getAttribute("data-w") + "%"; });
+
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("button, .toggle");
+    if (!t) return;
+    if (t.classList.contains("month")) t.setAttribute("aria-pressed", t.getAttribute("aria-pressed") !== "true");
+    if (t.classList.contains("toggle")) t.setAttribute("aria-checked", t.classList.toggle("on"));
+    if (t.hasAttribute("data-pay")) { t.textContent = "Paid"; t.disabled = true; }
+    if (t.classList.contains("tab")) {
+      var group = t.parentNode;
+      group.querySelectorAll(".tab").forEach(function (b) { b.classList.toggle("active", b === t); });
+      var name = group.getAttribute("data-tabs");
+      if (name && t.dataset.tab) $('[data-panel^="' + name + ':"]').forEach(function (p) { p.hidden = p.getAttribute("data-panel") !== name + ":" + t.dataset.tab; });
+    }
+  });
+  document.getElementById("ex").addEventListener("input", function (e) { document.getElementById("exv").textContent = pounds(Number(e.target.value)); });
+
+  function show() {
+    var id = location.hash.slice(1) || "home";
+    if (!document.querySelector('[data-screen="' + id + '"]')) id = "home";
+    $("[data-screen]").forEach(function (s) { s.classList.toggle("show", s.getAttribute("data-screen") === id); });
+    $("#nav a, #tabbar a").forEach(function (a) { a.classList.toggle("active", a.getAttribute("href") === "#" + id); });
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener("hashchange", show);
+  show();
+})();
+</script>
+</body>
+</html>
