@@ -1,5 +1,15 @@
 # Updates
 
+## 2026-12-25 - Match live sidebar icons to mockup (Windows)
+
+Frontend (React, frontend/):
+- Added the mockup's distinct SVG icons for bills, assistant, challenge,
+  year close-out, accounts, T-Bills, investments, projects and fees.
+- Updated Dashboard, Transactions, Money in, Expenses, Budgets and Pots icons
+  to use the same shapes as the mockup.
+
+Action for the other OS: run `npm run build`.
+
 ## 2026-12-25 - Mockup navigation parity and honest feature routes (Windows)
 
 Frontend (React, frontend/):
