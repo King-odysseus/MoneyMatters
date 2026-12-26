@@ -1,5 +1,17 @@
 # Updates
 
+## 2026-12-26 - Replace mockup gap routes with interactive feature screens (Windows)
+
+Frontend (React, frontend/):
+- Replaced the Assistant, Year close-out, Savings challenge, Accounts, T-Bills,
+  Investments, Property and projects, and Fees placeholder routes with interactive
+  HeroUI pages in `frontend/src/pages/FeatureScreens.jsx`.
+- Kept unsupported feature data in page state only so sample values are not
+  presented as real household records until their server models are available.
+- Updated `frontend/src/App.jsx` to render the new pages.
+
+Action for the other OS: run `npm run build`.
+
 ## 2026-12-25 - Match live sidebar icons to mockup (Windows)
 
 Frontend (React, frontend/):

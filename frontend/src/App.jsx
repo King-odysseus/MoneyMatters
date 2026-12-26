@@ -18,7 +18,7 @@ import Settings from "./pages/Settings";
 import SignIn from "./pages/SignIn";
 import SignUp from "./pages/SignUp";
 import Transactions from "./pages/Transactions";
-import MockupGap from "./pages/MockupGap";
+import { Accounts, Assistant, Challenge, Fees, Investments, Projects, TBills, YearEnd } from "./pages/FeatureScreens";
 
 function Loading() {
   return (
@@ -76,54 +76,14 @@ export default function App() {
       <Route path="/configuration" element={<RequireOnboarded><Configuration /></RequireOnboarded>} />
       <Route path="/settings" element={<RequireOnboarded><Settings /></RequireOnboarded>} />
       <Route path="/profile" element={<RequireOnboarded><Profile /></RequireOnboarded>} />
-      <Route path="/assistant" element={<RequireOnboarded><MockupGap
-        title="Assistant"
-        description="Optional help with understanding and recording household money."
-        backend="A consented assistant service, conversation storage policy and approval endpoint are required."
-        nextStep="The settings page already keeps assistant configuration separate from financial records."
-      /></RequireOnboarded>} />
-      <Route path="/challenge" element={<RequireOnboarded><MockupGap
-        title="Savings challenge"
-        description="Track weekly savings progress for each household member."
-        backend="Challenge and week models, completion permissions and reset-for-year behaviour are required."
-        nextStep="Pots are live today; use them for real savings balances while the challenge model is built."
-      /></RequireOnboarded>} />
-      <Route path="/yearend" element={<RequireOnboarded><MockupGap
-        title="Year close-out"
-        description="Review and carry forward a completed financial year."
-        backend="A close-out record, read-only closed-year rules and carry-forward transaction must be added."
-        nextStep="The live ledger remains editable and is the source of truth until close-out is implemented."
-      /></RequireOnboarded>} />
-      <Route path="/accounts" element={<RequireOnboarded><MockupGap
-        title="Accounts"
-        description="Record opening balances and track what the household owns and owes."
-        backend="Household-scoped account, liability and opening-balance models are required."
-        nextStep="Mortgage and pots are already separate live modules and remain available in the sidebar."
-      /></RequireOnboarded>} />
-      <Route path="/tbills" element={<RequireOnboarded><MockupGap
-        title="T-Bills"
-        description="Track treasury bill purchases, maturities and returns."
-        backend="A treasury-bill model, portfolio permissions, maturity calculations and FX conversion endpoint are required."
-        nextStep="No investment values are displayed until they can be stored and calculated on the server."
-      /></RequireOnboarded>} />
-      <Route path="/investments" element={<RequireOnboarded><MockupGap
-        title="Investments"
-        description="Plan investments and record returns."
-        backend="Investment roadmap and returns models, plus household-scoped CRUD endpoints, are required."
-        nextStep="This route is present so the module cannot disappear from navigation while its data layer is built."
-      /></RequireOnboarded>} />
-      <Route path="/projects" element={<RequireOnboarded><MockupGap
-        title="Property and projects"
-        description="Track projects, instalments and payment progress."
-        backend="Project and instalment models with paid-state transactions are required."
-        nextStep="Do not use the static mockup figures as household records."
-      /></RequireOnboarded>} />
-      <Route path="/fees" element={<RequireOnboarded><MockupGap
-        title="Fees"
-        description="Track fee balances and payment history for each person."
-        backend="Fee and fee-payment models, currency conversion and payment history endpoints are required."
-        nextStep="The live transaction log remains available for general payments."
-      /></RequireOnboarded>} />
+      <Route path="/assistant" element={<RequireOnboarded><Assistant /></RequireOnboarded>} />
+      <Route path="/challenge" element={<RequireOnboarded><Challenge /></RequireOnboarded>} />
+      <Route path="/yearend" element={<RequireOnboarded><YearEnd /></RequireOnboarded>} />
+      <Route path="/accounts" element={<RequireOnboarded><Accounts /></RequireOnboarded>} />
+      <Route path="/tbills" element={<RequireOnboarded><TBills /></RequireOnboarded>} />
+      <Route path="/investments" element={<RequireOnboarded><Investments /></RequireOnboarded>} />
+      <Route path="/projects" element={<RequireOnboarded><Projects /></RequireOnboarded>} />
+      <Route path="/fees" element={<RequireOnboarded><Fees /></RequireOnboarded>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
