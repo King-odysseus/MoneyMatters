@@ -1,5 +1,15 @@
 # Updates
 
+## 2026-12-26 - Align live sidebar with mockup navigation (Windows)
+
+Frontend (React, frontend/):
+- Matched the live sidebar group names and ordering to the mockup: Overview,
+  Plan, Wealth and System.
+- Renamed Home and Year ledger, moved Mortgage into Wealth, added Set up wizard,
+  and placed sign-out and collapse controls in one footer row.
+
+Action for the other OS: run `npm run build`.
+
 ## 2026-12-26 - Replace mockup gap routes with interactive feature screens (Windows)
 
 Frontend (React, frontend/):

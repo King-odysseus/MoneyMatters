@@ -34,13 +34,13 @@ import {
   IconYearEnd,
 } from "./icons";
 
-// Same grouped layout as the mockup NAV, mapped onto the routes the app
-// actually has. Only real, built pages are listed.
+// Keep the live menu grouped like the reference so the sidebar remains a
+// mental map of the product, while still exposing only real application routes.
 const NAV = [
   [
     "Overview",
     [
-      { to: "/", label: "Dashboard", Icon: IconDashboard, end: true },
+      { to: "/", label: "Home", Icon: IconDashboard, end: true },
       { to: "/transactions", label: "Transactions", Icon: IconTransactions },
       { to: "/income", label: "Money in", Icon: IconIncome },
       { to: "/expenses", label: "Expenses", Icon: IconExpenses },
@@ -49,27 +49,33 @@ const NAV = [
     ],
   ],
   [
-    "Money",
+    "Plan",
     [
       { to: "/budgets", label: "Budgets", Icon: IconBudgets },
       { to: "/pots", label: "Pots and goals", Icon: IconPots },
       { to: "/challenge", label: "Savings challenge", Icon: IconChallenge },
-      { to: "/ledger", label: "Ledger", Icon: IconLedger },
+      { to: "/ledger", label: "Year ledger", Icon: IconLedger },
       { to: "/yearend", label: "Year close-out", Icon: IconYearEnd },
+    ],
+  ],
+  [
+    "Wealth",
+    [
+      { to: "/accounts", label: "Accounts", Icon: IconAccounts },
       { to: "/mortgage", label: "Mortgage", Icon: IconMortgage },
+      { to: "/tbills", label: "T-Bills", Icon: IconTBills },
+      { to: "/investments", label: "Investments", Icon: IconInvestments },
+      { to: "/projects", label: "Property and projects", Icon: IconProjects },
+      { to: "/fees", label: "Fees", Icon: IconFees },
     ],
   ],
   [
     "System",
     [
       { to: "/configuration", label: "Configuration", Icon: IconConfiguration },
-      { to: "/accounts", label: "Accounts", Icon: IconAccounts },
-      { to: "/tbills", label: "T-Bills", Icon: IconTBills },
-      { to: "/investments", label: "Investments", Icon: IconInvestments },
-      { to: "/projects", label: "Property and projects", Icon: IconProjects },
-      { to: "/fees", label: "Fees", Icon: IconFees },
       { to: "/settings", label: "Settings", Icon: IconSettings },
       { to: "/profile", label: "Profile", Icon: IconProfile },
+      { to: "/onboarding", label: "Set up wizard", Icon: IconConfiguration },
     ],
   ],
 ];
@@ -77,7 +83,7 @@ const NAV = [
 // The four items pinned to the mobile bottom bar. These are the first four
 // entries in NAV order; the bar is built by filtering NAV on these labels, so
 // it stays in sync if the desktop menu is ever reordered.
-const PINNED_LABELS = ["Dashboard", "Transactions", "Money in", "Expenses"];
+const PINNED_LABELS = ["Home", "Transactions", "Money in", "Expenses"];
 
 // Small inline icon for the raised "More" button: the icon set has no
 // menu/dots glyph and icons.jsx is out of scope for this change.
@@ -161,8 +167,8 @@ function Sidebar({ collapsed, onToggle, narrow }) {
         ))}
       </nav>
 
-      {/* Signed-in user + sign out: the footer chip shows who is signed in;
-          a small sign-out button sits beside it (or under it when collapsed). */}
+      {/* Keep the identity, sign-out and collapse controls in one footer row,
+          matching the reference sidebar without hiding real account actions. */}
       <div className={`flex items-center gap-2 ${collapsed ? "flex-col" : ""}`}>
         <div
           className={`flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-default-100 p-2 ${collapsed ? "bg-transparent" : ""}`}
@@ -192,31 +198,27 @@ function Sidebar({ collapsed, onToggle, narrow }) {
             <IconSignOut className="h-4 w-4" />
           </Button>
         </Tooltip>
-      </div>
-
-      {/* Collapse control lives at the bottom of the sidebar, as in the mockup.
-          Hidden on narrow screens: the rail is forced there, so the toggle
-          would be a no-op. */}
-      <Tooltip
-        content={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        placement="right"
-      >
-        <Button
-          isIconOnly
-          size="sm"
-          variant="flat"
-          radius="full"
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          onPress={onToggle}
-          className={narrow ? "hidden" : ""}
+        <Tooltip
+          content={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          placement="right"
         >
-          {collapsed ? (
-            <IconChevronRight className="h-4 w-4" />
-          ) : (
-            <IconChevronLeft className="h-4 w-4" />
-          )}
-        </Button>
-      </Tooltip>
+          <Button
+            isIconOnly
+            size="sm"
+            variant="flat"
+            radius="full"
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onPress={onToggle}
+            className={narrow ? "hidden" : ""}
+          >
+            {collapsed ? (
+              <IconChevronRight className="h-4 w-4" />
+            ) : (
+              <IconChevronLeft className="h-4 w-4" />
+            )}
+          </Button>
+        </Tooltip>
+      </div>
     </aside>
   );
 }
