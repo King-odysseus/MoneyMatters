@@ -1,5 +1,15 @@
 # Updates
 
+## 2026-12-26 - Refine feature screens to match mockup structure (Windows)
+
+Frontend (React, frontend/):
+- Refined the eight backend-blocked feature screens with mockup-like cards,
+  tables, tabs, empty states and session-only interactions.
+- Kept unsupported financial data honest and documented the live routes in
+  `docs/MOCKUP_PARITY.md`.
+
+Action for the other OS: run `npm run build`.
+
 ## 2026-12-26 - Match live dashboard layout to mockup (Windows)
 
 Frontend (React, frontend/):
