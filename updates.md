@@ -1,5 +1,15 @@
 # Updates
 
+## 2026-12-26 - Match live dashboard layout to mockup (Windows)
+
+Frontend (React, frontend/):
+- Preserved the mockup's hero and gauge structure when the household has no
+  ledger data, so empty states keep the same visual rhythm.
+- Matched the desktop chart row and lower three-card row heights, and moved the
+  live Coming up card into that lower row while keeping latest transactions below.
+
+Action for the other OS: run `npm run build`.
+
 ## 2026-12-26 - Align live sidebar with mockup navigation (Windows)
 
 Frontend (React, frontend/):
