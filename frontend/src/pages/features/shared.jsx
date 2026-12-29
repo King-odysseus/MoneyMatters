@@ -2,7 +2,7 @@
 // viewer read-only rule behave the same on every page.
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Button, CardHeader, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Select, SelectItem,
+  Button, CardHeader, Checkbox, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Select, SelectItem,
 } from "@heroui/react";
 import { del, get, patch, post } from "../../api";
 import { useAuth } from "../../auth";
@@ -146,6 +146,50 @@ export function RowActions({ onEdit, onDelete, label }) {
   );
 }
 
+// A lasting id for a payment or stage, so the entry it books can follow it.
+// (crypto.randomUUID is missing on a phone reaching the app over plain http.)
+export const newId = () => Math.random().toString(36).slice(2, 12);
+
+export function useAccounts() {
+  const [accounts, setAccounts] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    // The account box is optional, so failing to load it must not block a form.
+    get("/api/account-balances/").then((rows) => alive && setAccounts(rows)).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  return accounts;
+}
+
+const accountOptions = (accounts) => [["", "No account"], ...accounts.map((a) => [String(a.id), a.name])];
+export const accountValue = (value) => (value ? Number(value) : null);
+
+// Spread into a FormModal's fields: nothing is shown until an account exists.
+export const accountFields = (accounts, label = "Account (optional)") => (accounts.length
+  ? [{ key: "account_id", label, type: "select", options: accountOptions(accounts) }] : []);
+
+export function AccountSelect({ value, onChange, label = "Account (optional)", ...props }) {
+  const accounts = useAccounts();
+  if (!accounts.length) return null;
+  const options = accountOptions(accounts);
+  const chosen = options.some(([v]) => v === String(value ?? "")) ? String(value ?? "") : "";
+  return (
+    <Select size="sm" label={label} disallowEmptySelection selectedKeys={[chosen || "none"]}
+      onSelectionChange={(keys) => {
+        const key = [...keys][0];
+        onChange(key === "none" ? "" : key);
+      }} {...props}>
+      {options.map(([v, text]) => <SelectItem key={v || "none"}>{text}</SelectItem>)}
+    </Select>
+  );
+}
+
+const SOURCE_PAGES = {
+  fee: "Fees", stage: "Projects", mortgage: "Mortgage", tbill: "T-Bills", return: "Investments",
+};
+// Set on entries another page created; those are changed on that page only.
+export const sourceLabel = (source) => (source ? `From ${SOURCE_PAGES[source.split(":")[0]] ?? "another page"}` : "");
+
 function checkFields(fields, values) {
   for (const f of fields) {
     const value = String(values[f.key] ?? "").trim();
@@ -162,7 +206,7 @@ function checkFields(fields, values) {
 /**
  * One add or edit dialog. form is null (closed) or
  * { title, fields, values, submitLabel, onSubmit(values), preview(values) }.
- * fields: { key, label, type: text|amount|number|date|month|select, options: [[value, label]] }.
+ * fields: { key, label, type: text|amount|number|date|month|select|check, options: [[value, label]] }.
  * onSubmit may throw; the message is shown and the dialog stays open.
  */
 export function FormModal({ form, onClose }) {
@@ -202,11 +246,22 @@ function FormDialog({ form, onClose }) {
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-col">
           <ModalHeader>{form.title}</ModalHeader>
           <ModalBody className="max-h-[65vh] overflow-y-auto">
-            {form.fields.map((f) => (f.type === "select" ? (
+            {form.fields.map((f) => (f.type === "check" ? (
+              <div key={f.key}>
+                <Checkbox isSelected={Boolean(values[f.key])} onValueChange={(value) => set(f.key, value)}>
+                  <span className="text-sm">{f.label}</span>
+                </Checkbox>
+                {f.description && <p className="text-xs text-default-500">{f.description}</p>}
+              </div>
+            ) : f.type === "select" ? (
+              // HeroUI cannot use an empty key, so "" travels as "none".
               <Select key={f.key} label={f.label} description={f.description} disallowEmptySelection
-                selectedKeys={[String(values[f.key])]}
-                onSelectionChange={(keys) => set(f.key, [...keys][0])}>
-                {f.options.map(([value, label]) => <SelectItem key={String(value)}>{label}</SelectItem>)}
+                selectedKeys={[String(values[f.key] ?? "") || "none"]}
+                onSelectionChange={(keys) => {
+                  const key = [...keys][0];
+                  set(f.key, key === "none" ? "" : key);
+                }}>
+                {f.options.map(([value, label]) => <SelectItem key={String(value) || "none"}>{label}</SelectItem>)}
               </Select>
             ) : (
               <Input key={f.key} label={f.label} isRequired={f.required} description={f.description}

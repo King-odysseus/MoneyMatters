@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Select, SelectItem } from "@heroui/react";
+import { Link } from "react-router-dom";
 import { currency, get, signedMoney } from "../api";
 import { useAuth } from "../auth";
 import { fiscalYearOf, yearLabel } from "./features/shared";
@@ -47,7 +48,7 @@ export default function Ledger() {
           <h1>Ledger {yearLabel(year, startMonth)}</h1>
           <p className="sub">
             Worked out from your transactions and bills. Savings is income minus expenses, and the running total
-            adds each month to what you started the year with.
+            adds each month to what you started the year with. Press a month to see its entries.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -110,7 +111,9 @@ export default function Ledger() {
                 return (
                   <tr key={number} className={is_current ? "current-month" : undefined}>
                     <td>
-                      {MONTH_NAMES[number - 1]}{rowYear !== year ? ` ${rowYear}` : ""}
+                      <Link to={`/transactions?month=${rowYear}-${String(number).padStart(2, "0")}`}>
+                        {MONTH_NAMES[number - 1]}{rowYear !== year ? ` ${rowYear}` : ""}
+                      </Link>
                       {is_current ? <span className="badge bronze ml-1.5">now</span> : null}
                     </td>
                     <td>{entry ? currency(entry.joint_income) : DASH}</td>

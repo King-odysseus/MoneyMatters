@@ -14,6 +14,7 @@ import {
   ModalContent,
   ModalFooter,
   ModalHeader,
+  Pagination,
   Select,
   SelectItem,
   Tab,
@@ -26,19 +27,32 @@ import {
   Tabs,
 } from "@heroui/react";
 import { CalendarDate } from "@internationalized/date";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, currentFinancialYear, get, getAllPages, signedMoney } from "../api";
 import { useAuth } from "../auth";
 import { PageHead } from "../components/ui";
+import { ManageCategories, useCategories } from "./features/categories";
+import { AccountSelect, accountValue, cleanAmount, sourceLabel } from "./features/shared";
 
-const EXPENSE_CATEGORIES = ["Housing", "Bills", "Food", "Children", "Transport",
-  "Home", "Health", "Fun", "Car", "Savings", "Other"];
-// Income entries get their own suggestions: the expense list above has
-// nothing that fits a paycheck, which is why income had no categories.
-const INCOME_CATEGORIES = ["Salary", "Bonus", "Interest", "Dividends",
-  "Gift", "Refund", "Other"];
 // Kinds whose money flows in; they suggest income categories.
 const INCOME_KINDS = new Set(["INCOME", "REFUND", "POT_REFUND", "POT_INTEREST"]);
+const groupOf = (kind) => (INCOME_KINDS.has(kind) ? "income" : "expense");
+
+// The account chosen last time is usually the one wanted again.
+function lastAccount() {
+  try {
+    return localStorage.getItem("mm-last-account") || "";
+  } catch {
+    return "";
+  }
+}
+function rememberAccount(value) {
+  try {
+    localStorage.setItem("mm-last-account", value || "");
+  } catch {
+    /* storage unavailable: nothing to remember */
+  }
+}
 
 const KINDS = [
   ["INCOME", "Income"],
@@ -79,15 +93,7 @@ function fromIsoDate(iso) {
   return new CalendarDate(y, m, d);
 }
 
-// Category choices merge the built-in list for the current kind (income
-// or expense) with anything this household has already used, so a
-// free-text category becomes reusable and stays reusable across kinds.
-function mergeCategories(items, kind) {
-  const base = INCOME_KINDS.has(kind) ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-  const seen = new Set(base);
-  for (const tx of items || []) seen.add(tx.category);
-  return [...seen].sort((a, b) => a.localeCompare(b));
-}
+const PAGE_SIZE = 25;
 
 // The list mirrors the server's order: newest date first, and within a day
 // the most recently added entry on top (-date, -id). Re-sorting after every
@@ -101,7 +107,7 @@ function byNewestFirst(a, b) {
 // category and (for pot kinds) a pot. Shared by the quick-add button and
 // the edit modal so neither can submit a half-filled entry.
 function isEntryValid(entry) {
-  const amount = Number(entry.amount);
+  const amount = Number(cleanAmount(entry.amount));
   if (!entry.amount || !Number.isFinite(amount) || amount <= 0) return false;
   if (!String(entry.category).trim()) return false;
   if (entry.kind.startsWith("POT_") && !entry.pot) return false;
@@ -119,7 +125,8 @@ function toPayload(entry, dateIso) {
     // Optional free-text label ("Electric bill"); blank trims to "".
     name: String(entry.name || "").trim(),
     category: String(entry.category).trim(),
-    amount: Number(entry.amount),
+    amount: Number(cleanAmount(entry.amount)),
+    account_id: accountValue(entry.account_id),
     currency: entry.currency,
     notes: entry.notes,
     pot: potRequired ? Number(entry.pot) : null,
@@ -129,8 +136,11 @@ function toPayload(entry, dateIso) {
 // The form fields of the quick-add card and the edit modal are identical,
 // so one body component serves both. `kinds` narrows the Type options (the
 // live Expenses page only records expense kinds, the ledger page all six).
-function EntryFields({ form, setForm, pots, categories, dateValue, setDateValue, kinds = KINDS, currencies = [] }) {
+export function EntryFields({ form, setForm, pots, categories: lists, dateValue, setDateValue, kinds = KINDS, currencies = [] }) {
   const potRequired = form.kind.startsWith("POT_");
+  const suggested = lists[groupOf(form.kind)];
+  // A category no longer on the list must stay selectable while editing.
+  const categories = !form.category || suggested.includes(form.category) ? suggested : [...suggested, form.category];
   return (
     <>
       <DatePicker
@@ -149,17 +159,13 @@ function EntryFields({ form, setForm, pots, categories, dateValue, setDateValue,
         disallowEmptySelection
         onSelectionChange={(keys) => {
           const kind = [...keys][0];
-          // Switching between expense and income kinds swaps the built-in
-          // suggestion lists. A built-in category from the old kind makes
-          // no sense on the new one, so fall back to that kind's default;
-          // a free-text category survives the switch.
-          const oldBase = INCOME_KINDS.has(form.kind) ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-          const newBase = INCOME_KINDS.has(kind) ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+          // A built-in style category from the other side makes no sense on
+          // the new one, so fall back; typed-in names survive the switch.
+          const [before, after] = [lists[groupOf(form.kind)], lists[groupOf(kind)]];
           let category = form.category;
-          if (!newBase.includes(category)) {
-            category = oldBase.includes(category)
-              ? (INCOME_KINDS.has(kind) ? "Salary" : "Food")
-              : category;
+          if (!after.includes(category) && before.includes(category)) {
+            category = after.includes(INCOME_KINDS.has(kind) ? "Salary" : "Food")
+              ? (INCOME_KINDS.has(kind) ? "Salary" : "Food") : after[0] ?? "";
           }
           setForm({ ...form, kind, category });
         }}
@@ -220,6 +226,7 @@ function EntryFields({ form, setForm, pots, categories, dateValue, setDateValue,
           {pots.map((p) => <SelectItem key={String(p.id)}>{p.name}</SelectItem>)}
         </Select>
       )}
+      <AccountSelect value={form.account_id} onChange={(account_id) => setForm({ ...form, account_id })} />
       <Input
         size="sm"
         label="Notes"
@@ -242,11 +249,19 @@ export default function Transactions() {
   const [error, setError] = useState("");
   const [form, setForm] = useState({
     kind: "EXPENSE", name: "", category: "Food", amount: "", pot: "", notes: "",
-    currency: "GBP",
+    currency: "GBP", account_id: lastAccount(),
   });
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const [flow, setFlow] = useState("all");
+  // Month and pot arrive in the address when another page links here.
+  const [params] = useSearchParams();
+  const [monthFilter, setMonthFilter] = useState(params.get("month") || "");
+  const [potFilter, setPotFilter] = useState(params.get("pot") || "");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [kindFilter, setKindFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const [categories, setCategories] = useCategories();
   const [dateValue, setDateValue] = useState(() => today());
 
   // The row being edited, or null. While set, the edit modal is open.
@@ -285,6 +300,7 @@ export default function Transactions() {
         body: toPayload(form, toIsoDate(dateValue || today())),
       });
       setItems((prev) => [created, ...prev].sort(byNewestFirst));
+      rememberAccount(form.account_id);
       setForm({ ...form, name: "", amount: "", notes: "" });
     } catch (err) {
       setError(err.message);
@@ -294,13 +310,13 @@ export default function Transactions() {
   }
 
   function openEdit(tx) {
-    if (!canWrite) return;
+    if (!canWrite || tx.source) return;
     setError("");
     setEditing(tx);
     setEditForm({
       kind: tx.kind, name: tx.name || "", category: tx.category, amount: String(tx.amount),
       pot: tx.pot ? String(tx.pot) : "", notes: tx.notes || "",
-      currency: tx.currency || "GBP",
+      currency: tx.currency || "GBP", account_id: tx.account_id ? String(tx.account_id) : "",
     });
     setEditDate(fromIsoDate(tx.date));
   }
@@ -348,19 +364,33 @@ export default function Transactions() {
       .toLowerCase().includes(query.toLowerCase());
     const signed = Number(t.signed_amount);
     const sign = flow === "in" ? signed > 0 : flow === "out" ? signed < 0 : true;
-    return text && sign;
-  }), [items, query, flow]);
+    return text && sign
+      && (!monthFilter || t.date.startsWith(monthFilter))
+      && (!potFilter || String(t.pot) === potFilter)
+      && (!categoryFilter || t.category === categoryFilter)
+      && (!kindFilter || t.kind === kindFilter);
+  }), [items, query, flow, monthFilter, potFilter, categoryFilter, kindFilter]);
 
   if (error && !items) return <p className="text-danger" role="alert">{error}</p>;
   if (!items) return <p className="text-default-500">Loading transactions...</p>;
 
-  const categories = mergeCategories(items, form.kind);
-  const editCategories = mergeCategories(items, editForm?.kind ?? form.kind);
+  const usedCategories = [...new Set(items.map((t) => t.category))].sort((a, b) => a.localeCompare(b));
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const reloadAll = async (lists) => {
+    setCategories(lists);
+    try {
+      setItems(await getAllPages("/api/transactions/"));
+    } catch (e) {
+      setError(e.message);
+    }
+  };
   const baseCurrency = currencyInfo?.base_currency ?? "GBP";
 
   return (
     <>
       <PageHead title="Transactions" sub="Search and filter everything. Every entry flows straight into the ledger.">
+        <ManageCategories categories={categories} onSaved={reloadAll} />
         {canWrite && (
           <Button as={Link} to="/data" color="primary" variant="flat" radius="full">Import statement</Button>
         )}
@@ -403,6 +433,21 @@ export default function Transactions() {
           <Tabs aria-label="Filter" radius="full" selectedKey={flow} onSelectionChange={(k) => setFlow(String(k))}>
             <Tab key="all" title="All" /><Tab key="in" title="Money in" /><Tab key="out" title="Spending" />
           </Tabs>
+          <Input type="month" label="Month" className="w-44" value={monthFilter} onValueChange={setMonthFilter} />
+          <Select label="Category" className="w-44" selectedKeys={usedCategories.includes(categoryFilter) ? [categoryFilter] : []}
+            onSelectionChange={(keys) => setCategoryFilter([...keys][0] ?? "")}>
+            {usedCategories.map((c) => <SelectItem key={c}>{c}</SelectItem>)}
+          </Select>
+          <Select label="Type" className="w-44" selectedKeys={kindFilter ? [kindFilter] : []}
+            onSelectionChange={(keys) => setKindFilter([...keys][0] ?? "")}>
+            {KINDS.map(([v, label]) => <SelectItem key={v}>{label}</SelectItem>)}
+          </Select>
+          {pots.length > 0 && (
+            <Select label="Pot" className="w-44" selectedKeys={pots.some((p) => String(p.id) === potFilter) ? [potFilter] : []}
+              onSelectionChange={(keys) => setPotFilter([...keys][0] ?? "")}>
+              {pots.map((p) => <SelectItem key={String(p.id)}>{p.name}</SelectItem>)}
+            </Select>
+          )}
         </CardBody>
       </Card>
 
@@ -420,10 +465,10 @@ export default function Transactions() {
           <TableColumn align="end">{" "}</TableColumn>
         </TableHeader>
         <TableBody emptyContent={items.length === 0 ? "No transactions yet." : "Nothing matches that search."}>
-          {rows.map((tx) => {
+          {rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map((tx) => {
             const signed = Number(tx.signed_amount);
             return (
-              <TableRow key={tx.id} className={canWrite ? "cursor-pointer" : ""}
+              <TableRow key={tx.id} className={canWrite && !tx.source ? "cursor-pointer" : ""}
                 onClick={canWrite ? () => openEdit(tx) : undefined}>
                 <TableCell className="font-semibold">{tx.name || "-"}</TableCell>
                 <TableCell className="font-semibold">{tx.category}</TableCell>
@@ -444,7 +489,8 @@ export default function Transactions() {
                   )}
                 </TableCell>
                 <TableCell className="text-right">
-                  {canWrite && (
+                  {tx.source && <Chip size="sm" variant="flat">{sourceLabel(tx.source)}</Chip>}
+                  {canWrite && !tx.source && (
                     <Button size="sm" variant="light" color="danger" radius="full"
                       aria-label={`Delete ${tx.date} ${tx.category} transaction`}
                       onPress={() => removeTransaction(tx)}>
@@ -457,9 +503,14 @@ export default function Transactions() {
           })}
         </TableBody>
       </Table>
-      <p className="mt-3 text-xs text-default-500">
-        Showing {rows.length} of {items.length} transactions. Click a row to edit it.
-      </p>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-default-500">
+        <span>
+          {rows.length} of {items.length} transactions match
+          {rows.length ? `, total ${signedMoney(rows.reduce((sum, t) => sum + (t.currency === baseCurrency ? Number(t.signed_amount) : 0), 0), baseCurrency)}` : ""}.
+          Click a row to edit it.
+        </span>
+        {pageCount > 1 && <Pagination size="sm" radius="full" showControls page={currentPage} total={pageCount} onChange={setPage} />}
+      </div>
 
       <Modal
         isOpen={Boolean(editing)}
@@ -480,7 +531,7 @@ export default function Transactions() {
                 {editForm && (
                   <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); saveEdit(); }}>
                     <EntryFields
-                      form={editForm} setForm={setEditForm} pots={pots} categories={editCategories} currencies={currencyInfo?.currencies}
+                      form={editForm} setForm={setEditForm} pots={pots} categories={categories} currencies={currencyInfo?.currencies}
                       dateValue={editDate} setDateValue={setEditDate}
                     />
                   </form>
@@ -546,10 +597,12 @@ export function LiveExpenses() {
   const [pots, setPots] = useState([]);
   const [currencyInfo, setCurrencyInfo] = useState(null);
   const [page, setPage] = useState(1);
+  const [version, setVersion] = useState(0); // bumped after categories are renamed
   const [form, setForm] = useState({
     kind: "EXPENSE", name: "", category: "Food", amount: "", pot: "", notes: "",
-    currency: "GBP",
+    currency: "GBP", account_id: lastAccount(),
   });
+  const [categories, setCategories] = useCategories();
   const [dateValue, setDateValue] = useState(() => today());
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -584,7 +637,7 @@ export function LiveExpenses() {
       })
       .catch((e) => alive && setError(e.message));
     return () => { alive = false; };
-  }, [month]);
+  }, [month, version]);
 
   async function addExpense(e) {
     e.preventDefault();
@@ -609,6 +662,7 @@ export function LiveExpenses() {
       } else {
         setRows((prev) => [created, ...(prev || [])].sort(byNewestFirst));
       }
+      rememberAccount(form.account_id);
       setForm({ ...form, name: "", amount: "", notes: "" });
     } catch (err) {
       setError(err.message);
@@ -618,13 +672,13 @@ export function LiveExpenses() {
   }
 
   function openEdit(tx) {
-    if (!canWrite) return;
+    if (!canWrite || tx.source) return;
     setError("");
     setEditing(tx);
     setEditForm({
       kind: tx.kind, name: tx.name || "", category: tx.category, amount: String(tx.amount),
       pot: tx.pot ? String(tx.pot) : "", notes: tx.notes || "",
-      currency: tx.currency || "GBP",
+      currency: tx.currency || "GBP", account_id: tx.account_id ? String(tx.account_id) : "",
     });
     setEditDate(fromIsoDate(tx.date));
   }
@@ -671,8 +725,6 @@ export function LiveExpenses() {
     }
   }
 
-  const categories = mergeCategories(rows, "EXPENSE");
-  const editCategories = mergeCategories(rows, editForm?.kind ?? form.kind);
   const baseCurrency = currencyInfo?.base_currency ?? "GBP";
 
   // Clamp the page instead of storing it: replacing the month's rows can
@@ -685,7 +737,9 @@ export function LiveExpenses() {
   return (
     <>
       <PageHead title="Expenses"
-        sub="One-off expenses for a chosen month. Recurring bills live under Bills." />
+        sub="One-off expenses for a chosen month. Recurring bills live under Bills.">
+        <ManageCategories categories={categories} onSaved={(lists) => { setCategories(lists); setVersion((v) => v + 1); }} />
+      </PageHead>
 
       {error && <p className="mb-4 text-danger" role="alert">{error}</p>}
       {!canWrite && (
@@ -715,8 +769,15 @@ export function LiveExpenses() {
       <Card shadow="md" radius="lg">
         <CardBody className="flex flex-col gap-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-bold">{monthTitle(month)}</h2>
-            <div className="flex items-center gap-2">
+            <div>
+              <h2 className="text-lg font-bold">{monthTitle(month)}</h2>
+              <p className="text-sm text-default-500">
+                Spent {signedMoney(monthRows.reduce((sum, t) => sum + (t.currency === baseCurrency ? Number(t.signed_amount) : 0), 0), baseCurrency)}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input size="sm" type="month" aria-label="Go to month" className="w-40" value={month}
+                onValueChange={(v) => { if (/^\d{4}-\d{2}$/.test(v)) { setPage(1); setMonth(v); } }} />
               <Button size="sm" variant="bordered" isIconOnly radius="full"
                 aria-label="Previous month" onPress={() => { setPage(1); setMonth(shiftMonth(month, -1)); }}>
                 &larr;
@@ -754,7 +815,7 @@ export function LiveExpenses() {
               }>
                 {pageRows.map((tx) => {
                   return (
-                    <TableRow key={tx.id} className={canWrite ? "cursor-pointer" : ""}
+                    <TableRow key={tx.id} className={canWrite && !tx.source ? "cursor-pointer" : ""}
                       onClick={canWrite ? () => openEdit(tx) : undefined}>
                       <TableCell className="font-semibold">{tx.name || "-"}</TableCell>
                       <TableCell>{tx.category}</TableCell>
@@ -774,11 +835,13 @@ export function LiveExpenses() {
                       </TableCell>
                       {canWrite && (
                         <TableCell className="text-right">
-                          <Button size="sm" variant="light" color="danger" radius="full"
-                            aria-label={`Delete ${tx.name || tx.category} expense`}
-                            onPress={() => removeExpense(tx)}>
-                            Delete
-                          </Button>
+                          {tx.source ? <Chip size="sm" variant="flat">{sourceLabel(tx.source)}</Chip> : (
+                            <Button size="sm" variant="light" color="danger" radius="full"
+                              aria-label={`Delete ${tx.name || tx.category} expense`}
+                              onPress={() => removeExpense(tx)}>
+                              Delete
+                            </Button>
+                          )}
                         </TableCell>
                       )}
                     </TableRow>
@@ -830,7 +893,7 @@ export function LiveExpenses() {
                 {editForm && (
                   <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); saveEdit(); }}>
                     <EntryFields
-                      form={editForm} setForm={setEditForm} pots={pots} categories={editCategories} currencies={currencyInfo?.currencies}
+                      form={editForm} setForm={setEditForm} pots={pots} categories={categories} currencies={currencyInfo?.currencies}
                       dateValue={editDate} setDateValue={setEditDate} kinds={EXPENSE_KIND_PAIRS}
                     />
                   </form>
@@ -852,5 +915,68 @@ export function LiveExpenses() {
         </ModalContent>
       </Modal>
     </>
+  );
+}
+
+export function QuickAddModal({ isOpen, onClose, onSaved }) {
+  const [pots, setPots] = useState([]);
+  const [currencyInfo, setCurrencyInfo] = useState(null);
+  const [categories] = useCategories();
+  const [form, setForm] = useState({
+    kind: "EXPENSE", name: "", category: "Food", amount: "", pot: "", notes: "",
+    currency: "GBP", account_id: lastAccount(),
+  });
+  const [dateValue, setDateValue] = useState(() => today());
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!isOpen) return;
+    Promise.all([get("/api/pots/"), get("/api/currencies/")])
+      .then(([potList, cur]) => {
+        setPots(potList.results || potList);
+        setCurrencyInfo(cur);
+        setForm((f) => ({ ...f, currency: cur.base_currency }));
+      })
+      .catch((e) => setError(e.message));
+  }, [isOpen]);
+
+  async function save(e) {
+    e.preventDefault();
+    if (!isEntryValid(form)) return;
+    setSaving(true);
+    setError("");
+    try {
+      await api("/api/transactions/", { method: "POST", body: toPayload(form, toIsoDate(dateValue || today())) });
+      rememberAccount(form.account_id);
+      setForm({ ...form, name: "", amount: "", notes: "" });
+      await onSaved();
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} size="2xl" placement="center" scrollBehavior="inside">
+      <ModalContent>
+        <form onSubmit={save} className="flex min-h-0 flex-col">
+          <ModalHeader>Add an entry</ModalHeader>
+          <ModalBody className="max-h-[65vh] overflow-y-auto">
+            {error && <p className="text-sm text-danger" role="alert">{error}</p>}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <EntryFields form={form} setForm={setForm} pots={pots} categories={categories}
+                currencies={currencyInfo?.currencies} dateValue={dateValue} setDateValue={setDateValue} />
+            </div>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="flat" radius="full" onPress={onClose}>Cancel</Button>
+            <Button type="submit" color="primary" radius="full" isLoading={saving} isDisabled={!isEntryValid(form)}>Add</Button>
+          </ModalFooter>
+        </form>
+      </ModalContent>
+    </Modal>
   );
 }

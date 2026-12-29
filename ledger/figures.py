@@ -136,6 +136,13 @@ def account_movements(household, convert=None):
     return moves
 
 
+def _adjustment(payload, convert):
+    """The signed correction that made a balance match the bank's figure."""
+    text = str(payload.get("adjust") or "0")
+    size = payload_base({**payload, "adjust": text.removeprefix("-")}, "adjust", convert)
+    return -size if text.startswith("-") else size
+
+
 def account_balances(household, convert=None):
     """[{id, name, side, opening, balance}] with Decimal amounts.
 
@@ -153,6 +160,7 @@ def account_balances(household, convert=None):
         rows.append({
             "id": record.id, "name": str(record.payload.get("name", "")), "side": side,
             "opening": opening,
-            "balance": opening - change if side == "owe" else opening + change,
+            "balance": (opening - change if side == "owe" else opening + change)
+            + _adjustment(record.payload, convert),
         })
     return rows

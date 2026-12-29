@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Card, CardBody, Chip } from "@heroui/react";
+import { Button, Card, CardBody, Chip, Input, Tab, Tabs } from "@heroui/react";
 import { Empty, ErrorNote, Loading, PageHead, useLoad } from "../components/ui";
 
 const ACTION_COLOR = { created: "success", changed: "primary", deleted: "danger" };
@@ -16,16 +16,32 @@ function show(value) {
 
 export default function History() {
   const [page, setPage] = useState(1);
-  const { data, error, reload } = useLoad(`/api/history/?page=${page}`);
+  const [query, setQuery] = useState("");
+  const [action, setAction] = useState("all");
+  const params = new URLSearchParams({ page });
+  if (query.trim()) params.set("q", query.trim());
+  if (action !== "all") params.set("action", action);
+  const { data, error, reload } = useLoad(`/api/history/?${params}`);
 
   return (
     <>
       <PageHead title="Change history" sub="Who added, changed or deleted what, newest first." />
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Input className="max-w-xs" label="Search" placeholder="Name, person or kind" value={query} isClearable
+          radius="full" onValueChange={(v) => { setQuery(v); setPage(1); }} />
+        <Tabs aria-label="Kind of change" radius="full" selectedKey={action}
+          onSelectionChange={(k) => { setAction(String(k)); setPage(1); }}>
+          <Tab key="all" title="All" />
+          <Tab key="created" title="Added" />
+          <Tab key="changed" title="Changed" />
+          <Tab key="deleted" title="Deleted" />
+        </Tabs>
+      </div>
       <ErrorNote message={error} onRetry={reload} />
       {!data && !error && <Loading label="Loading history..." />}
 
       {data && (data.results.length === 0 ? (
-        <Empty title="No changes yet">Changes to your household records will be listed here.</Empty>
+        <Empty title="Nothing to show">Changes to your household records are listed here.</Empty>
       ) : (
         <Card shadow="md" radius="lg">
           <CardBody className="gap-1 p-4">

@@ -1,27 +1,40 @@
+import { Suspense, lazy } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Shell from "./components/Shell";
 import { useAuth } from "./auth";
-import Dashboard from "./pages/Dashboard";
-import Expenses from "./pages/Expenses";
-import ForgotPassword from "./pages/ForgotPassword";
-import InviteAccept from "./pages/InviteAccept";
-import Ledger from "./pages/Ledger";
-import Mortgage from "./pages/Mortgage";
-import Onboarding from "./pages/Onboarding";
-import Budgets from "./pages/Budgets";
-import Calendar from "./pages/Calendar";
-import History from "./pages/History";
-import ImportExport from "./pages/ImportExport";
-import NetWorth from "./pages/NetWorth";
-import Reports from "./pages/Reports";
-import Income from "./pages/Income";
-import Pots from "./pages/Pots";
-import ResetPassword from "./pages/ResetPassword";
-import Settings from "./pages/Settings";
 import SignIn from "./pages/SignIn";
-import SignUp from "./pages/SignUp";
-import Transactions, { LiveExpenses } from "./pages/Transactions";
-import { Accounts, Assistant, Challenge, Fees, Investments, Projects, TBills, YearEnd } from "./pages/FeatureScreens";
+
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Expenses = lazy(() => import("./pages/Expenses"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const InviteAccept = lazy(() => import("./pages/InviteAccept"));
+const Ledger = lazy(() => import("./pages/Ledger"));
+const Mortgage = lazy(() => import("./pages/Mortgage"));
+const Onboarding = lazy(() => import("./pages/Onboarding"));
+const Budgets = lazy(() => import("./pages/Budgets"));
+const Calendar = lazy(() => import("./pages/Calendar"));
+const History = lazy(() => import("./pages/History"));
+const ImportExport = lazy(() => import("./pages/ImportExport"));
+const NetWorth = lazy(() => import("./pages/NetWorth"));
+const Reports = lazy(() => import("./pages/Reports"));
+const Income = lazy(() => import("./pages/Income"));
+const Pots = lazy(() => import("./pages/Pots"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const Settings = lazy(() => import("./pages/Settings"));
+const SignUp = lazy(() => import("./pages/SignUp"));
+const Transactions = lazy(() => import("./pages/Transactions"));
+const LiveExpenses = lazy(() => import("./pages/Transactions").then((m) => ({ default: m.LiveExpenses })));
+
+// The feature screens share one file, so they share one download.
+const feature = (name) => lazy(() => import("./pages/FeatureScreens").then((m) => ({ default: m[name] })));
+const Accounts = feature("Accounts");
+const Assistant = feature("Assistant");
+const Challenge = feature("Challenge");
+const Fees = feature("Fees");
+const Investments = feature("Investments");
+const Projects = feature("Projects");
+const TBills = feature("TBills");
+const YearEnd = feature("YearEnd");
 
 function Loading() {
   return (
@@ -39,7 +52,8 @@ function RequireOnboarded({ children }) {
   if (me === null) return <Loading />;
   if (!me) return <Navigate to="/signin" state={{ from: location }} replace />;
   if (!me.onboarded) return <Navigate to="/onboarding" replace />;
-  return <Shell>{children}</Shell>;
+  // The menu stays put while a page is still arriving.
+  return <Shell><Suspense fallback={<Loading />}>{children}</Suspense></Shell>;
 }
 
 // Gate for the public auth pages: already-signed-in users skip ahead.
@@ -52,6 +66,7 @@ function RedirectIfSignedIn({ children, dest }) {
 
 export default function App() {
   return (
+    <Suspense fallback={<Loading />}>
     <Routes>
       <Route path="/signin" element={
         <RedirectIfSignedIn dest="/">
@@ -97,5 +112,6 @@ export default function App() {
       <Route path="/fees" element={<RequireOnboarded><Fees /></RequireOnboarded>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 }

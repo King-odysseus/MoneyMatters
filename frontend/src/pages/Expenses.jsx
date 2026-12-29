@@ -6,12 +6,11 @@ import { currency, del, get, patch, post } from "../api";
 import { useAuth } from "../auth";
 import { PageHead, Stat, StatRow } from "../components/ui";
 import {
-  ErrorNote, FormModal, MONTH_SHORT, RowActions, ViewerNote, fetchAll, fiscalMonths, fiscalYearOf, monthKey, num,
-  shortDate, todayIso, useCanWrite, useLoad, withCurrent, yearLabel,
+  ErrorNote, FormModal, MONTH_SHORT, RowActions, ViewerNote, accountFields, accountValue, fetchAll, fiscalMonths,
+  fiscalYearOf, monthKey, num, shortDate, todayIso, useAccounts, useCanWrite, useLoad, withCurrent, yearLabel,
 } from "./features/shared";
+import { ManageCategories, useCategories } from "./features/categories";
 
-const CATEGORIES = ["Housing", "Bills", "Food", "Children", "Transport",
-  "Home", "Health", "Fun", "Car", "Savings", "Other"];
 const FREQUENCIES = { weekly: "Weekly", monthly: "Monthly", quarterly: "Every 3 months", yearly: "Yearly" };
 // Older rows stored codes instead of member names.
 const LEGACY_OWNER_LABELS = { JOINT: "Joint", A: "Member A", B: "Member B" };
@@ -65,7 +64,10 @@ export default function Expenses() {
   const { me } = useAuth();
   const canWrite = useCanWrite();
   const startMonth = me.household?.fiscal_year_start_month || 1;
-  const year = fiscalYearOf(startMonth);
+  const thisYear = fiscalYearOf(startMonth);
+  const [year, setYear] = useState(thisYear);
+  const [lists, setLists] = useCategories();
+  const accounts = useAccounts();
   const months = fiscalMonths(year, startMonth);
   const now = { year: new Date().getFullYear(), month: new Date().getMonth() + 1 };
   const [form, setForm] = useState(null);
@@ -120,18 +122,20 @@ export default function Expenses() {
         { key: "amount", label: "Amount each time", type: "amount", required: true, positive: true, prefix: code,
           description: bill ? "A new amount applies from this month; earlier months keep the old one." : undefined },
         { key: "category", label: "Category", type: "select",
-          options: withCurrent(CATEGORIES.map((c) => [c, c]), bill?.category) },
+          options: withCurrent(lists.expense.map((c) => [c, c]), bill?.category) },
         { key: "owner", label: "Who pays", type: "select", options: withCurrent(owners, bill?.owner, ownerLabel(bill?.owner)) },
         { key: "frequency", label: "How often", type: "select", options: Object.entries(FREQUENCIES) },
         { key: "start_date", label: "Starts", type: "date", required: true,
           description: "Weekly, 3 monthly and yearly bills repeat from this date." },
         { key: "end_date", label: "Ends (optional)", type: "date" },
         { key: "due_day", label: "Day of the month it is due (optional)", type: "number" },
+        ...accountFields(accounts, "Paid from (optional)"),
       ],
       values: {
         name: bill?.name ?? "", amount: bill?.amount ?? "", category: bill?.category ?? "Bills",
         owner: bill?.owner ?? "JOINT", frequency: bill?.frequency ?? "monthly",
         start_date: bill?.start_date ?? todayIso(), end_date: bill?.end_date ?? "", due_day: bill?.due_day ?? "",
+        account_id: bill?.account_id ? String(bill.account_id) : "",
       },
       onSubmit: async (v) => {
         const due = v.due_day === "" ? null : Number(v.due_day);
@@ -139,7 +143,8 @@ export default function Expenses() {
           throw new Error("The due day must be between 1 and 31.");
         }
         if (v.end_date && v.end_date < v.start_date) throw new Error("The end date is before the start date.");
-        const body = { ...v, end_date: v.end_date || null, due_day: due, currency: code };
+        const body = { ...v, end_date: v.end_date || null, due_day: due, currency: code,
+          account_id: accountValue(v.account_id) };
         if (bill) await patch(`/api/recurring-expenses/${bill.id}/`, body);
         else await post("/api/recurring-expenses/", body);
         await reload();
@@ -184,6 +189,11 @@ export default function Expenses() {
   return (
     <>
       <PageHead title="Recurring bills" sub="Regular costs, when they fall due and whether they are paid.">
+        <Button size="sm" variant="bordered" radius="full" onPress={() => setYear(year - 1)}>Earlier year</Button>
+        <span className="text-sm font-semibold">{label}</span>
+        <Button size="sm" variant="bordered" radius="full" onPress={() => setYear(year + 1)}>Later year</Button>
+        {year !== thisYear && <Button size="sm" variant="light" radius="full" onPress={() => setYear(thisYear)}>This year</Button>}
+        <ManageCategories categories={lists} onSaved={async (next) => { setLists(next); await reload(); }} />
         {canWrite && <Button color="primary" radius="full" onPress={() => editBill(null)}>New bill</Button>}
       </PageHead>
       <ViewerNote canWrite={canWrite} />

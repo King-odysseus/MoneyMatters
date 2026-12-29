@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Button, Card, CardBody, Checkbox, Chip, Select, SelectItem, Table, TableBody, TableCell, TableColumn,
   TableHeader, TableRow,
@@ -7,15 +8,16 @@ import { currency, get, post } from "../../api";
 import { useAuth } from "../../auth";
 import { PageHead, Stat, StatRow } from "../../components/ui";
 import {
-  ErrorNote, MONTH_LONG, SectionTitle, ViewerNote, fiscalYearOf, num, useCanWrite, useLoad, yearLabel,
+  ErrorNote, MONTH_LONG, SectionTitle, ViewerNote, fiscalYearOf, num, useCanWrite, useFeatureRecords, useLoad,
+  yearLabel,
 } from "./shared";
 
 const CHECKS = [
-  "Review unpaid bills",
-  "Check recurring bills",
-  "Review pots and goals",
-  "Check transactions against your bank statements",
-  "Download a backup",
+  ["Review unpaid bills", "/bills"],
+  ["Check recurring bills", "/bills"],
+  ["Review pots and goals", "/pots"],
+  ["Check transactions against your bank statements", "/transactions"],
+  ["Download a backup", "/settings?tab=backup"],
 ];
 
 export function YearEnd() {
@@ -25,7 +27,7 @@ export function YearEnd() {
   const start = me.household?.fiscal_year_start_month || 1;
   const current = fiscalYearOf(start);
   const [year, setYear] = useState(current);
-  const [checks, setChecks] = useState({});
+  const saved = useFeatureRecords("checklist");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
 
@@ -38,7 +40,21 @@ export function YearEnd() {
   const totals = ledger.data?.year === year ? ledger.data : null;
   const closed = Boolean(info?.closed);
   const label = yearLabel(year, start);
-  const open = CHECKS.filter((item) => !checks[item]).length;
+  // Ticks are saved, so the checking can be spread over several days.
+  const checklist = saved.records?.find((r) => r.payload?.year === year);
+  const checks = new Set(checklist?.payload?.done ?? []);
+  const open = CHECKS.filter(([item]) => !checks.has(item)).length;
+
+  async function tick(item, value) {
+    const done = new Set(checks);
+    if (value) done.add(item);
+    else done.delete(item);
+    try {
+      await saved.save(checklist, { year, done: [...done] });
+    } catch (e) {
+      setActionError(e.message);
+    }
+  }
   const months = totals?.months ?? [];
   const income = months.reduce((s, m) => s + num(m.entry?.joint_income), 0);
   const spent = months.reduce((s, m) => s + num(m.entry?.expenses), 0);
@@ -74,7 +90,7 @@ export function YearEnd() {
     <>
       <PageHead title="Year close-out" sub={`Check ${label} (${span}), then lock it so it cannot be changed by mistake.`}>
         <Select aria-label="Year" size="sm" className="w-32" disallowEmptySelection selectedKeys={[String(year)]}
-          onSelectionChange={(keys) => { setYear(Number([...keys][0])); setChecks({}); setActionError(""); }}>
+          onSelectionChange={(keys) => { setYear(Number([...keys][0])); setActionError(""); }}>
           {[current, current - 1, current - 2].map((y) => (
             <SelectItem key={String(y)}>{yearLabel(y, start)}</SelectItem>
           ))}
@@ -98,11 +114,12 @@ export function YearEnd() {
         </SectionTitle>
         <CardBody className="gap-2 px-5 pb-5">
           {!info && !status.error && <p className="text-sm text-default-500">Checking...</p>}
-          {info && !closed && canWrite && CHECKS.map((item) => (
-            <div key={item} className="rounded-xl bg-default-50 px-3 py-2.5">
-              <Checkbox isSelected={Boolean(checks[item])} onValueChange={(v) => setChecks((c) => ({ ...c, [item]: v }))}>
+          {info && !closed && canWrite && CHECKS.map(([item, link]) => (
+            <div key={item} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-default-50 px-3 py-2.5">
+              <Checkbox isSelected={checks.has(item)} isDisabled={!saved.records} onValueChange={(v) => tick(item, v)}>
                 <span className="text-sm font-medium">{item}</span>
               </Checkbox>
+              <Link className="text-sm text-primary" to={link}>Open</Link>
             </div>
           ))}
           <div className="flex flex-wrap items-center justify-end gap-3">

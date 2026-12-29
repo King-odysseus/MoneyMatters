@@ -1,5 +1,13 @@
 # Updates
 
+## 2026-12-29 - Review fixes and on-page actions (Windows)
+
+- Fixed: custom income names could not be saved; amounts with commas were refused; fees, project stages and mortgage payments never counted as spending; account balances did not move; Recurring bills showed one year only; matured T-bills stayed in totals; typed entries did not record who added them; one-month line chart errored.
+- Added: account choice on entries, bills and income; account history and Set balance; shared category list; month and category filters; mark paid and arrived from Home and Calendar; import editing and undo; cancel invites; change own email; second backup folder from Settings; net worth history; page-by-page loading.
+- Key files: ledger/linked.py, ledger/categories.py, ledger/figures.py, frontend/src/pages/.
+- Other OS: copy db.sqlite3 first, run `python manage.py migrate` (ledger 0012), `python manage.py test`, then `npm run build` in frontend. No new dependencies.
+- Windows: tests and build pass.
+
 ## 2026-12-29 - Ready for everyday use (Windows)
 
 - Lock-down: test mode is off unless MONEYMATTERS_DEBUG=1; each computer makes its own secret key in `.moneymatters/secret_key` under the home folder (delete any old `.secret_key` in the project); only the first household can sign itself up; database download and restore work only on the computer running the app; sign-in attempts are limited; Forgot password now explains how to reset instead of offering a link.

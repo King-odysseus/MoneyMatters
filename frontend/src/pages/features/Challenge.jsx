@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Button, Card, CardBody, Select, SelectItem, Tab, Tabs } from "@heroui/react";
-import { currency, get } from "../../api";
+import { currency, del, get, post } from "../../api";
 import { useAuth } from "../../auth";
 import { PageHead, Stat, StatRow } from "../../components/ui";
-import { ErrorNote, SectionTitle, ViewerNote, useCanWrite, useFeatureRecords, useLoad } from "./shared";
+import {
+  ErrorNote, SectionTitle, ViewerNote, fetchAll, todayIso, useCanWrite, useFeatureRecords, useLoad,
+} from "./shared";
 
 const WEEKS = Array.from({ length: 52 }, (_, i) => i + 1);
 const UNITS = [1, 2, 5, 10, 20];
@@ -13,6 +15,7 @@ export function Challenge() {
   const { me } = useAuth();
   const { records, error, setError, save } = useFeatureRecords("challenge");
   const household = useLoad(() => get("/api/household/"));
+  const pots = useLoad(() => fetchAll("/api/pots/"));
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(thisYear);
   const [chosen, setChosen] = useState("");
@@ -37,12 +40,34 @@ export function Challenge() {
   const locked = !canWrite || saving || records === null || !household.data;
 
   // One save at a time, so quick taps cannot overwrite each other.
-  async function write(weeks, weeklyUnit) {
+  async function write(weeks, weeklyUnit, extra = {}) {
     if (locked) return;
     setSaving(true);
     setError("");
     try {
-      await save(record, { person, year, weeks: [...weeks].sort((a, b) => a - b), weekly_unit: weeklyUnit });
+      // With a pot chosen, ticking a week moves that week's money into it.
+      const moves = { ...(record?.payload?.moves ?? {}) };
+      const potId = "pot_id" in extra ? extra.pot_id : record?.payload?.pot_id ?? null;
+      const before = new Set(record?.payload?.weeks ?? []);
+      for (const week of before) {
+        if (!weeks.has(week) && moves[week]) {
+          // Already deleted by hand on the Pots page is fine.
+          await del(`/api/transfers/${moves[week]}/`).catch((e) => { if (e.status !== 404) throw e; });
+          delete moves[week];
+        }
+      }
+      for (const week of weeks) {
+        if (potId && !before.has(week)) {
+          const made = await post("/api/transfers/", {
+            date: todayIso(), amount: week * weeklyUnit, note: `Savings challenge week ${week}`,
+            from_type: "main", to_type: "pot", to_id: potId,
+          });
+          moves[week] = made.id;
+        }
+      }
+      await save(record, {
+        person, year, weeks: [...weeks].sort((a, b) => a - b), weekly_unit: weeklyUnit, pot_id: potId, moves,
+      });
     } catch (e) {
       setError(e.message);
     } finally {
@@ -93,6 +118,15 @@ export function Challenge() {
               if (UNITS.includes(next) && next !== unit) write(done, next);
             }}>
             {UNITS.map((u) => <SelectItem key={String(u)}>{currency(u)}</SelectItem>)}
+          </Select>
+          <Select className="mb-4 max-w-xs" size="sm" label="Move each ticked week into" disallowEmptySelection
+            selectedKeys={[String(record?.payload?.pot_id ?? "none")]} isDisabled={locked}
+            onSelectionChange={(keys) => {
+              const key = [...keys][0];
+              write(done, unit, { pot_id: key === "none" ? null : Number(key) });
+            }}>
+            <SelectItem key="none">Nowhere, just tick</SelectItem>
+            {(pots.data ?? []).map((p) => <SelectItem key={String(p.id)}>{p.name}</SelectItem>)}
           </Select>
           <div className="grid grid-cols-7 gap-2 sm:grid-cols-[repeat(13,minmax(0,1fr))]">
             {WEEKS.map((week) => (

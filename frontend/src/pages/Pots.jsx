@@ -1,11 +1,18 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Button, Card, CardBody, Progress } from "@heroui/react";
 import { currency, del, get, patch, post } from "../api";
 import { PageHead, Stat, StatRow } from "../components/ui";
 import {
-  ErrorNote, FormModal, ViewerNote, shortDate, todayIso, useCanWrite, useLoad,
+  ErrorNote, FormModal, ViewerNote, accountFields, accountValue, shortDate, todayIso, useAccounts, useCanWrite,
+  useLoad,
 } from "./features/shared";
+import { useCategories } from "./features/categories";
 import { TransferHistory, moveMoneyForm, useTransfers } from "./features/transfers";
+
+// Mirrors Pot.PALETTE in ledger/models.py.
+const POT_COLORS = [["#3d5a99", "Blue"], ["#7c5cc4", "Purple"], ["#e08a3c", "Orange"], ["#e3c04b", "Yellow"],
+  ["#d45555", "Red"], ["#6fa8dc", "Light blue"]];
 
 const KIND_OPTIONS = [
   ["POT_REFUND", "Refund to pot"],
@@ -16,6 +23,8 @@ export default function Pots() {
   const canWrite = useCanWrite();
   const [form, setForm] = useState(null);
   const transfers = useTransfers();
+  const [categories] = useCategories();
+  const accounts = useAccounts();
   const { data, error, setError, reload } = useLoad(() => get("/api/dashboard/"));
 
   if (!data) {
@@ -36,12 +45,19 @@ export default function Pots() {
       { key: "name", label: "Name", required: true, maxLength: 80, placeholder: "Holiday fund" },
       { key: "goal_amount", label: "Target amount (optional)", type: "amount", positive: true, prefix: data.currency },
       { key: "goal_date", label: "Target date (optional)", type: "date" },
+      { key: "color", label: "Colour", type: "select",
+        options: POT_COLORS.some(([v]) => v === pot?.color) || !pot ? POT_COLORS : [...POT_COLORS, [pot.color, "Current"]] },
     ],
-    values: { name: pot?.name ?? "", goal_amount: pot?.goal_amount ?? "", goal_date: pot?.goal_date ?? "" },
+    values: { name: pot?.name ?? "", goal_amount: pot?.goal_amount ?? "", goal_date: pot?.goal_date ?? "",
+      color: pot?.color ?? POT_COLORS[pots.length % POT_COLORS.length][0] },
     onSubmit: async (v) => {
       const body = { name: v.name, goal_amount: v.goal_amount || null, goal_date: v.goal_date || null };
-      if (pot) await patch(`/api/pots/${pot.id}/`, body);
-      else await post("/api/pots/", body);
+      if (pot) await patch(`/api/pots/${pot.id}/`, { ...body, color: v.color });
+      else {
+        // A new pot gets a colour of its own first, so set the chosen one after.
+        const made = await post("/api/pots/", body);
+        await patch(`/api/pots/${made.id}/`, { color: v.color });
+      }
       await refresh();
     },
   });
@@ -59,6 +75,26 @@ export default function Pots() {
       await post("/api/transactions/", {
         date: v.date, kind: v.kind, category: "Savings", amount: v.amount,
         currency: data.currency, notes: `Added to ${pot.name}`, pot: pot.id,
+      });
+      await refresh();
+    },
+  });
+
+  const spend = (pot) => setForm({
+    title: `Spend from ${pot.name}`,
+    submitLabel: "Record spending",
+    fields: [
+      { key: "name", label: "What it was (optional)", maxLength: 80 },
+      { key: "category", label: "Category", type: "select", options: categories.expense.map((c) => [c, c]) },
+      { key: "amount", label: "Amount", type: "amount", required: true, positive: true, prefix: data.currency },
+      { key: "date", label: "Date", type: "date", required: true },
+      ...accountFields(accounts, "Paid from (optional)"),
+    ],
+    values: { name: "", category: categories.expense.includes("Other") ? "Other" : categories.expense[0] ?? "Other",
+      amount: "", date: todayIso(), account_id: "" },
+    onSubmit: async (v) => {
+      await post("/api/transactions/", {
+        ...v, kind: "POT_EXPENSE", currency: data.currency, pot: pot.id, account_id: accountValue(v.account_id),
       });
       await refresh();
     },
@@ -116,9 +152,11 @@ export default function Pots() {
                     label={`Goal ${currency(p.goal_amount)}`} />
                 )}
                 {p.goal_date && <p className="text-xs text-default-500">Target date: {shortDate(p.goal_date)}</p>}
+                <Link className="text-sm text-primary" to={`/transactions?pot=${p.id}`}>See its entries</Link>
                 {canWrite && (
                   <div className="mt-2 flex flex-wrap justify-center gap-2">
                     <Button size="sm" variant="flat" radius="full" onPress={() => addMoney(p)}>Add money</Button>
+                    <Button size="sm" variant="flat" radius="full" onPress={() => spend(p)}>Spend</Button>
                     <Button size="sm" variant="flat" radius="full" onPress={() => editPot(p)}>Edit</Button>
                     <Button size="sm" variant="light" color="danger" radius="full" onPress={() => removePot(p)}>Remove</Button>
                   </div>

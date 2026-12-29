@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Input } from "@heroui/react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { get } from "../api";
 import { useAuth } from "../auth";
 
 export default function SignIn() {
@@ -11,6 +12,12 @@ export default function SignIn() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // Once a household exists, new people join by invite, so the link is hidden.
+  const [signupOpen, setSignupOpen] = useState(false);
+  useEffect(() => {
+    get("/api/auth/status/").then((s) => setSignupOpen(s.signup_open)).catch(() => setSignupOpen(true));
+  }, []);
 
   const dest = location.state?.from?.pathname || "/";
 
@@ -51,7 +58,7 @@ export default function SignIn() {
           </form>
           <div className="auth-links">
             <Link to="/forgot-password">Forgot password?</Link>
-            <Link to="/signup">Create an account</Link>
+            {signupOpen && <Link to="/signup">Create an account</Link>}
           </div>
         </div>
       </main>

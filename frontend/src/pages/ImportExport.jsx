@@ -1,12 +1,14 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Button, Card, CardBody, Checkbox, Chip, Select, SelectItem,
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/react";
-import { api, currency, currentFinancialYear, formatDate, post } from "../api";
+import { api, currency, currentFinancialYear, del, formatDate, get, post } from "../api";
 import { useAuth } from "../auth";
 import { ErrorNote, Loading, PageHead } from "../components/ui";
+import { useCategories } from "./features/categories";
+import { AccountSelect, accountValue } from "./features/shared";
 
 const YEARS_OFFERED = 8;
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -19,6 +21,26 @@ function ImportCard() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [created, setCreated] = useState(null);
+  const [categories] = useCategories();
+  const [account, setAccount] = useState("");
+  const [batches, setBatches] = useState([]);
+  const loadBatches = () => get("/api/import/batches/").then(setBatches).catch((e) => setError(e.message));
+  useEffect(() => { loadBatches(); }, []);
+
+  const change = (line, fields) =>
+    setRows((all) => all.map((r) => (r.line === line ? { ...r, ...fields, remembered: false } : r)));
+
+  async function undo(batch) {
+    if (!window.confirm(`Remove all ${batch.count} entries from this import?`)) return;
+    setError("");
+    try {
+      await del(`/api/import/batches/${batch.batch}/`);
+      setCreated(null);
+      await loadBatches();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   function reset() {
     setRows(null);
@@ -57,11 +79,13 @@ function ImportCard() {
     setError("");
     try {
       const result = await post("/api/import/commit/", {
+        account_id: accountValue(account),
         rows: rows.filter((r) => chosen.has(r.line))
           .map(({ date, name, amount, kind, category }) => ({ date, name, amount, kind, category })),
       });
       reset();
       setCreated(result.created);
+      await loadBatches();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -149,10 +173,26 @@ function ImportCard() {
                     <TableCell className="whitespace-nowrap">{r.error ? r.date : formatDate(r.date)}</TableCell>
                     <TableCell>{r.name}</TableCell>
                     <TableCell>
-                      {r.category}
+                      {r.error ? r.category : (
+                        <select aria-label={`Category for line ${r.line}`} value={r.category}
+                          onChange={(e) => change(r.line, { category: e.target.value })}
+                          className="rounded-lg bg-default-100 px-2 py-1 text-sm">
+                          {[...new Set([r.category, ...categories[r.kind === "INCOME" ? "income" : "expense"]])]
+                            .map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                      )}
                       {r.remembered && <Chip size="sm" variant="flat" color="primary" className="ml-2">Remembered</Chip>}
                     </TableCell>
-                    <TableCell>{r.kind && (r.kind === "INCOME" ? "Money in" : "Spending")}</TableCell>
+                    <TableCell>
+                      {r.kind && !r.error ? (
+                        <select aria-label={`Type for line ${r.line}`} value={r.kind}
+                          onChange={(e) => change(r.line, { kind: e.target.value })}
+                          className="rounded-lg bg-default-100 px-2 py-1 text-sm">
+                          <option value="INCOME">Money in</option>
+                          <option value="EXPENSE">Spending</option>
+                        </select>
+                      ) : null}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">{r.error ? r.amount : currency(r.amount)}</TableCell>
                     <TableCell>
                       {r.error
@@ -163,6 +203,8 @@ function ImportCard() {
                 ))}
               </TableBody>
             </Table>
+            <AccountSelect className="max-w-64" label="Which account is this statement for?"
+              value={account} onChange={setAccount} />
             <div className="flex flex-wrap gap-3">
               <Button color="primary" radius="full" isLoading={busy === "commit"} isDisabled={chosen.size === 0}
                 onPress={confirm}>
@@ -171,6 +213,18 @@ function ImportCard() {
               <Button variant="flat" radius="full" isDisabled={Boolean(busy)} onPress={reset}>Cancel</Button>
             </div>
           </>
+        )}
+
+        {batches.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <h3 className="font-semibold">Past imports</h3>
+            {batches.slice(0, 5).map((b) => (
+              <div key={b.batch} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span>{b.count} entries, {formatDate(b.first)} to {formatDate(b.last)}</span>
+                <Button size="sm" variant="light" color="danger" radius="full" onPress={() => undo(b)}>Undo</Button>
+              </div>
+            ))}
+          </div>
         )}
       </CardBody>
     </Card>

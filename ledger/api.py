@@ -77,7 +77,7 @@ class TransactionViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet):
     # changed in it, moved into it or out of it.
     def perform_create(self, serializer):
         ensure_open(self.request.household, serializer.validated_data["date"])
-        super().perform_create(serializer)
+        serializer.save(household=self.request.household, created_by=self.request.user)
 
     @staticmethod
     def _refuse_linked(instance):
@@ -596,6 +596,11 @@ def validate_feature_payload(kind, payload):
             return "total must be a non-negative number."
     if kind == "account" and payload.get("side", "own") not in ("own", "owe"):
         return "side must be own or owe."
+    # The correction "Set balance" stores; it may be below zero.
+    if kind == "account":
+        adjust = str(payload.get("adjust", 0))
+        if not _is_non_negative_number(adjust.removeprefix("-")):
+            return "adjust must be a number."
     if kind == "investment" and \
             payload.get("phase", "idea") not in ("idea", "planned", "done"):
         return "phase must be idea, planned or done."

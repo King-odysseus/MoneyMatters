@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Card, CardBody, Input } from "@heroui/react";
-import { get, post } from "../../api";
+import { del, get, post } from "../../api";
 import { PageHead } from "../../components/ui";
 import { ErrorNote, SectionTitle, useCanWrite, useLoad } from "./shared";
 
@@ -41,6 +41,16 @@ export function Assistant() {
     }
   }
 
+  async function clear() {
+    if (!window.confirm("Clear all earlier questions and answers?")) return;
+    try {
+      await del("/api/assistant/ask/");
+      history.setData([]);
+    } catch (e) {
+      setSendError(e.message);
+    }
+  }
+
   const messages = [
     { from: "assistant", text: "Ask me about your spending, income, bills, budgets, pots, mortgage or net worth." },
     ...(history.data ?? []).flatMap((turn) => [
@@ -55,7 +65,10 @@ export function Assistant() {
       <ErrorNote message={history.error} />
 
       <Card shadow="md" radius="lg">
-        <SectionTitle hint="It only reads your figures; it never changes anything.">MoneyMatters assistant</SectionTitle>
+        <SectionTitle hint="It only reads your figures; it never changes anything."
+          action={canWrite && history.data?.length > 0 && (
+            <Button size="sm" variant="light" color="danger" radius="full" onPress={clear}>Clear chat</Button>
+          )}>MoneyMatters assistant</SectionTitle>
         <CardBody className="gap-4 px-5 pb-5">
           <div className="flex max-h-[28rem] min-h-64 flex-col gap-3 overflow-y-auto rounded-2xl bg-default-50 p-4">
             {messages.map((message, i) => (

@@ -8,6 +8,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  Chip,
   DatePicker,
   Input,
   Select,
@@ -16,12 +17,14 @@ import {
   Tabs,
 } from "@heroui/react";
 import { CalendarDate } from "@internationalized/date";
-import { api, currency, del, get, patch, post, put } from "../api";
+import { api, currency, del, get, getAllPages, patch, post, put } from "../api";
 import { useAuth } from "../auth";
 import { PageHead, Stat, StatRow } from "../components/ui";
 import {
-  FormModal, RowActions, SectionTitle, shortDate, todayIso, useLoad, withCurrent,
+  AccountSelect, FormModal, RowActions, SectionTitle, accountFields, accountValue, cleanAmount, fiscalMonths,
+  fiscalYearOf, monthKey, shortDate, sourceLabel, todayIso, useAccounts, useLoad, withCurrent, yearLabel,
 } from "./features/shared";
+import { ManageCategories, useCategories } from "./features/categories";
 
 // Money in: regular sources that are ticked off as they arrive, plus one-off
 // entries. Only money that has arrived is counted, so ticking a source creates
@@ -29,8 +32,6 @@ import {
 // filter, so this walks every page and filters here.
 const INCOME_KINDS = new Set(["INCOME", "REFUND"]);
 const KIND_LABEL = { INCOME: "Income", REFUND: "Refund" };
-const INCOME_CATEGORIES = ["Salary", "Bonus", "Interest", "Dividends",
-  "Child benefit", "Pension", "Gift", "Refund", "Rent received", "Other"];
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"];
 
@@ -60,30 +61,23 @@ export default function Income() {
   const [error, setError] = useState("");
   const [view, setView] = useState("month");
   const [baseCurrency, setBase] = useState("GBP");
+  const [currencies, setCurrencies] = useState([]);
+  const [lists, setLists] = useCategories();
+  const accounts = useAccounts();
 
   // "Record money in" form state (the mockup's right-hand card).
   const [adding, setAdding] = useState(false);
-  const [form, setForm] = useState({ category: "", amount: "", kind: "INCOME", notes: "" });
+  const [form, setForm] = useState({ category: "", amount: "", kind: "INCOME", notes: "", currency: "", account_id: "" });
   const [dateValue, setDateValue] = useState(today);
   const [saving, setSaving] = useState(false);
 
   const [dialog, setDialog] = useState(null); // add or edit dialog
-  const [arrivalMonth, setArrivalMonth] = useState(() => todayIso().slice(0, 7));
   const sources = useLoad(async () => {
     const [list, household] = await Promise.all([get("/api/recurring-income/"), get("/api/household/")]);
     return { list, members: household.members ?? [] };
   });
 
-  async function loadRows() {
-    const out = [];
-    let next = "/api/transactions/";
-    while (next) {
-      const page = await get(next);
-      out.push(...page.results);
-      next = page.next ? new URL(page.next, window.location.origin).pathname + new URL(page.next).search : null;
-    }
-    return out.filter((tx) => INCOME_KINDS.has(tx.kind));
-  }
+  const loadRows = async () => (await getAllPages("/api/transactions/")).filter((tx) => INCOME_KINDS.has(tx.kind));
 
   useEffect(() => {
     let alive = true;
@@ -92,25 +86,30 @@ export default function Income() {
       if (!alive) return;
       setRows(income);
       const cur = await get("/api/currencies/");
-      if (alive) setBase(cur.base_currency);
+      if (!alive) return;
+      setBase(cur.base_currency);
+      setCurrencies(cur.currencies);
     }
     load().catch((e) => alive && setError(e.message));
     return () => { alive = false; };
   }, []);
 
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth() + 1;
-  const monthPrefix = `${year}-${String(month).padStart(2, "0")}`;
+  // One month drives both the regular sources and the list below them.
+  const startMonth = me?.household?.fiscal_year_start_month || 1;
+  const [arrivalMonth, setArrivalMonth] = useState(() => todayIso().slice(0, 7));
+  const [year, month] = arrivalMonth.split("-").map(Number);
+  const financialYear = fiscalYearOf(startMonth, new Date(year, month - 1, 1));
+  const step = (delta) => {
+    const next = new Date(year, month - 1 + delta * (view === "year" ? 12 : 1), 1);
+    setArrivalMonth(monthKey(next.getFullYear(), next.getMonth() + 1));
+  };
 
   const inMonth = useMemo(
-    () => (rows || []).filter((tx) => tx.date.startsWith(monthPrefix)),
-    [rows, monthPrefix],
+    () => (rows || []).filter((tx) => tx.date.startsWith(arrivalMonth)),
+    [rows, arrivalMonth],
   );
-  const inYear = useMemo(
-    () => (rows || []).filter((tx) => tx.date.startsWith(String(year))),
-    [rows, year],
-  );
+  const yearMonths = fiscalMonths(financialYear, startMonth).map((m) => monthKey(m.year, m.month));
+  const inYear = (rows || []).filter((tx) => yearMonths.includes(tx.date.slice(0, 7)));
 
   // Ticking a source adds or removes a transaction, so both lists change.
   const refresh = async () => {
@@ -124,7 +123,7 @@ export default function Income() {
 
   const owners = () => [["JOINT", "Joint"],
     ...(sources.data?.members ?? []).map((m) => [m.display_name, m.display_name]).filter(([v]) => v)];
-  const categories = INCOME_CATEGORIES.map((c) => [c, c]);
+  const categories = lists.income.map((c) => [c, c]);
 
   const editSource = (source) => setDialog({
     title: source ? `Edit ${source.name}` : "New regular income",
@@ -137,16 +136,19 @@ export default function Income() {
       { key: "due_day", label: "Day of the month it arrives (optional)", type: "number" },
       { key: "start_date", label: "Starts", type: "date", required: true },
       { key: "end_date", label: "Ends (optional)", type: "date" },
+      ...accountFields(accounts, "Paid into (optional)"),
     ],
     values: {
       name: source?.name ?? "", amount: source?.amount ?? "", category: source?.category || "Salary",
       owner: source?.owner || "JOINT", due_day: source ? source.due_day ?? "" : "1",
       start_date: source?.start_date ?? todayIso(), end_date: source?.end_date ?? "",
+      account_id: source?.account_id ? String(source.account_id) : "",
     },
     onSubmit: async (v) => {
       const due = v.due_day === "" ? null : Number(v.due_day);
       if (due !== null && !(Number.isInteger(due) && due >= 1 && due <= 31)) throw new Error("The day must be between 1 and 31.");
-      const body = { ...v, due_day: due, end_date: v.end_date || null, currency: source?.currency || baseCurrency };
+      const body = { ...v, due_day: due, end_date: v.end_date || null, currency: source?.currency || baseCurrency,
+        account_id: accountValue(v.account_id) };
       if (source) await put(`/api/recurring-income/${source.id}/`, body);
       else await post("/api/recurring-income/", body);
       await refresh();
@@ -186,10 +188,12 @@ export default function Income() {
       { key: "kind", label: "Kind", type: "select", options: Object.entries(KIND_LABEL) },
       { key: "date", label: "Date", type: "date", required: true },
       { key: "notes", label: "Notes (optional)" },
+      ...accountFields(accounts, "Paid into (optional)"),
     ],
-    values: { category: tx.category, amount: tx.amount, kind: tx.kind, date: tx.date, notes: tx.notes ?? "" },
+    values: { category: tx.category, amount: tx.amount, kind: tx.kind, date: tx.date, notes: tx.notes ?? "",
+      account_id: tx.account_id ? String(tx.account_id) : "" },
     onSubmit: async (v) => {
-      await patch(`/api/transactions/${tx.id}/`, v);
+      await patch(`/api/transactions/${tx.id}/`, { ...v, account_id: accountValue(v.account_id) });
       await refresh();
     },
   });
@@ -206,7 +210,7 @@ export default function Income() {
     null,
   );
 
-  const amount = Number(form.amount);
+  const amount = Number(cleanAmount(form.amount));
   const valid = Number.isFinite(amount) && amount > 0 && String(form.category).trim() !== "";
 
   async function saveEntry() {
@@ -221,12 +225,13 @@ export default function Income() {
           kind: form.kind,
           category: String(form.category).trim(),
           amount,
-          currency: baseCurrency,
+          currency: form.currency || baseCurrency,
+          account_id: accountValue(form.account_id),
           notes: String(form.notes).trim(),
         },
       });
       setRows(await loadRows());
-      setForm({ category: "", amount: "", kind: "INCOME", notes: "" });
+      setForm({ ...form, category: "", amount: "", notes: "" });
       setDateValue(today());
       setAdding(false);
     } catch (err) {
@@ -254,14 +259,15 @@ export default function Income() {
         title="Money in"
         sub="Salary, benefits and anything else that arrives. Regular income counts once you mark it as arrived."
       >
+        <ManageCategories categories={lists} initial="income" onSaved={async (next) => { setLists(next); await refresh(); }} />
         <Button as={Link} to="/transactions" variant="flat" radius="full">See all entries</Button>
       </PageHead>
 
       <StatRow>
-        <Stat label="Money in this month" value={currency(monthTotal)} tone="good"
-          hint={`${inMonth.length} ${inMonth.length === 1 ? "entry" : "entries"} in ${MONTH_NAMES[now.getMonth()]}`} />
-        <Stat label="Money in this year" value={currency(yearTotal)}
-          hint={`${inYear.length} ${inYear.length === 1 ? "entry" : "entries"} in ${year}`} />
+        <Stat label="Money in for the month" value={currency(monthTotal)} tone="good"
+          hint={`${inMonth.length} ${inMonth.length === 1 ? "entry" : "entries"} in ${MONTH_NAMES[month - 1]} ${year}`} />
+        <Stat label="Money in, financial year" value={currency(yearTotal)}
+          hint={`${inYear.length} ${inYear.length === 1 ? "entry" : "entries"} in ${yearLabel(financialYear, startMonth)}`} />
         <Stat label="Largest entry" value={largest ? currency(largest.amount) : currency(0)}
           hint={largest ? `${largest.category}, ${largest.date}` : "Nothing yet"} />
         <Stat label="All time" value={currency(sum(rows))} hint={`${rows.length} ${rows.length === 1 ? "entry" : "entries"}`} />
@@ -273,7 +279,7 @@ export default function Income() {
             <SectionTitle hint="Tick each one off when the money arrives."
               action={(
                 <div className="flex flex-wrap items-center gap-2">
-                  <Input size="sm" type="month" aria-label="Month to tick off" className="w-44" value={arrivalMonth}
+                  <Input size="sm" type="month" aria-label="Month to show" className="w-44" value={arrivalMonth}
                     onValueChange={(v) => /^\d{4}-\d{2}$/.test(v) && setArrivalMonth(v)} />
                   {canWrite && (
                     <Button size="sm" color="primary" radius="full" isDisabled={!sources.data}
@@ -325,17 +331,22 @@ export default function Income() {
             </CardBody>
           </Card>
 
-          <Tabs aria-label="View" radius="full" selectedKey={view} onSelectionChange={setView} className="self-start">
-            <Tab key="month" title="This month" />
-            <Tab key="year" title="Whole year" />
-          </Tabs>
+          <div className="flex flex-wrap items-center gap-2">
+            <Tabs aria-label="View" radius="full" selectedKey={view} onSelectionChange={setView}>
+              <Tab key="month" title="Month" />
+              <Tab key="year" title="Financial year" />
+            </Tabs>
+            <Button size="sm" variant="bordered" radius="full" onPress={() => step(-1)}>Earlier</Button>
+            <Button size="sm" variant="bordered" radius="full" onPress={() => setArrivalMonth(todayIso().slice(0, 7))}>Now</Button>
+            <Button size="sm" variant="bordered" radius="full" onPress={() => step(1)}>Later</Button>
+          </div>
 
           {error && <div className="auth-error" role="alert">{error}</div>}
 
           <Card shadow="md" radius="lg">
             <CardHeader className="px-5 pt-5">
               <h2 className="text-lg font-bold">
-                {view === "month" ? `Money in, ${MONTH_NAMES[now.getMonth()]}` : `Money in, ${year}`}
+                {view === "month" ? `Money in, ${MONTH_NAMES[month - 1]} ${year}` : `Money in, ${yearLabel(financialYear, startMonth)}`}
               </h2>
             </CardHeader>
             <CardBody className="gap-1 px-3 pb-4">
@@ -356,7 +367,8 @@ export default function Income() {
                     </p>
                   </div>
                   <span className="font-bold tabular-nums text-success">+{currency(tx.amount, tx.currency)}</span>
-                  {canWrite && (
+                  {tx.source && <Chip size="sm" variant="flat">{sourceLabel(tx.source)}</Chip>}
+                  {canWrite && !tx.source && (
                     <RowActions label={`${tx.category} ${currency(tx.amount)}`} onEdit={() => editEntry(tx)}
                       onDelete={() => removeEntry(tx)} />
                   )}
@@ -378,10 +390,11 @@ export default function Income() {
               label="Name"
               placeholder="Salary, child benefit, rent received"
               allowsCustomValue
-              selectedKey={form.category || null}
-              onSelectionChange={(k) => setForm({ ...form, category: k ?? "" })}
+              inputValue={form.category}
+              onInputChange={(category) => setForm((f) => ({ ...f, category }))}
+              onSelectionChange={(k) => k != null && setForm((f) => ({ ...f, category: String(k) }))}
             >
-              {INCOME_CATEGORIES.map((c) => (
+              {lists.income.map((c) => (
                 <AutocompleteItem key={c}>{c}</AutocompleteItem>
               ))}
             </Autocomplete>
@@ -389,10 +402,17 @@ export default function Income() {
               label="Amount"
               value={form.amount}
               onValueChange={(amount) => setForm({ ...form, amount })}
-              startContent={<span className="text-sm text-default-500">{baseCurrency}</span>}
+              startContent={<span className="text-sm text-default-500">{form.currency || baseCurrency}</span>}
               inputMode="decimal"
               isDisabled={!canWrite}
             />
+            <Select label="Currency" isDisabled={!canWrite} disallowEmptySelection
+              selectedKeys={currencies.length ? [form.currency || baseCurrency] : []}
+              onSelectionChange={(k) => setForm({ ...form, currency: [...k][0] ?? "" })}>
+              {currencies.map(({ code, label }) => <SelectItem key={code} textValue={`${code} - ${label}`}>{`${code} - ${label}`}</SelectItem>)}
+            </Select>
+            <AccountSelect size="md" label="Paid into (optional)" value={form.account_id}
+              onChange={(account_id) => setForm({ ...form, account_id })} />
             <Select
               label="Kind"
               selectedKeys={[form.kind]}

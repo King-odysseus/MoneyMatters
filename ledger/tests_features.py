@@ -650,3 +650,13 @@ class OnPageActionTests(Base):
         data = self.client.get("/api/budgets/summary/", {"month": "2026-05"}).json()
         self.assertEqual(data["categories"][0]["total"], "10.00")
 
+    def test_a_typed_entry_records_who_added_it(self):
+        self.post("/api/transactions/", {"date": "2026-06-01", "kind": "EXPENSE",
+                                         "category": "Food", "amount": "1"})
+        self.assertEqual(Transaction.objects.get().created_by, self.admin)
+
+    def test_set_balance_correction_may_go_below_zero(self):
+        self.post("/api/features/account/", {"payload": {
+            "name": "Bank", "side": "own", "amount": 10, "adjust": -35}})
+        rows = self.client.get("/api/account-balances/").json()
+        self.assertEqual(rows[0]["balance"], "-25.00")

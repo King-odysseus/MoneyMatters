@@ -3,8 +3,10 @@ import { Button, Card, CardBody, Chip, Progress } from "@heroui/react";
 import { currency } from "../../api";
 import { PageHead, Stat, StatRow } from "../../components/ui";
 import {
-  ErrorNote, FormModal, RowActions, ViewerNote, num, shortDate, todayIso, useCanWrite, useFeatureRecords,
+  ErrorNote, FormModal, RowActions, ViewerNote, accountFields, accountValue, newId, num, shortDate, todayIso,
+  useAccounts, useCanWrite, useFeatureRecords, withCurrent,
 } from "./shared";
+import { ManageCategories, useCategories } from "./categories";
 
 const feeName = (fee) => fee.payload?.child ?? fee.payload?.name;
 const paidOf = (fee) => (fee.payload?.payments ?? []).reduce((s, p) => s + num(p.amount), 0);
@@ -15,6 +17,8 @@ export function Fees() {
   const canWrite = useCanWrite();
   const { records, error, setError, save, remove } = useFeatureRecords("fee");
   const [form, setForm] = useState(null);
+  const [lists, setLists] = useCategories();
+  const accounts = useAccounts();
 
   const fees = records ?? [];
   const sum = (pick) => fees.reduce((s, fee) => s + pick(fee), 0);
@@ -25,10 +29,14 @@ export function Fees() {
       { key: "child", label: "Who or what it is for", required: true },
       { key: "total", label: "Total fee", type: "amount", required: true, positive: true },
       { key: "due_date", label: "Due date (optional)", type: "date" },
+      { key: "category", label: "Spending category", type: "select",
+        options: withCurrent(lists.expense.map((c) => [c, c]), fee?.payload?.category || "Children") },
     ],
-    values: { child: fee ? feeName(fee) : "", total: fee?.payload?.total ?? "", due_date: fee?.payload?.due_date ?? "" },
+    values: { child: fee ? feeName(fee) : "", total: fee?.payload?.total ?? "", due_date: fee?.payload?.due_date ?? "",
+      category: fee?.payload?.category || "Children" },
     onSubmit: (v) => save(fee, {
       payments: [], ...fee?.payload, child: v.child, total: Number(v.total), due_date: v.due_date || null,
+      category: v.category,
     }),
   });
 
@@ -43,12 +51,17 @@ export function Fees() {
           description: current ? undefined : `${currency(owedOn(fee))} still to pay. Part payments are fine.` },
         { key: "date", label: "Date paid", type: "date", required: true },
         { key: "note", label: "Note (optional)" },
+        { key: "record", label: "Also record it as spending", type: "check" },
+        ...accountFields(accounts, "Paid from (optional)"),
       ],
       values: {
+        record: current ? Boolean(current.record) : true,
+        account_id: current?.account_id ? String(current.account_id) : "",
         amount: current?.amount ?? owedOn(fee), date: current?.date ?? todayIso(), note: current?.note ?? "",
       },
       onSubmit: (v) => {
-        const entry = { date: v.date, amount: Number(v.amount), note: v.note };
+        const entry = { id: current?.id || newId(), date: v.date, amount: Number(v.amount), note: v.note,
+          record: v.record, account_id: accountValue(v.account_id) };
         const next = current ? payments.map((p, i) => (i === index ? entry : p)) : [...payments, entry];
         return save(fee, { ...fee.payload, payments: next });
       },
@@ -67,6 +80,7 @@ export function Fees() {
   return (
     <>
       <PageHead title="Fees" sub="School and other fees, with every payment made towards them.">
+        <ManageCategories categories={lists} onSaved={setLists} />
         {canWrite && <Button color="primary" radius="full" onPress={() => editFee(null)}>New fee</Button>}
       </PageHead>
       <ViewerNote canWrite={canWrite} />
@@ -113,10 +127,14 @@ export function Fees() {
                   <div className="flex flex-col gap-1">
                     {payments.length === 0 && <p className="text-xs text-default-500">No payments yet.</p>}
                     {payments.map((p, i) => (
-                      <div key={i} className="flex flex-wrap items-center gap-2 rounded-xl bg-default-50 px-3 py-1.5">
+                      // Payments carry a lasting id once saved; fall back to the
+                      // row index only for legacy payments that predate ids.
+                      <div key={p.id ?? `payment-${i}`} className="flex flex-wrap items-center gap-2 rounded-xl bg-default-50 px-3 py-1.5">
                         <div className="min-w-24 flex-1">
                           <p className="text-sm font-semibold tabular-nums">{currency(p.amount)}</p>
-                          <p className="text-xs text-default-500">{shortDate(p.date)}{p.note ? `, ${p.note}` : ""}</p>
+                          <p className="text-xs text-default-500">
+                            {shortDate(p.date)}{p.note ? `, ${p.note}` : ""}{p.record ? ", counted as spending" : ""}
+                          </p>
                         </div>
                         {canWrite && (
                           <RowActions label="payment" onEdit={() => editPayment(fee, i)} onDelete={() => removePayment(fee, i)} />

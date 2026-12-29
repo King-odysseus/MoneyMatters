@@ -9,7 +9,8 @@ import { currency, del, get, post, put } from "../api";
 import { useAuth } from "../auth";
 import { PageHead, Stat, StatRow } from "../components/ui";
 import {
-  FormModal, MONTH_LONG, RowActions, SectionTitle, shortDate, todayIso, useCanWrite, useLoad,
+  FormModal, MONTH_LONG, RowActions, SectionTitle, accountFields, accountValue, shortDate, todayIso, useAccounts,
+  useCanWrite, useLoad,
 } from "./features/shared";
 
 const EMPTY_FORM = {
@@ -50,6 +51,7 @@ export default function Mortgage() {
   const [saving, setSaving] = useState(false);
   const [page, setPage] = useState(1);
   const [recordForm, setRecordForm] = useState(null);
+  const accounts = useAccounts();
   const logs = useLoad(async () => {
     const [rates, payments] = await Promise.all([
       get("/api/mortgage/rate-changes/"), get("/api/mortgage/payments/"),
@@ -133,18 +135,34 @@ export default function Mortgage() {
       fields,
       values: Object.fromEntries(fields.map((f) => [f.key, row?.[f.key] ?? blank[f.key] ?? ""])),
       onSubmit: async (v) => {
-        if (row) await put(`${path}${row.id}/`, v);
-        else await post(path, v);
+        const body = "account_id" in v ? { ...v, account_id: accountValue(v.account_id) } : v;
+        if (row) await put(`${path}${row.id}/`, body);
+        else await post(path, body);
         await refresh();
       },
     });
   }
 
-  const editPayment = (row) => editRecord("/api/mortgage/payments/", row ? "Edit payment" : "Log a payment", row, [
+  const editPayment = (row) => editRecord("/api/mortgage/payments/", row ? "Edit payment" : "Log a payment",
+    row && { ...row, record: row.recorded, account_id: row.account_id ? String(row.account_id) : "" }, [
     { key: "date", label: "Date paid", type: "date", required: true },
     { key: "amount", label: "Amount", type: "amount", required: true, positive: true },
     { key: "note", label: "Note (optional)" },
-  ], { date: todayIso(), amount: schedule?.monthly_payment });
+    { key: "record", label: "Count it as spending", type: "check",
+      description: "Leave off if the mortgage is already a recurring bill, or it counts twice." },
+    ...accountFields(accounts, "Paid from (optional)"),
+  ], { date: todayIso(), amount: schedule?.monthly_payment, record: true });
+
+  async function removeMortgage() {
+    if (!window.confirm("Remove the mortgage, its payment log and rate changes? Spending already recorded stays.")) return;
+    setError("");
+    try {
+      await del("/api/mortgage/");
+      window.location.reload();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   const editRate = (row) => editRecord("/api/mortgage/rate-changes/", row ? "Edit rate change" : "Add a rate change", row, [
     { key: "effective_date", label: "From date", type: "date", required: true },
@@ -251,6 +269,7 @@ export default function Mortgage() {
       <PageHead title="Mortgage"
         sub={`${currency(loan, mortgage.currency)} loan from ${mortgage.start_date}, ${mortgage.term_years} years.`}>
         {canWrite && <Button variant="flat" radius="full" onPress={() => setEditing(true)}>Edit loan details</Button>}
+        {canWrite && <Button variant="light" color="danger" radius="full" onPress={removeMortgage}>Remove mortgage</Button>}
       </PageHead>
 
       {error && <p className="mb-4 text-danger" role="alert">{error}</p>}
@@ -386,7 +405,7 @@ export default function Mortgage() {
           {(close) => (
             <form onSubmit={save}>
               <ModalHeader>Edit loan details</ModalHeader>
-              <ModalBody>{formFields(false)}</ModalBody>
+              <ModalBody>{formFields(true)}</ModalBody>
               <ModalFooter>
                 <Button type="button" radius="full" variant="flat" onPress={close}>Cancel</Button>
                 <Button type="submit" color="primary" radius="full" isLoading={saving}>{saving ? "Saving..." : "Save changes"}</Button>

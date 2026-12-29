@@ -3,8 +3,10 @@ import { Button, Card, CardBody, CardHeader, Checkbox, Chip, Input, Progress } f
 import { currency, patch } from "../../api";
 import { PageHead, Stat, StatRow } from "../../components/ui";
 import {
-  ErrorNote, FormModal, RowActions, ViewerNote, cleanAmount, num, useCanWrite, useFeatureRecords,
+  AccountSelect, ErrorNote, FormModal, RowActions, ViewerNote, accountValue, cleanAmount, newId, num, useCanWrite,
+  useFeatureRecords, withCurrent,
 } from "./shared";
+import { ManageCategories, useCategories } from "./categories";
 
 // Keeps exactly what is typed and saves only on blur or Enter, so a half
 // typed "12." is never rewritten under the user's cursor.
@@ -22,10 +24,15 @@ function DraftInput({ value, onCommit, ...props }) {
   );
 }
 
+const blankStage = (number) => ({
+  id: newId(), label: `Stage ${number}`, amount: 0, done: false, due_date: null, record: true,
+});
+
 export function Projects() {
   const canWrite = useCanWrite();
   const { records, setData, error, setError, reload, save, remove } = useFeatureRecords("project");
   const [form, setForm] = useState(null);
+  const [lists, setLists] = useCategories();
   // Inline edits can follow each other faster than the server answers, so
   // each one builds on the latest local copy and the writes run in order.
   const latest = useRef(new Map());
@@ -52,7 +59,10 @@ export function Projects() {
   }
 
   const changeStage = (project, index, fields) =>
-    change(project, (p) => ({ ...p, stages: (p.stages ?? []).map((s, i) => (i === index ? { ...s, ...fields } : s)) }));
+    change(project, (p) => ({
+      ...p,
+      stages: (p.stages ?? []).map((s, i) => (i === index ? { id: newId(), ...s, ...fields } : s)),
+    }));
 
   function commitAmount(project, index, text) {
     const value = Number(cleanAmount(text) || 0);
@@ -69,14 +79,17 @@ export function Projects() {
     fields: [
       { key: "name", label: "Project name", required: true },
       { key: "total", label: "Total price (optional)", type: "amount" },
+      { key: "category", label: "Spending category", type: "select",
+        options: withCurrent(lists.expense.map((c) => [c, c]), project?.payload?.category || "Other") },
     ],
-    values: { name: project?.payload?.name ?? "", total: project?.payload?.total ?? "" },
+    values: { name: project?.payload?.name ?? "", total: project?.payload?.total ?? "",
+      category: project?.payload?.category || "Other" },
     onSubmit: async (v) => {
       await queue.current;
       const payload = project
         ? records.find((r) => r.id === project.id)?.payload
-        : { stages: [{ label: "Stage 1", amount: 0, done: false, due_date: null }] };
-      await save(project, { ...payload, name: v.name, total: Number(v.total || 0) });
+        : { stages: [blankStage(1)] };
+      await save(project, { ...payload, name: v.name, total: Number(v.total || 0), category: v.category });
     },
   });
 
@@ -87,6 +100,7 @@ export function Projects() {
   return (
     <>
       <PageHead title="Property and projects" sub="Anything you pay for in stages: a property, a build, a big purchase or a course.">
+        <ManageCategories categories={lists} onSaved={setLists} />
         {canWrite && <Button color="primary" radius="full" onPress={() => edit(null)}>New project</Button>}
       </PageHead>
       <ViewerNote canWrite={canWrite} />
@@ -130,7 +144,9 @@ export function Projects() {
                     <Progress aria-label={`${project.payload?.name} stages paid`} color="success"
                       value={stages.length ? (complete / stages.length) * 100 : 0} />
                     {stages.map((stage, i) => (
-                      <div key={i} className="flex flex-wrap items-center gap-2 rounded-xl bg-default-50 px-3 py-2">
+                      // Stages keep a lasting id across inline edits so React
+                      // never swaps a DraftInput's state onto another row.
+                      <div key={stage.id ?? `stage-${i}`} className="flex flex-wrap items-center gap-2 rounded-xl bg-default-50 px-3 py-2">
                         <Checkbox size="sm" aria-label={`${stage.label || `Stage ${i + 1}`} paid`}
                           isSelected={Boolean(stage.done)} isDisabled={!canWrite}
                           onValueChange={(done) => changeStage(project, i, { done })}>
@@ -151,6 +167,17 @@ export function Projects() {
                             Remove
                           </Button>
                         )}
+                        <div className="flex w-full flex-wrap items-center gap-3">
+                          <Checkbox size="sm" isSelected={Boolean(stage.record)} isDisabled={!canWrite}
+                            onValueChange={(record) => changeStage(project, i, { record })}>
+                            <span className="text-xs">Count as spending when paid</span>
+                          </Checkbox>
+                          {stage.record && (
+                            <AccountSelect className="w-44" aria-label="Paid from" label="Paid from" isDisabled={!canWrite}
+                              value={stage.account_id ?? ""}
+                              onChange={(value) => changeStage(project, i, { account_id: accountValue(value) })} />
+                          )}
+                        </div>
                       </div>
                     ))}
                     {canWrite && (
@@ -158,7 +185,7 @@ export function Projects() {
                         <Button size="sm" variant="flat" radius="full"
                           onPress={() => change(project, (p) => ({
                             ...p,
-                            stages: [...(p.stages ?? []), { label: `Stage ${(p.stages?.length ?? 0) + 1}`, amount: 0, done: false, due_date: null }],
+                            stages: [...(p.stages ?? []), blankStage((p.stages?.length ?? 0) + 1)],
                           }))}>
                           Add stage
                         </Button>

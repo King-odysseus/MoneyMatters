@@ -44,7 +44,14 @@ function smoothPath(points) {
  * Line and area chart with hover tooltip.
  * series: [{ name, color, values, fill }] (fill false draws the line only), labels: x axis labels (same length as values).
  */
-export function AreaLines({ series, labels, format = (n) => `£${n.toLocaleString("en-GB")}`, height = 240 }) {
+// A line needs two points, so a single month is drawn as a flat line.
+export function AreaLines({ series, labels, ...props }) {
+  if (labels.length !== 1) return <Lines series={series} labels={labels} {...props} />;
+  const twice = series.map((s) => ({ ...s, values: [s.values[0], s.values[0]] }));
+  return <Lines series={twice} labels={["", labels[0]]} {...props} />;
+}
+
+function Lines({ series, labels, format = (n) => `£${n.toLocaleString("en-GB")}`, height = 240 }) {
   const uid = useId().replace(/:/g, "");
   const [hover, setHover] = useState(null);
   const W = 640;

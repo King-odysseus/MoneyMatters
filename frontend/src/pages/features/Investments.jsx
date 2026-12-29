@@ -5,8 +5,8 @@ import {
 import { currency } from "../../api";
 import { PageHead, Stat, StatRow } from "../../components/ui";
 import {
-  ErrorNote, FormModal, MONTH_LONG, RowActions, SectionTitle, ViewerNote, num, todayIso, useCanWrite,
-  useFeatureRecords,
+  ErrorNote, FormModal, MONTH_LONG, RowActions, SectionTitle, ViewerNote, accountFields, accountValue, num, todayIso,
+  useAccounts, useCanWrite, useFeatureRecords,
 } from "./shared";
 
 const PHASES = { idea: ["default", "Idea"], planned: ["warning", "Planned"], done: ["success", "Completed"] };
@@ -19,6 +19,7 @@ export function Investments() {
   const returns = useFeatureRecords("return");
   const [tab, setTab] = useState("roadmap");
   const [form, setForm] = useState(null);
+  const accounts = useAccounts();
 
   const list = investments.records ?? [];
   const inPhase = (phase) => list.filter((r) => phaseOf(r) === phase);
@@ -47,14 +48,18 @@ export function Investments() {
       { key: "name", label: "Savings account", required: true },
       { key: "month", label: "Month", type: "month", required: true },
       { key: "amount", label: "Interest earned", type: "amount", required: true },
+      { key: "record", label: "Also record it as income", type: "check" },
+      ...accountFields(accounts, "Paid into (optional)"),
     ],
     values: {
       name: record?.payload?.name ?? "", month: record?.payload?.month ?? todayIso().slice(0, 7),
       amount: record?.payload?.amount ?? "",
+      record: record ? Boolean(record.payload?.record) : true,
+      account_id: record?.payload?.account_id ? String(record.payload.account_id) : "",
     },
     onSubmit: (v) => {
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(v.month)) throw new Error("Enter the month as YYYY-MM.");
-      return returns.save(record, { ...v, amount: Number(v.amount) });
+      return returns.save(record, { ...v, amount: Number(v.amount), account_id: accountValue(v.account_id) });
     },
   });
 

@@ -6,6 +6,7 @@ import {
 import { api, del, formatDate, get, getAllPages, patch, post, put, setBaseCurrency, toIsoDate } from "../api";
 import { useAuth } from "../auth";
 import { ErrorNote, Loading, PageHead, useLoad } from "../components/ui";
+import { CategoryEditor, useCategories } from "./features/categories";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"];
@@ -375,6 +376,14 @@ function Invites() {
     });
   }
 
+  function cancel(invite) {
+    if (!window.confirm("Cancel this invite link? It will stop working.")) return;
+    run(async () => {
+      await del(`/api/invites/${invite.id}/`);
+      setInvites((prev) => prev.filter((i) => i.id !== invite.id));
+    });
+  }
+
   async function copy(invite) {
     const link = `${window.location.origin}/invite/${invite.token}`;
     try {
@@ -408,6 +417,7 @@ function Invites() {
             <Button size="sm" variant="flat" radius="full" onPress={() => copy(invite)}>
               {copiedId === invite.id ? "Copied" : "Copy link"}
             </Button>
+            <Button size="sm" variant="light" color="danger" radius="full" onPress={() => cancel(invite)}>Cancel</Button>
           </div>
         );
       })}
@@ -488,6 +498,8 @@ function ProfileTab({ onSaved }) {
   const [fullName, setFullName] = useState(profile.full_name || "");
   const [password, setPassword] = useState(EMPTY_PASSWORD);
   const nameAction = useAction();
+  const emailAction = useAction();
+  const [email, setEmail] = useState({ email: profile.email || "", current_password: "" });
   const passwordAction = useAction();
   const field = (key) => (value) => setPassword((p) => ({ ...p, [key]: value }));
   const mismatch = password.repeat !== "" && password.repeat !== password.new_password;
@@ -498,6 +510,15 @@ function ProfileTab({ onSaved }) {
       await patch("/api/me/profile/", { full_name: fullName.trim() });
       await onSaved();
     }, "Name saved.");
+  }
+
+  async function saveEmail(e) {
+    e.preventDefault();
+    const ok = await emailAction.run(async () => {
+      await patch("/api/me/profile/", email);
+      await onSaved();
+    }, "Sign-in email changed.");
+    if (ok) setEmail((v) => ({ ...v, current_password: "" }));
   }
 
   async function savePassword(e) {
@@ -524,6 +545,21 @@ function ProfileTab({ onSaved }) {
         <p className="break-words text-sm text-default-500">
           {profile.email} · {roleLabel(profile.permission_role)} · joined {formatDate(profile.joined)}
         </p>
+      </Panel>
+
+      <Panel title="Change your sign-in email">
+        <ErrorNote message={emailAction.error} />
+        <Success>{emailAction.message}</Success>
+        <form onSubmit={saveEmail} className="flex flex-col gap-3">
+          <Input type="email" label="New sign-in email" value={email.email}
+            onValueChange={(value) => setEmail((v) => ({ ...v, email: value }))} />
+          <Input type="password" label="Current password" autoComplete="current-password" value={email.current_password}
+            onValueChange={(value) => setEmail((v) => ({ ...v, current_password: value }))} />
+          <Button type="submit" color="primary" radius="full" className="self-start" isLoading={emailAction.busy}
+            isDisabled={!email.current_password || !email.email.trim() || email.email.trim() === profile.email}>
+            Change email
+          </Button>
+        </form>
       </Panel>
 
       <Panel title="Change your password">
@@ -557,6 +593,16 @@ function BackupTab() {
   const { busy, error, message, run } = useAction();
   const backups = useLoad("/api/sync/backups/");
   const second = useLoad("/api/sync/backup-folder/");
+  const [folder, setFolder] = useState("");
+  const folderAction = useAction();
+
+  function saveFolder(value) {
+    folderAction.run(async () => {
+      await post("/api/sync/backup-folder/", { folder: value });
+      setFolder("");
+      second.reload();
+    }, value ? "Folder saved. A copy is made there as you use the app." : "Second copy switched off.");
+  }
 
   async function restore(e) {
     e.preventDefault();
@@ -611,8 +657,7 @@ function BackupTab() {
         {!second.data && !second.error && <Loading label="Checking the folder..." />}
         {second.data && !second.data.folder && (
           <p className="text-sm text-default-500">
-            Not set up. Copies kept only on this computer are lost if its disk fails. Double-click
-            Choose backup folder in the MoneyMatters folder.
+            Not set up. Copies kept only on this computer are lost if its disk fails.
           </p>
         )}
         {second.data?.folder && (
@@ -622,8 +667,30 @@ function BackupTab() {
               : second.data.latest ? `Latest copy: ${second.data.latest}` : "No copy there yet."}
           </p>
         )}
+        <ErrorNote message={folderAction.error} />
+        <Success>{folderAction.message}</Success>
+        <form onSubmit={(e) => { e.preventDefault(); if (folder.trim()) saveFolder(folder.trim()); }}
+          className="flex flex-wrap items-end gap-3">
+          <Input label="Folder on this computer" placeholder="E:\\ or a cloud-synced folder" className="min-w-0 flex-1"
+            value={folder} onValueChange={setFolder} />
+          <Button type="submit" color="primary" radius="full" isLoading={folderAction.busy} isDisabled={!folder.trim()}>
+            Use this folder
+          </Button>
+          {second.data?.folder && (
+            <Button variant="light" color="danger" radius="full" onPress={() => saveFolder("")}>Stop copying</Button>
+          )}
+        </form>
       </Panel>
     </div>
+  );
+}
+
+function CategoriesTab() {
+  const [categories, setCategories] = useCategories();
+  return (
+    <Panel title="Categories" sub="The names offered wherever you choose a category.">
+      <CategoryEditor categories={categories} onSaved={setCategories} />
+    </Panel>
   );
 }
 
@@ -638,7 +705,7 @@ export default function Settings() {
   // Profile edits change both the member list and the signed-in user.
   const saved = async () => { reload(); await refresh(); };
 
-  const tabs = ["household", "money", "pots", "people", "profile", ...(isAdmin ? ["backup"] : [])];
+  const tabs = ["household", "money", "categories", "pots", "people", "profile", ...(isAdmin ? ["backup"] : [])];
   const selected = tabs.includes(params.get("tab")) ? params.get("tab") : "household";
 
   return (
@@ -656,6 +723,7 @@ export default function Settings() {
           <Tab key="money" title="Money">
             <MoneyTab household={data.household} onSaved={saved} isAdmin={isAdmin} canWrite={canWrite} />
           </Tab>
+          {canWrite && <Tab key="categories" title="Categories"><CategoriesTab /></Tab>}
           <Tab key="pots" title="Pots"><PotsTab canWrite={canWrite} /></Tab>
           <Tab key="people" title="People">
             <PeopleTab members={data.members} reload={reload} isAdmin={isAdmin} />

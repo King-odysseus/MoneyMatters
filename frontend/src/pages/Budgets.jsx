@@ -1,21 +1,23 @@
 import { useState } from "react";
-import { Button, Card, CardBody, CardHeader, Chip, Progress } from "@heroui/react";
+import { Button, Card, CardBody, CardHeader, Chip, Input, Progress } from "@heroui/react";
 import { currency, del, get, post, put } from "../api";
 import { PageHead, Stat, StatRow } from "../components/ui";
 import {
-  ErrorNote, FormModal, RowActions, ViewerNote, num, useCanWrite, useLoad, withCurrent,
+  ErrorNote, FormModal, MONTH_LONG, RowActions, ViewerNote, num, todayIso, useCanWrite, useLoad, withCurrent,
 } from "./features/shared";
-
-const CATEGORIES = ["Housing", "Bills", "Food", "Children", "Transport",
-  "Home", "Health", "Fun", "Car", "Savings", "Other"];
+import { ManageCategories, useCategories } from "./features/categories";
 
 export default function Budgets() {
   const canWrite = useCanWrite();
   const [form, setForm] = useState(null);
+  const [month, setMonth] = useState(() => todayIso().slice(0, 7));
+  const [lists, setLists] = useCategories();
   const { data, error, setError, reload } = useLoad(async () => {
-    const [budgets, dashboard] = await Promise.all([get("/api/budgets/"), get("/api/dashboard/")]);
-    return { budgets, dashboard };
-  });
+    const [budgets, summary] = await Promise.all([
+      get("/api/budgets/"), get("/api/budgets/summary/", { month }),
+    ]);
+    return { budgets, summary };
+  }, month);
 
   if (!data) {
     return error
@@ -23,23 +25,22 @@ export default function Budgets() {
       : <p className="text-default-500">Loading budgets...</p>;
   }
 
-  const { budgets, dashboard } = data;
-  const m = dashboard.month;
-  // The dashboard converts spend and limit to the household currency, so the
+  const { budgets, summary } = data;
+  const monthName = `${MONTH_LONG[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+  // The summary converts spend and limit to the household currency, so the
   // comparison uses its figures; the budget row is what gets edited.
   const rows = budgets.map((b) => {
-    const match = dashboard.categories.find((c) => c.category === b.category);
+    const match = summary.categories.find((c) => c.category === b.category);
     return {
       ...b,
       spent: num(match?.total),
       limit: num(match?.budget ?? b.amount),
-      color: match?.color || "#9aa4b2",
     };
   });
   const budgetTotal = rows.reduce((s, r) => s + r.limit, 0);
   const spentTotal = rows.reduce((s, r) => s + r.spent, 0);
   const over = rows.filter((r) => r.spent > r.limit);
-  const free = [...new Set([...CATEGORIES, ...dashboard.categories.map((c) => c.category)])]
+  const free = lists.expense
     .filter((c) => !budgets.some((b) => b.category === c));
 
   const edit = (row) => setForm({
@@ -48,11 +49,11 @@ export default function Budgets() {
       { key: "category", label: "Category", type: "select",
         options: withCurrent(free.map((c) => [c, c]), row?.category) },
       { key: "amount", label: "Most to spend each month", type: "amount", required: true, positive: true,
-        prefix: row?.currency || dashboard.currency },
+        prefix: row?.currency || summary.currency },
     ],
     values: { category: row?.category ?? free[0], amount: row?.amount ?? "" },
     onSubmit: async (v) => {
-      const body = { category: v.category, amount: v.amount, currency: row?.currency || dashboard.currency };
+      const body = { category: v.category, amount: v.amount, currency: row?.currency || summary.currency };
       if (row) await put(`/api/budgets/${row.id}/`, body);
       else await post("/api/budgets/", body);
       await reload();
@@ -72,7 +73,10 @@ export default function Budgets() {
 
   return (
     <>
-      <PageHead title="Budgets" sub={`A monthly limit for each category. Showing ${m.name} ${m.year}.`}>
+      <PageHead title="Budgets" sub={`A monthly limit for each category. Showing ${monthName}.`}>
+        <Input type="month" size="sm" aria-label="Month to show" className="w-44" value={month}
+          onValueChange={(v) => /^\d{4}-\d{2}$/.test(v) && setMonth(v)} />
+        <ManageCategories categories={lists} onSaved={async (next) => { setLists(next); await reload(); }} />
         {canWrite && (
           <Button color="primary" radius="full" isDisabled={free.length === 0} onPress={() => edit(null)}>Add budget</Button>
         )}
@@ -81,7 +85,7 @@ export default function Budgets() {
       <ErrorNote message={error} />
 
       <StatRow>
-        <Stat label="Budgeted this month" value={currency(budgetTotal)} />
+        <Stat label="Budgeted for the month" value={currency(budgetTotal)} />
         <Stat label="Spent on budgeted categories" value={currency(spentTotal)}
           tone={spentTotal > budgetTotal ? "bad" : undefined} />
         <Stat label="Left overall" value={currency(budgetTotal - spentTotal)}
@@ -91,7 +95,7 @@ export default function Budgets() {
 
       <Card shadow="md" radius="lg">
         <CardHeader className="px-5 pt-5">
-          <h2 className="text-lg font-bold">{m.name}</h2>
+          <h2 className="text-lg font-bold">{monthName}</h2>
         </CardHeader>
         <CardBody className="gap-4 px-5 pb-5">
           {rows.length === 0 && (
@@ -101,7 +105,6 @@ export default function Budgets() {
           )}
           {rows.map((r) => (
             <div key={r.id} className="flex flex-wrap items-center gap-3">
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: r.color }} />
               <Progress className="min-w-48 flex-1" aria-label={r.category} label={r.category} showValueLabel
                 valueLabel={`${currency(r.spent)} of ${currency(r.limit)}`}
                 value={r.limit > 0 ? Math.min(100, (r.spent / r.limit) * 100) : 0}

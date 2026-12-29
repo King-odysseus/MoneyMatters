@@ -1,10 +1,37 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Button, Card, CardBody } from "@heroui/react";
+import { Button, Card, CardBody, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from "@heroui/react";
 import { currency, get } from "../../api";
 import { PageHead, Stat, StatRow } from "../../components/ui";
-import { ErrorNote, FormModal, RowActions, ViewerNote, num, useCanWrite, useFeatureRecords, useLoad } from "./shared";
+import {
+  ErrorNote, FormModal, RowActions, ViewerNote, num, shortDate, useCanWrite, useFeatureRecords, useLoad,
+} from "./shared";
 import { TransferHistory, moveMoneyForm, useTransfers } from "./transfers";
+
+function History({ account, onClose }) {
+  const history = useLoad(() => get(`/api/account-balances/${account.id}/history/`));
+  return (
+    <Modal isOpen onClose={onClose} placement="center" scrollBehavior="inside">
+      <ModalContent>
+        <ModalHeader>{account.payload?.name} history</ModalHeader>
+        <ModalBody>
+          <ErrorNote message={history.error} />
+          {!history.data && !history.error && <p className="text-sm text-default-500">Loading...</p>}
+          {history.data?.length === 0 && <p className="text-sm text-default-500">Nothing has moved this account yet.</p>}
+          {history.data?.map((row, i) => (
+            <div key={i} className="flex items-center gap-3 text-sm">
+              <span className="w-24 shrink-0 text-default-500">{shortDate(row.date)}</span>
+              <span className="min-w-0 flex-1 truncate">{row.label}</span>
+              <span className="font-semibold tabular-nums">{currency(row.amount)}</span>
+            </div>
+          ))}
+          <p className="text-xs text-default-500">A plus is money in, a minus is money out.</p>
+        </ModalBody>
+        <ModalFooter><Button radius="full" onPress={onClose}>Close</Button></ModalFooter>
+      </ModalContent>
+    </Modal>
+  );
+}
 
 export function Accounts() {
   const canWrite = useCanWrite();
@@ -12,6 +39,7 @@ export function Accounts() {
   const balances = useLoad(() => get("/api/account-balances/"));
   const transfers = useTransfers();
   const [form, setForm] = useState(null);
+  const [showing, setShowing] = useState(null);
 
   // Moves and record edits both change balances, pots included.
   const refresh = () => Promise.all([balances.reload(), transfers.reload()]);
@@ -41,6 +69,21 @@ export function Accounts() {
     },
   });
 
+  // Keeps the entries, moves and starting figure as they are, and stores the
+  // difference so today's balance matches what the bank says.
+  const setBalance = (record) => setForm({
+    title: `Today's balance of ${record.payload?.name}`,
+    submitLabel: "Set balance",
+    fields: [{ key: "balance", label: record.payload?.side === "owe" ? "What you owe today" : "What is in it today",
+      type: "amount", required: true, allowNegative: true }],
+    values: { balance: balanceOf(record) },
+    onSubmit: async (v) => {
+      const adjust = num(record.payload?.adjust) + Number(v.balance) - num(balanceOf(record));
+      await save(record, { ...record.payload, adjust: Math.round(adjust * 100) / 100 });
+      await refresh();
+    },
+  });
+
   const row = (record) => (
     <div key={record.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2">
       <div className="min-w-32 flex-1">
@@ -51,6 +94,12 @@ export function Accounts() {
         </p>
       </div>
       <span className="font-bold tabular-nums">{currency(balanceOf(record))}</span>
+      <Button size="sm" variant="light" radius="full" onPress={() => setShowing(record)}>History</Button>
+      {canWrite && (
+        <Button size="sm" variant="flat" radius="full" isDisabled={!balances.data} onPress={() => setBalance(record)}>
+          Set balance
+        </Button>
+      )}
       {canWrite && (
         <RowActions label={record.payload?.name} onEdit={() => edit(record)}
           onDelete={async () => {
@@ -105,6 +154,7 @@ export function Accounts() {
 
       <TransferHistory transfers={transfers} canWrite={canWrite} onDone={refresh} />
       <FormModal form={form} onClose={() => setForm(null)} />
+      {showing && <History account={showing} onClose={() => setShowing(null)} />}
     </>
   );
 }

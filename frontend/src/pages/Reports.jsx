@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  Card, CardBody, Select, SelectItem, Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
+  Button, Card, CardBody, Select, SelectItem, Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/react";
 import { currency, currentFinancialYear, formatDate, signedMoney } from "../api";
 import { useAuth } from "../auth";
@@ -8,6 +8,49 @@ import { AreaLines, TONE } from "../components/charts";
 import { Empty, ErrorNote, Loading, PageHead, Stat, StatRow, useLoad } from "../components/ui";
 
 const YEARS_OFFERED = 8;
+
+// Saves the month table as a spreadsheet file.
+function download(data) {
+  const lines = [["Year", "Month", "Money in", "Spending", "Saved"],
+    ...data.months.map((m) => [m.year, m.number, m.income, m.expenses, m.savings])];
+  const url = URL.createObjectURL(new Blob([lines.map((l) => l.join(",")).join("\r\n")], { type: "text/csv" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `report-${data.year}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function MonthView({ months }) {
+  const [key, setKey] = useState("");
+  const summary = useLoad(`/api/budgets/summary/?month=${key || months[0]}`);
+  const code = summary.data?.currency;
+  return (
+    <Card shadow="md" radius="lg">
+      <CardBody className="gap-3 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold">One month by category</h2>
+          <Select aria-label="Month" size="sm" className="w-48" disallowEmptySelection selectedKeys={[key || months[0]]}
+            onSelectionChange={(keys) => setKey([...keys][0])}>
+            {months.map((m) => (
+              <SelectItem key={m}>{formatDate(`${m}-01`, { month: "long", year: "numeric" })}</SelectItem>
+            ))}
+          </Select>
+        </div>
+        <ErrorNote message={summary.error} />
+        {summary.data?.categories.every((c) => !Number(c.total)) && (
+          <p className="text-sm text-default-500">No spending that month.</p>
+        )}
+        {summary.data?.categories.filter((c) => Number(c.total)).map((c) => (
+          <div key={c.category} className="flex justify-between gap-3 text-sm">
+            <span className="font-semibold">{c.category}</span>
+            <span className="tabular-nums">{currency(c.total, code)}</span>
+          </div>
+        ))}
+      </CardBody>
+    </Card>
+  );
+}
 
 // `upIsGood` decides the colour: more income is good news, more spending is not.
 function Change({ now, before, code, upIsGood = true }) {
@@ -106,6 +149,8 @@ export default function Reports() {
           </TableBody>
         </Table>
 
+        <MonthView key={year} months={data.months.map((m) => `${m.year}-${String(m.number).padStart(2, "0")}`)} />
+
         <div className="grid gap-4 lg:grid-cols-2">
           <Card shadow="md" radius="lg">
             <CardBody className="gap-3 p-5">
@@ -147,7 +192,10 @@ export default function Reports() {
 
   return (
     <>
-      <PageHead title="Reports" sub="How this year compares with the one before.">{picker}</PageHead>
+      <PageHead title="Reports" sub="How this year compares with the one before.">
+        {picker}
+        <Button variant="flat" radius="full" isDisabled={!data} onPress={() => download(data)}>Download</Button>
+      </PageHead>
       <ErrorNote message={error} onRetry={reload} />
       {!data && !error && <Loading label="Building your report..." />}
       {content}

@@ -1,6 +1,11 @@
+import { Link } from "react-router-dom";
 import { Card, CardBody } from "@heroui/react";
-import { currency, signedMoney } from "../api";
+import { currency, formatDate, signedMoney } from "../api";
+import { AreaLines, TONE } from "../components/charts";
 import { Empty, ErrorNote, Loading, PageHead, Stat, StatRow, useLoad } from "../components/ui";
+
+// Where each kind of line is edited.
+const PAGES = { account: "/accounts", pot: "/pots", "t-bill": "/tbills", investment: "/investments", mortgage: "/mortgage" };
 
 function Side({ title, rows, total, code, emptyText }) {
   return (
@@ -9,10 +14,11 @@ function Side({ title, rows, total, code, emptyText }) {
         <h2 className="px-2 pb-1 text-lg font-bold">{title}</h2>
         {rows.length === 0 && <p className="px-2 text-sm text-default-500">{emptyText}</p>}
         {rows.map((row, i) => (
-          <div key={`${row.kind}-${row.label}-${i}`} className="flex items-center justify-between gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
+          <Link key={`${row.kind}-${row.label}-${i}`} to={PAGES[row.kind] || "/networth"}
+            className="flex items-center justify-between gap-3 rounded-xl px-2 py-2 text-foreground no-underline hover:bg-default-100">
             <span className="min-w-0 truncate">{row.label}</span>
             <span className="font-semibold tabular-nums">{signedMoney(row.amount, code)}</span>
-          </div>
+          </Link>
         ))}
         <div className="mt-2 flex justify-between gap-3 border-t border-default-200 px-2 pt-3 font-bold">
           <span>Total</span>
@@ -46,6 +52,22 @@ export default function NetWorth() {
             <Side title="Assets" rows={data.assets} total={data.total_assets} code={data.currency} emptyText="No assets recorded." />
             <Side title="Debts" rows={data.debts} total={data.total_debts} code={data.currency} emptyText="No debts recorded." />
           </div>
+          <Card shadow="md" radius="lg" className="mt-4">
+            <CardBody className="gap-3 p-5">
+              <h2 className="text-lg font-bold">Over time</h2>
+              {data.history.length > 1 ? (
+                <AreaLines
+                  labels={data.history.map((h) => formatDate(`${h.month}-01`, { month: "short", year: "2-digit" }))}
+                  series={[{ name: "Net worth", color: TONE.primary, values: data.history.map((h) => Number(h.net)) }]}
+                  format={(v) => currency(v, data.currency)}
+                />
+              ) : (
+                <p className="text-sm text-default-500">
+                  The chart starts once two months have been recorded. A figure is noted each month you open this page.
+                </p>
+              )}
+            </CardBody>
+          </Card>
         </>
       ))}
     </>

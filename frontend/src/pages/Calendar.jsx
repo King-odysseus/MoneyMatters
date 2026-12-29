@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Button, Card, CardBody, Chip, Select, SelectItem } from "@heroui/react";
 import { currency, formatDate, toIsoDate } from "../api";
 import { Empty, ErrorNote, Loading, PageHead, useLoad } from "../components/ui";
+import { EventAction } from "./features/eventActions";
 
 const TYPES = [
   ["all", "All"], ["bill", "Bills"], ["income", "Money in"], ["mortgage", "Mortgage"],
@@ -18,7 +19,7 @@ const STATUS = {
 // Look back far enough that anything missed last month is still listed.
 const LOOK_BACK_DAYS = 31;
 
-function EventRow({ event }) {
+function EventRow({ event, onDone, onError }) {
   const [color, label] = STATUS[event.status] || ["default", event.status];
   const overdue = event.status === "overdue";
   const body = (
@@ -36,14 +37,23 @@ function EventRow({ event }) {
       </span>
     </div>
   );
-  return event.link?.startsWith("/")
-    ? <Link to={event.link} className="block text-foreground no-underline">{body}</Link>
-    : body;
+  // The action sits beside the link, not inside it, so its dialog never navigates.
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="min-w-0 flex-1">
+        {event.link?.startsWith("/")
+          ? <Link to={event.link} className="block text-foreground no-underline">{body}</Link>
+          : body}
+      </div>
+      <EventAction event={event} onDone={onDone} onError={onError} />
+    </div>
+  );
 }
 
 export default function Calendar() {
   const [ahead, setAhead] = useState("60");
   const [type, setType] = useState("all");
+  const [actionError, setActionError] = useState("");
   const from = new Date();
   from.setDate(from.getDate() - LOOK_BACK_DAYS);
   const { data, error, reload } = useLoad(`/api/calendar/?from=${toIsoDate(from)}&days=${LOOK_BACK_DAYS + Number(ahead)}`);
@@ -70,6 +80,7 @@ export default function Calendar() {
       </PageHead>
 
       <ErrorNote message={error} onRetry={reload} />
+      <ErrorNote message={actionError} />
       {!data && !error && <Loading label="Loading your calendar..." />}
 
       {data && (
@@ -101,7 +112,7 @@ export default function Calendar() {
                     <h2 className="px-3 pb-1 text-lg font-bold">
                       {formatDate(`${month}-01`, { month: "long", year: "numeric" })}
                     </h2>
-                    {rows.map((event, i) => <EventRow key={`${event.type}-${event.date}-${event.title}-${i}`} event={event} />)}
+                    {rows.map((event, i) => <EventRow key={`${event.type}-${event.date}-${event.title}-${i}`} event={event} onDone={reload} onError={setActionError} />)}
                   </CardBody>
                 </Card>
               ))}

@@ -9,6 +9,8 @@ import { useAuth } from "../auth";
 import { AreaLines, DonutChart, Gauge, Ring, Spark, TONE } from "../components/charts";
 import { PageHead, Stat, StatRow } from "../components/ui";
 import { shortDate } from "./features/shared";
+import { EventAction } from "./features/eventActions";
+import { QuickAddModal } from "./Transactions";
 
 // Kind of transaction to a HeroUI Chip colour and label, mirroring the
 // mockup's TYPE_COLOR mapping onto the real API's transaction kinds.
@@ -35,6 +37,8 @@ export default function Dashboard() {
   const [error, setError] = useState("");
   const [range, setRange] = useState("12");
   const [payError, setPayError] = useState("");
+  const [adding, setAdding] = useState(false);
+  const refresh = async () => setData(await get("/api/dashboard/"));
   const canWrite = me.profile.permission_role !== "VIEWER";
 
   useEffect(() => {
@@ -88,8 +92,9 @@ export default function Dashboard() {
         title={`${greeting()}, ${(me.profile.display_name || "").split(" ")[0] || "there"}`}
         sub={`${data.household_name}, ${m.name} ${m.year}. How are we doing?`}
       >
-        <Button as={Link} to="/transactions" color="primary" radius="full">Add</Button>
+        {canWrite && <Button color="primary" radius="full" onPress={() => setAdding(true)}>Add</Button>}
       </PageHead>
+      <QuickAddModal isOpen={adding} onClose={() => setAdding(false)} onSaved={refresh} />
 
       {/* Hero row: month at a glance + mortgage progress. */}
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
@@ -154,17 +159,18 @@ export default function Dashboard() {
           {reminders.map((r, i) => {
             const [color, label] = STATUS_CHIP[r.status] || ["default", r.status];
             return (
-              <Link key={`${r.type}-${r.date}-${i}`} to={r.link || "/calendar"}
-                className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
-                <div className="min-w-32 flex-1">
+              <div key={`${r.type}-${r.date}-${i}`} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
+                <Link to={r.link || "/calendar"} className="min-w-32 flex-1 text-foreground no-underline">
                   <p className="text-sm font-semibold">{r.title}</p>
                   <p className="text-xs text-default-500">{shortDate(r.date)}</p>
-                </div>
+                </Link>
                 <Chip size="sm" variant="flat" color={color}>{label}</Chip>
                 {r.amount != null && <span className="font-bold tabular-nums">{currency(r.amount, r.currency)}</span>}
-              </Link>
+                <EventAction event={r} onDone={refresh} onError={setPayError} />
+              </div>
             );
           })}
+          {payError && <p className="text-sm text-danger" role="alert">{payError}</p>}
         </CardBody>
       </Card>
 
