@@ -17,7 +17,7 @@ import ResetPassword from "./pages/ResetPassword";
 import Settings from "./pages/Settings";
 import SignIn from "./pages/SignIn";
 import SignUp from "./pages/SignUp";
-import Transactions from "./pages/Transactions";
+import Transactions, { LiveExpenses } from "./pages/Transactions";
 import { Accounts, Assistant, Challenge, Fees, Investments, Projects, TBills, YearEnd } from "./pages/FeatureScreens";
 
 function Loading() {
@@ -66,7 +66,9 @@ export default function App() {
       <Route path="/onboarding" element={<Onboarding />} />
       <Route path="/" element={<RequireOnboarded><Dashboard /></RequireOnboarded>} />
       <Route path="/ledger" element={<RequireOnboarded><Ledger /></RequireOnboarded>} />
-      <Route path="/expenses" element={<RequireOnboarded><Expenses /></RequireOnboarded>} />
+      {/* /expenses is the live one-off expense screen; /bills keeps the
+          recurring-expense grid (pages/Expenses.jsx). */}
+      <Route path="/expenses" element={<RequireOnboarded><LiveExpenses /></RequireOnboarded>} />
       <Route path="/bills" element={<RequireOnboarded><Expenses /></RequireOnboarded>} />
       <Route path="/income" element={<RequireOnboarded><Income /></RequireOnboarded>} />
       <Route path="/budgets" element={<RequireOnboarded><Budgets /></RequireOnboarded>} />

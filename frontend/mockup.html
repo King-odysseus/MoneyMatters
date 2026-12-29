@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Money Matters: HeroUI mockup</title>
+    <script>
+      // Same theme bootstrap as index.html so the preview never flashes.
+      (function () {
+        try {
+          var v = localStorage.getItem("mm-theme");
+          var theme = v === "light" || v === "dark" ? v
+            : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+          document.documentElement.setAttribute("data-theme", theme);
+          document.documentElement.classList.toggle("dark", theme === "dark");
+        } catch (e) { /* storage disabled: light theme */ }
+      })();
+    </script>
+  </head>
+  <body class="mm-v2">
+    <div id="root"></div>
+    <script type="module" src="/src/mockup/main.jsx"></script>
+  </body>
+</html>

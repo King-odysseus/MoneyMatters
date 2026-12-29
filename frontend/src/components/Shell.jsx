@@ -1,7 +1,7 @@
 // New glass app shell: sidebar + theme toggle + <main>, ported from the
 // mockup (frontend/src/mockup/main.jsx) to the real react-router routes.
 // No assistant panel here yet; that arrives in a later phase.
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { Avatar, Button, Tooltip } from "@heroui/react";
 import { useAuth } from "../auth";
@@ -89,9 +89,9 @@ const PINNED_LABELS = ["Home", "Transactions", "Money in", "Expenses"];
 // menu/dots glyph and icons.jsx is out of scope for this change.
 const IconMore = ({ className = "icon" }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <circle cx="5" cy="12" r="1.8" />
+    <circle cx="12" cy="5" r="1.8" />
     <circle cx="12" cy="12" r="1.8" />
-    <circle cx="19" cy="12" r="1.8" />
+    <circle cx="12" cy="19" r="1.8" />
   </svg>
 );
 
@@ -141,7 +141,9 @@ function Sidebar({ collapsed, onToggle, narrow }) {
                   aria-label={label}
                   title={collapsed ? label : undefined}
                   className={({ isActive }) =>
-                    `relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary ${collapsed ? "justify-center" : ""} ${isActive ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100 hover:text-foreground"}`
+                    // mm-nav-link is a stable CSS hook (tokens.css) that keeps
+                    // the browser underline off these links in every state.
+                    `mm-nav-link relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary ${collapsed ? "justify-center" : ""} ${isActive ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100 hover:text-foreground"}`
                   }
                 >
                   {({ isActive }) => (
@@ -173,7 +175,9 @@ function Sidebar({ collapsed, onToggle, narrow }) {
         <div
           className={`flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-default-100 p-2 ${collapsed ? "bg-transparent" : ""}`}
         >
-          <Avatar size="sm" name={initials} color="primary" />
+          {/* mm-sidebar-avatar is a stable CSS hook (tokens.css) that keeps
+              this profile avatar a true circle; it scopes to the sidebar only. */}
+          <Avatar className="mm-sidebar-avatar" size="sm" name={initials} color="primary" />
           {!collapsed && (
             <div className="min-w-0 leading-tight">
               <p className="truncate text-sm font-semibold">
@@ -257,33 +261,41 @@ function MobileNav() {
   // The drawer shows every page, including the pinned four, so a phone user
   // can reach the current page's neighbours too; it lists the full NAV.
 
+  // Raised centre button, deliberately not one of the bar's flat slots: it
+  // lifts above the pill so it reads as "open everything else" rather than
+  // another page. Rendered between Transactions and Money in so it occupies
+  // the centre of the five-control pill.
+  const moreButton = (
+    <button
+      type="button"
+      className={`mm-more-btn${open ? " open" : ""}`}
+      aria-label={open ? "Close menu" : "Open menu"}
+      aria-expanded={open}
+      onClick={() => setOpen((o) => !o)}
+    >
+      <IconMore className="h-5 w-5" />
+      <span>More</span>
+    </button>
+  );
+
   return (
     <>
       <nav className="mm-bottom-nav" aria-label="Main">
-        {pinned.map(({ to, label, Icon, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            className={({ isActive }) => `mm-bottom-item${isActive ? " active" : ""}`}
-          >
-            <Icon className="h-5 w-5" />
-            <span>{label}</span>
-          </NavLink>
+        {pinned.map(({ to, label, Icon, end }, i) => (
+          <Fragment key={to}>
+            <NavLink
+              to={to}
+              end={end}
+              className={({ isActive }) => `mm-bottom-item${isActive ? " active" : ""}`}
+            >
+              <Icon className="h-5 w-5" />
+              <span>{label}</span>
+            </NavLink>
+            {/* Centre slot: four pinned links plus More make five controls,
+                so inserting after the second one puts More in the middle. */}
+            {i === 1 && moreButton}
+          </Fragment>
         ))}
-        {/* Raised centre button, deliberately not one of the bar's flat
-            slots: it lifts above the pill so it reads as "open everything
-            else" rather than another page. */}
-        <button
-          type="button"
-          className={`mm-more-btn${open ? " open" : ""}`}
-          aria-label={open ? "Close menu" : "Open menu"}
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-        >
-          <IconMore className="h-5 w-5" />
-          <span>More</span>
-        </button>
       </nav>
 
       {open && (
@@ -353,6 +365,16 @@ export default function Shell({ children }) {
     () => localStorage.getItem("mm-sidebar") === "collapsed",
   );
   const [dark, setDark] = useState(() => currentTheme() === "dark");
+  const displaySizes = [85, 90, 95, 100, 110, 120];
+  const [displaySize, setDisplaySize] = useState(() => {
+    const saved = Number(localStorage.getItem("mm-display-size"));
+    return [85, 90, 95, 100, 110, 120].includes(saved) ? saved : 95;
+  });
+  useEffect(() => {
+    document.documentElement.dataset.displaySize = String(displaySize);
+    localStorage.setItem("mm-display-size", String(displaySize));
+    return () => { delete document.documentElement.dataset.displaySize; };
+  }, [displaySize]);
   // Below 720px the sidebar leaves too little room for content. There the
   // sidebar is hidden entirely and a pill bottom bar (MobileNav) takes over;
   // the user's saved collapse choice still applies on desktop.
@@ -403,6 +425,16 @@ export default function Shell({ children }) {
         <Sidebar collapsed={railCollapsed} onToggle={toggleSidebar} narrow={narrow} />
       )}
       {narrow && <MobileNav />}
+      <div className="fixed bottom-24 right-5 z-40 flex items-center gap-1 rounded-full mm-glass px-2 shadow-medium md:bottom-5">
+        <Button isIconOnly size="sm" radius="full" variant="light" aria-label="Decrease display size"
+          isDisabled={displaySize === displaySizes[0]}
+          onPress={() => setDisplaySize(displaySizes[displaySizes.indexOf(displaySize) - 1])}>-</Button>
+        <Button size="sm" radius="full" variant="light" aria-label="Reset display size to 100 percent"
+          onPress={() => setDisplaySize(100)}>Aa {displaySize}%</Button>
+        <Button isIconOnly size="sm" radius="full" variant="light" aria-label="Increase display size"
+          isDisabled={displaySize === displaySizes.at(-1)}
+          onPress={() => setDisplaySize(displaySizes[displaySizes.indexOf(displaySize) + 1])}>+</Button>
+      </div>
       <Tooltip
         content={dark ? "Switch to light" : "Switch to dark"}
         placement="left"
@@ -418,7 +450,11 @@ export default function Shell({ children }) {
           {dark ? <IconSun className="h-5 w-5" /> : <IconMoon className="h-5 w-5" />}
         </Button>
       </Tooltip>
-      <main className="min-w-0 flex-1 pb-24 pl-4 pr-20 pt-6 sm:pl-8">
+      {/* Below 720px (when MobileNav takes over) the fixed theme toggle no
+          longer needs the reserved right gutter, so the page keeps a balanced
+          16px on each side; from md up the wider pl/pr clear the sidebar and
+          the fixed toggle, and the max-w-7xl wrapper stays centered. */}
+      <main className="min-w-0 flex-1 px-4 pb-24 pt-6 md:pl-8 md:pr-20">
         <div className="mx-auto w-full max-w-7xl">{children}</div>
       </main>
     </div>

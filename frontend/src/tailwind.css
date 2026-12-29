@@ -1,0 +1,251 @@
+/* Tailwind CSS v4 + HeroUI setup.
+   Loaded before tokens.css/app.css: HeroUI components are styled entirely
+   with these Tailwind utilities, while the hand-written design system keeps
+   working untouched. The custom dark variant keeps Tailwind's `dark:` in
+   sync with the app's data-theme attribute on <html>, so HeroUI and the
+   hand-written CSS switch themes together. */
+
+/* Register the cascade layer order BEFORE any import. Tailwind's own output
+   only declares theme/base/components; tokens.css/app.css add an `app` layer
+   and, once imported after this file, would append a second layer statement
+   that the browser does not use to reorder. Declaring `app` before
+   `utilities` here guarantees the app's reset rules (like `* {padding:0}`)
+   lose to Tailwind utilities (px-4, h-10...) inside HeroUI wrappers. */
+@layer theme, base, components, app, utilities;
+
+@import "tailwindcss";
+@plugin "./heroui-plugin.js";
+
+/* Tailwind v4 auto-detection skips node_modules, but HeroUI's component
+   classes (px-4, bg-primary, rounded-full...) are strings inside the
+   @heroui package dist files. Without this explicit source scan those
+   utilities are never generated and every HeroUI component renders
+   unstyled. The theme package holds most class strings; scanning the
+   whole @heroui folder also covers the component packages. */
+@source "../node_modules/@heroui";
+
+/* The app themes via <html data-theme="light|dark"> (tokens.css), not a
+   Tailwind class, so point the dark variant at that attribute. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Map HeroUI's semantic colours onto the app's design tokens so every
+   HeroUI component (Select, DatePicker, Button, Modal...) renders in the
+   midnight-navy / bronze palette in both themes. HeroUI's utilities consume
+   these as hsl(var(--heroui-x) / alpha), so the values must be bare HSL
+   triplets ("H S% L%"), not hex: a hex here makes every hsl() call invalid
+   and HeroUI renders with transparent fills. The triplets below are the
+   tokens.css palette colours in HSL form; keep them in sync with tokens.css. */
+:root,
+[data-theme="light"] {
+  --heroui-background: 223 44% 95%;          /* --bg #eef1f8 */
+  --heroui-foreground: 219 35% 16%;          /* --text #1a2436 */
+  --heroui-content1: 0 0% 100%;              /* --surface #ffffff */
+  --heroui-content1-foreground: 219 35% 16%; /* --text */
+  --heroui-content2: 220 56% 96%;            /* --surface-2 #f1f4fb */
+  --heroui-content2-foreground: 219 35% 16%;
+  --heroui-content3: 220 56% 96%;
+  --heroui-content3-foreground: 219 35% 16%;
+  --heroui-content4: 220 56% 96%;
+  --heroui-content4-foreground: 219 35% 16%;
+  --heroui-default: 220 56% 96%;             /* --surface-2 */
+  --heroui-default-foreground: 219 35% 16%;
+  --heroui-primary: 31 65% 38%;              /* --primary #a06423 */
+  --heroui-primary-foreground: 0 0% 100%;    /* --contrast #ffffff */
+  --heroui-secondary: 221 43% 42%;           /* --secondary #3d5a99 */
+  --heroui-secondary-foreground: 0 0% 100%;
+  --heroui-success: 153 50% 36%;             /* --green #2e8b62 */
+  --heroui-danger: 0 51% 51%;                /* --red #c24141 */
+  --heroui-warning: 32 78% 44%;              /* #d97706 */
+  --heroui-focus: 31 65% 38%;                /* --primary */
+  --heroui-divider: 218 39% 91%;             /* --border #dfe5f0 */
+  --heroui-overlay: 218 39% 91%;
+  /* Generous radii to match the hand-written design language. */
+  --heroui-radius-small: var(--radius-sm);
+  --heroui-radius-medium: var(--radius);
+  --heroui-radius-large: var(--radius-lg);
+}
+
+[data-theme="dark"] {
+  --heroui-background: 220 45% 10%;          /* --bg #0e1524 */
+  --heroui-foreground: 217 55% 94%;          /* --text #e9eef7 */
+  --heroui-content1: 221 40% 15%;            /* --surface #161f33 */
+  --heroui-content1-foreground: 217 55% 94%;
+  --heroui-content2: 221 39% 19%;            /* --surface-2 #1d2942 */
+  --heroui-content2-foreground: 217 55% 94%;
+  --heroui-content3: 221 39% 19%;
+  --heroui-content3-foreground: 217 55% 94%;
+  --heroui-content4: 221 39% 19%;
+  --heroui-content4-foreground: 217 55% 94%;
+  --heroui-default: 221 39% 19%;
+  --heroui-default-foreground: 217 55% 94%;
+  --heroui-primary: 31 69% 62%;              /* --primary #e0a05a */
+  /* White text on bronze HeroUI buttons in both themes (user choice);
+     --contrast #241503 still serves other bronze fills. */
+  --heroui-primary-foreground: 0 0% 100%;
+  --heroui-secondary: 219 69% 75%;           /* --secondary #93b2ec */
+  --heroui-secondary-foreground: 220 45% 10%;
+  --heroui-success: 151 43% 55%;             /* --green #5cbf8f */
+  --heroui-danger: 0 68% 68%;                /* --red #e57373 */
+  --heroui-warning: 33 73% 74%;              /* #f0c188 */
+  --heroui-focus: 31 69% 62%;
+  --heroui-divider: 220 35% 26%;             /* --border #2b3a58 */
+  --heroui-overlay: 220 35% 26%;
+}
+
+/* ---------- Mockup preview (mockup.html) ----------
+   The redesign direction is white and grey with a blue primary. Scoped to
+   body.mm-v2 so the live app keeps its midnight-navy and bronze palette.
+   Set on body, not a wrapper, so HeroUI portals (modals, popovers) inherit it. */
+body.mm-v2 {
+  --heroui-background: 220 14% 96%;
+  --heroui-primary: 215 79% 49%;
+  --heroui-primary-foreground: 0 0% 100%;
+  --heroui-secondary: 262 52% 55%;
+  --heroui-success: 152 76% 30%;
+  --heroui-danger: 350 63% 53%;
+  --heroui-warning: 38 100% 30%;
+  --heroui-focus: 215 79% 49%;
+  --heroui-content2: 220 14% 94%;
+  --heroui-default: 220 13% 93%;
+}
+[data-theme="dark"] body.mm-v2 {
+  --heroui-background: 220 6% 7%;
+  --heroui-content1: 225 6% 12%;
+  --heroui-content2: 225 6% 18%;
+  --heroui-default: 225 6% 18%;
+  --heroui-primary: 215 100% 71%;
+  --heroui-primary-foreground: 215 70% 8%;
+  --heroui-secondary: 262 70% 78%;
+  --heroui-success: 152 55% 58%;
+  --heroui-danger: 351 100% 76%;
+  --heroui-warning: 40 85% 65%;
+  --heroui-focus: 215 100% 71%;
+}
+body.mm-v2 { background: hsl(var(--heroui-background)); }
+
+/* Elevation and shape for the preview: white surfaces on a soft grey page,
+   layered shadows so cards visibly lift, rounder corners, pill buttons. */
+body.mm-v2 {
+  --heroui-background: 220 20% 91%;
+  --heroui-content1: 0 0% 100%;
+  --heroui-radius-small: 10px;
+  --heroui-radius-medium: 14px;
+  --heroui-radius-large: 22px;
+  --heroui-box-shadow-small: 0 1px 2px rgba(16, 24, 40, 0.06), 0 2px 6px rgba(16, 24, 40, 0.06);
+  --heroui-box-shadow-medium: 0 1px 3px rgba(16, 24, 40, 0.10), 0 10px 24px -6px rgba(16, 24, 40, 0.20), 0 24px 48px -16px rgba(16, 24, 40, 0.18);
+  --heroui-box-shadow-large: 0 4px 8px rgba(16, 24, 40, 0.06), 0 20px 40px -8px rgba(16, 24, 40, 0.18), 0 40px 80px -20px rgba(16, 24, 40, 0.16);
+}
+[data-theme="dark"] body.mm-v2 {
+  --heroui-background: 220 6% 6%;
+  --heroui-content1: 225 6% 12%;
+  --heroui-box-shadow-small: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.4);
+  --heroui-box-shadow-medium: 0 2px 4px rgba(0, 0, 0, 0.45), 0 10px 24px -4px rgba(0, 0, 0, 0.55);
+  --heroui-box-shadow-large: 0 4px 8px rgba(0, 0, 0, 0.5), 0 24px 48px -8px rgba(0, 0, 0, 0.65);
+}
+/* Table wrappers and the sidebar sit on white too, with the same lift. */
+body.mm-v2 [data-slot="wrapper"] { background: hsl(var(--heroui-content1)); }
+
+/* Solid coloured fills (success, danger, secondary, warning) always carry white
+   text in light mode. In dark mode those fills are pale, so the text goes dark. */
+body.mm-v2 {
+  --heroui-success-foreground: 0 0% 100%;
+  --heroui-danger-foreground: 0 0% 100%;
+  --heroui-secondary-foreground: 0 0% 100%;
+  --heroui-warning-foreground: 0 0% 100%;
+}
+[data-theme="dark"] body.mm-v2 {
+  --heroui-success-foreground: 152 60% 8%;
+  --heroui-danger-foreground: 350 60% 10%;
+  --heroui-secondary-foreground: 262 60% 12%;
+  --heroui-warning-foreground: 40 80% 10%;
+}
+
+/* Shared scrollbars (sidebar, mobile drawer, schedule/table containers and
+   any generic overflow area): extremely thin and fully transparent until the
+   scrollable area itself is hovered or holds focus, then a subtle blended
+   thumb. The page body scrollbar is never touched here, so it keeps the
+   platform default. */
+:root {
+  /* Fallback thumb colour for any surface outside body.mm-v2; the app
+     palette overrides it below with a blended, low-contrast value. */
+  --mm-scrollbar: var(--border);
+}
+body.mm-v2 {
+  --mm-scrollbar: rgba(100, 116, 139, 0.45); /* --slate-500 at low alpha */
+}
+[data-theme="dark"] body.mm-v2 {
+  --mm-scrollbar: rgba(148, 163, 184, 0.4); /* --slate-400 at low alpha */
+}
+body.mm-v2 :is(.mm-scroll, .schedule-scroll, .table-scroll, .overflow-x-auto, [data-slot="wrapper"]) {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+body.mm-v2 :is(.mm-scroll, .schedule-scroll, .table-scroll, .overflow-x-auto, [data-slot="wrapper"]):is(:hover, :focus-within) {
+  scrollbar-color: var(--mm-scrollbar) transparent;
+}
+
+/* Scale rem-based typography, icons and spacing together. */
+html[data-display-size="85"] { font-size: 85%; }
+html[data-display-size="90"] { font-size: 90%; }
+html[data-display-size="95"] { font-size: 95%; }
+html[data-display-size="100"] { font-size: 100%; }
+html[data-display-size="110"] { font-size: 110%; }
+html[data-display-size="120"] { font-size: 120%; }
+body.mm-v2 :is(.mm-scroll, .schedule-scroll, .table-scroll, .overflow-x-auto, [data-slot="wrapper"])::-webkit-scrollbar { width: 4px; height: 4px; }
+body.mm-v2 :is(.mm-scroll, .schedule-scroll, .table-scroll, .overflow-x-auto, [data-slot="wrapper"])::-webkit-scrollbar-track { background: transparent; }
+body.mm-v2 :is(.mm-scroll, .schedule-scroll, .table-scroll, .overflow-x-auto, [data-slot="wrapper"])::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 9999px;
+}
+body.mm-v2 :is(.mm-scroll, .schedule-scroll, .table-scroll, .overflow-x-auto, [data-slot="wrapper"]):is(:hover, :focus-within)::-webkit-scrollbar-thumb {
+  background: var(--mm-scrollbar);
+}
+
+/* ---------- Glassmorphism for the preview ----------
+   A soft pastel gradient page with frosted, translucent surfaces: blur, a
+   bright hairline edge and a gentle shadow. Only the colour is made
+   translucent (not the background shorthand) so gradient fills such as the
+   headline card keep their image. */
+body.mm-v2 {
+  background-color: #e9eefb;
+  background-image:
+    radial-gradient(60rem 40rem at 8% -10%, rgba(96, 165, 250, 0.6), transparent 60%),
+    radial-gradient(50rem 36rem at 95% 0%, rgba(167, 139, 250, 0.5), transparent 60%),
+    radial-gradient(48rem 34rem at 70% 105%, rgba(45, 212, 191, 0.45), transparent 60%);
+  background-attachment: fixed;
+}
+[data-theme="dark"] body.mm-v2 {
+  background-color: #0b0d14;
+  background-image:
+    radial-gradient(60rem 40rem at 8% -10%, rgba(59, 130, 246, 0.30), transparent 60%),
+    radial-gradient(50rem 36rem at 95% 0%, rgba(139, 92, 246, 0.26), transparent 60%),
+    radial-gradient(48rem 34rem at 70% 105%, rgba(20, 184, 166, 0.18), transparent 60%);
+}
+body.mm-v2 .bg-content1,
+body.mm-v2 .mm-glass,
+body.mm-v2 [data-slot="wrapper"] {
+  background-color: rgba(255, 255, 255, 0.36);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+}
+body.mm-v2 .mm-glass { background-color: rgba(255, 255, 255, 0.32); }
+body.mm-v2 .mm-glass-soft {
+  background-color: rgba(255, 255, 255, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 6px 16px -6px rgba(16, 24, 40, 0.12);
+}
+[data-theme="dark"] body.mm-v2 .bg-content1,
+[data-theme="dark"] body.mm-v2 .mm-glass,
+[data-theme="dark"] body.mm-v2 [data-slot="wrapper"] {
+  background-color: rgba(28, 31, 42, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+[data-theme="dark"] body.mm-v2 .mm-glass-soft {
+  background-color: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+/* Table cells and inner controls stay see-through so only the outer panel is frosted. */
+body.mm-v2 [data-slot="wrapper"] [data-slot="base"] { background-color: transparent; backdrop-filter: none; border: 0; }
+body.mm-v2 [data-slot="inputWrapper"] { background-color: rgba(255, 255, 255, 0.5); }
+[data-theme="dark"] body.mm-v2 [data-slot="inputWrapper"] { background-color: rgba(255, 255, 255, 0.07); }

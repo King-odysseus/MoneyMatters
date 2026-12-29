@@ -178,7 +178,7 @@ export default function Expenses() {
           : "Recurring costs and monthly switches. Record one-off spending on the Transactions page."}
       >
         {canWrite && (
-          <Button color="primary" radius="full" onPress={modal.onOpen}>New expense</Button>
+          <Button color="primary" radius="full" onPress={modal.onOpen}>New recurring expense</Button>
         )}
       </PageHead>
 
@@ -197,7 +197,7 @@ export default function Expenses() {
       <Card shadow="md" radius="lg">
         <CardBody className="p-4">
           <p className="mb-3 px-1 text-sm text-default-500">Use a switch to include or skip a month. It saves straight away.</p>
-          <div className="overflow-x-auto">
+          <div className="table-scroll overflow-x-auto" tabIndex={0} aria-label="Scroll recurring expenses">
             <Table aria-label="Recurring expenses by month" removeWrapper>
               <TableHeader>
                 {[
@@ -209,7 +209,7 @@ export default function Expenses() {
                   <TableColumn key="act" align="end">{" "}</TableColumn>,
                 ]}
               </TableHeader>
-              <TableBody emptyContent="No recurring expenses yet. Add the first one with New expense.">
+              <TableBody emptyContent="No recurring expenses yet. Add the first one with New recurring expense.">
                 {expenses.map((x) => (
                   <TableRow key={x.id}>
                     {[

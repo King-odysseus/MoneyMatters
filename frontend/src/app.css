@@ -1,0 +1,314 @@
+/* Page styles for the React SPA, ported from the static mockups so the
+   live app matches them exactly. Shared primitives (sidebar, cards, badges,
+   buttons, fields, toggles, bar rows) live in tokens.css; this file holds
+   the dashboard layout, auth pages and the small extras the pages need. */
+
+main > * { min-width: 0; }
+
+/* ---------- Auth + onboarding ---------- */
+.auth-main { display: flex; align-items: center; justify-content: center; padding: var(--sp-6) var(--sp-4); }
+.auth-card { width: 100%; max-width: 420px; }
+.auth-links { margin-top: var(--sp-4); font-size: var(--fs-sm); color: var(--muted); display: flex; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+.auth-error { background: var(--red-soft); color: var(--red); border-radius: var(--radius-sm); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); margin-bottom: var(--sp-4); }
+.auth-success { background: var(--green-soft); color: var(--green); border-radius: var(--radius-sm); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); margin-bottom: var(--sp-4); }
+.steps { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-6); }
+.steps .step { flex: 1; height: 4px; border-radius: var(--radius-full); background: var(--surface-2); }
+.steps .step.done { background: var(--primary); }
+.pot-picker { display: flex; flex-direction: column; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.pot-picker .row { display: flex; gap: var(--sp-2); }
+.pot-picker .row > :first-child { flex: 1; min-width: 0; }
+
+/* ---------- Dashboard: hero row ---------- */
+.hero-row { display: grid; grid-template-columns: 1.6fr 1fr; gap: var(--sp-6); margin-bottom: var(--sp-6); }
+.hero-row > .card { margin-bottom: 0; min-width: 0; }
+.month-card .row-top { display: flex; justify-content: space-between; gap: var(--sp-3); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; }
+.month-card .savings { font-size: clamp(1.9rem, 1.2rem + 2.2vw, 2.9rem); font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin: var(--sp-3) 0 var(--sp-1); }
+.month-card .savings-cap { color: var(--muted); font-size: var(--fs-sm); margin-bottom: var(--sp-4); }
+/* Gauge: half-circle meter in the month card, sized to sit between the
+   big savings figure and its legend. */
+.gauge-wrap { display: flex; flex-direction: column; align-items: center; margin: var(--sp-2) 0 0; }
+.gauge { width: min(240px, 100%); height: auto; display: block; }
+.gauge-caption { margin-top: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); text-align: center; }
+.split-legend { display: flex; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.split-legend .item { display: flex; align-items: center; gap: var(--sp-2); }
+.split-legend .swatch { width: 10px; height: 10px; border-radius: 3px; }
+.split-legend .swatch.keep { background: linear-gradient(180deg, #3d5a99, #2c4372); }
+.split-legend .swatch.spend { background: linear-gradient(180deg, #d45555, #b23e3e); }
+.month-card .actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-4); }
+
+/* Pots card */
+.pots-card ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.pots-card li { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: var(--sp-3); }
+.pots-card .pot-dot { width: 10px; height: 10px; border-radius: 50%; }
+.pots-card .pot-name { font-size: var(--fs-sm); font-weight: 600; }
+.pots-card .pot-track { height: 6px; border-radius: var(--radius-full); background: var(--surface-2); margin-top: 5px; overflow: hidden; }
+.pots-card .pot-fill { height: 100%; border-radius: var(--radius-full); }
+.pots-card .pot-amt { font-weight: 700; font-variant-numeric: tabular-nums; font-size: var(--fs-sm); }
+.pots-total { display: flex; justify-content: space-between; align-items: center; margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--muted); }
+.pots-total strong { color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* ---------- KPI row ---------- */
+.kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-6); margin-bottom: var(--sp-6); }
+.kpi-row > .card { margin-bottom: 0; padding: var(--sp-4); min-width: 0; }
+.kpi-row .label { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.kpi-row .value { font-weight: 700; font-size: var(--fs-lg); font-variant-numeric: tabular-nums; margin-top: var(--sp-1); }
+.kpi-row .sub { color: var(--muted); font-size: var(--fs-xs); margin-top: var(--sp-1); }
+.kpi-row .value.negative { color: #d45555; }
+
+/* ---------- Middle row: budget + mortgage ---------- */
+.middle-row { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--sp-6); margin-bottom: var(--sp-6); }
+.middle-row > .card { margin-bottom: 0; min-width: 0; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.card-head h2 { margin: 0; }
+.budget-bars .bar-row { grid-template-columns: 96px 1fr 110px; }
+.budget-bars .bar-row .plan { color: var(--muted); font-size: var(--fs-xs); }
+.budget-bars .bar-row.over .bar { background: #d45555; }
+.mortgage-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.mortgage-row .stat .label { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.mortgage-row .stat .value { font-weight: 700; font-variant-numeric: tabular-nums; }
+.mortgage-track { height: 8px; border-radius: var(--radius-full); background: var(--surface-2); overflow: hidden; margin-bottom: var(--sp-2); }
+.mortgage-fill { height: 100%; border-radius: var(--radius-full); background: #3d5a99; }
+.mortgage-cap { font-size: var(--fs-sm); color: var(--muted); margin-bottom: var(--sp-3); }
+
+/* ---------- Members strip ---------- */
+.members-card { margin-bottom: var(--sp-6); }
+.members-card ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-4); }
+.members-card li { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.members-card .who { min-width: 0; }
+.members-card .who .name { font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.members-card .who .meta { color: var(--muted); font-size: var(--fs-xs); }
+
+/* ---------- Bottom row ---------- */
+.bottom-row { display: grid; grid-template-columns: 1fr 1.4fr; gap: var(--sp-6); }
+.bottom-row > .card { margin-bottom: 0; min-width: 0; }
+.cat-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px var(--sp-2); border-radius: var(--radius-full); background: var(--surface-2); border: 1px solid var(--border); font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+.cat-chip .swatch { width: 7px; height: 7px; border-radius: 50%; }
+.recur-total { display: flex; justify-content: space-between; align-items: center; margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--border); font-weight: 600; font-size: var(--fs-sm); }
+
+/* ---------- Chart row: savings line + category donut (library-free SVG) ---------- */
+.chart-row { display: grid; grid-template-columns: 1.6fr 1fr; gap: var(--sp-6); margin-bottom: var(--sp-6); }
+.chart-row > .card { margin-bottom: 0; min-width: 0; display: flex; flex-direction: column; }
+.chart-row .chart-body { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.chart-row .card .note { margin-bottom: 0; }
+.line-chart { width: 100%; height: auto; display: block; }
+.line-chart .grid-line { stroke: var(--border); stroke-width: 1; }
+.line-chart .grid-tick { fill: var(--border); }
+.line-chart .trend { fill: none; stroke: #3d5a99; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-theme="dark"] .line-chart .trend { stroke: var(--primary-strong, #7a97d4); }
+.line-chart .area-fill stop { stop-color: #3d5a99; stop-opacity: 0.35; }
+:root[data-theme="dark"] .line-chart .area-fill stop { stop-color: var(--primary-strong, #7a97d4); }
+.line-chart .area-fill stop.fill-end { stop-opacity: 0.03; }
+.line-chart .dot { fill: #3d5a99; stroke: var(--surface, #fff); stroke-width: 2; }
+.line-chart .dot.current { fill: #e3c04b; }
+.line-chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pie-wrap { display: flex; align-items: center; justify-content: center; gap: var(--sp-4); flex-wrap: wrap; }
+.pie { width: 150px; height: 150px; flex-shrink: 0; }
+.pie-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); min-width: 150px; flex: 1; }
+.pie-legend li { display: flex; align-items: center; gap: var(--sp-2); }
+.pie-legend .swatch { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.pie-legend .amt { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; padding-left: var(--sp-3); }
+.pie-stats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--border); }
+.pie-stats .stat .label { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.pie-stats .stat .value { font-weight: 700; font-variant-numeric: tabular-nums; }
+.pie-stats .stat .value.keep { color: var(--green); }
+
+/* ---------- Ledger page ---------- */
+.ledger-table td, .ledger-table th { text-align: right; }
+.ledger-table td:first-child, .ledger-table th:first-child { text-align: left; }
+.ledger-table tr.current-month td { background: var(--surface-2); }
+
+/* ---------- Expenses month grid ---------- */
+.month-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--sp-1); }
+.month-grid .mcell { text-align: center; }
+.month-grid button { width: 100%; padding: var(--sp-1) 0; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: var(--fs-xs); cursor: pointer; }
+/* White text on the bronze fill, matching the .btn rule (user choice). */
+.month-grid button.on { background: var(--primary); border-color: var(--primary); color: #ffffff; }
+
+/* ---------- Shared form + inline bits for the data pages ---------- */
+/* 160px keeps 6 cells on one line at typical card widths, so a submit
+   button that follows the fields does not wrap onto a row of its own. */
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 var(--sp-4); }
+/* Submit buttons live in a .field cell of the same grid so they sit on the
+   same baseline as the inputs. Match both the legacy .btn class and the
+   <button> element HeroUI renders, or the cell loses its flex-end alignment
+   once a page switches to a HeroUI Button. */
+.form-grid .field:has(> .btn), .form-grid .field:has(> button) { display: flex; align-items: flex-end; gap: var(--sp-2); }
+/* Add forms with only a field or two use this instead of .form-grid: the
+   button sits right next to its input instead of at the far end of a
+   stretched grid column (auto-fit spreads 1fr tracks when cells are few). */
+.form-inline { display: flex; align-items: flex-end; gap: var(--sp-3); flex-wrap: wrap; }
+/* Denser variant for wide forms (Configuration recurring items), so a
+   six-cell form keeps its submit button on the same row. */
+.form-grid.tight { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0 var(--sp-3); }
+/* Table columns that should hug their content instead of sharing the
+   row's leftover width: colour swatches and action buttons. */
+th.col-narrow, td.col-narrow, th.col-actions, td.col-actions { width: 1%; white-space: nowrap; }
+th.col-actions, td.col-actions { text-align: right; padding-right: 0; }
+/* Click-to-rename text: a native button reset to plain text so pot names
+   do not pick up UA button fonts inside table cells. */
+.plain-text-btn {
+  background: none; border: none; padding: 0; margin: 0;
+  font: inherit; color: inherit; text-align: left;
+}
+/* Pot colour palette: a row of round swatches under the pot being edited. */
+.colour-picker { display: flex; align-items: center; gap: var(--sp-2); }
+.colour-dot {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 1px solid var(--border); cursor: pointer;
+}
+.note-inline { color: var(--muted); }
+
+/* Expenses page: one dot per month; solid when the expense applies. */
+.mcell-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: pointer;
+  padding: 0;
+}
+.mcell-dot.on { background: var(--primary); border-color: var(--primary); }
+.mcell-dot:disabled { cursor: default; opacity: 0.7; }
+
+/* Settings page lists */
+.invite-list, .pot-manage-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+/* Wrap so the credential form's flex-basis: 100% drops to its own line
+   instead of squeezing the name and meta onto one cramped row. */
+.invite-list li, .pot-manage-list li { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-sm); flex-wrap: wrap; }
+.invite-list .invite-meta { color: var(--muted); font-size: var(--fs-xs); margin-right: auto; }
+/* Profile "People with access": actions hug the right edge under the card
+   head's "Add a person" button; the credential form wraps below the row
+   instead of squeezing between the text and the button. */
+.invite-list .invite-actions { display: flex; align-items: center; gap: var(--sp-2); }
+.invite-list .member-cred-form { flex-basis: 100%; margin-top: var(--sp-2); }
+/* Subform inside a card ("Add a person"): heading row mirrors .card-head so
+   its heading and Cancel button align with the card head's button. */
+.subform { margin-bottom: var(--sp-3); }
+.subform-head {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: var(--sp-3); padding-bottom: var(--sp-2); margin-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--border);
+}
+.subform-head h3 { margin: 0; font-size: var(--fs-md); }
+/* Sync row: the styled button drives the hidden file input and the chosen
+   file's name is shown beside it. */
+.file-input-hidden { display: none; }
+.file-name {
+  max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--muted); font-size: var(--fs-sm);
+}
+.pot-manage-list .pot-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.pot-manage-list li span:nth-child(2) { margin-right: auto; }
+
+/* Profile page read-only details */
+.detail-list { margin: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.detail-list div { display: flex; gap: var(--sp-3); font-size: var(--fs-sm); }
+.detail-list dt { color: var(--muted); min-width: 96px; }
+.detail-list dd { margin: 0; }
+
+/* Mortgage schedule can run to hundreds of rows: cap the height, keep it scrollable. */
+.schedule-scroll { max-height: 420px; overflow-y: auto; }
+
+/* ---------- Mobile navigation (below 720px) ----------
+   The sidebar is hidden at this width (see Shell.jsx), so a pill-shaped
+   bottom bar carries the four pinned pages plus a raised centre "More"
+   button that opens an off-canvas drawer with the full menu and sign-out. */
+.mm-bottom-nav {
+  position: fixed;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border-radius: var(--radius-full, 999px);
+  background: var(--surface, #fff);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+  max-width: calc(100vw - 16px);
+}
+.mm-bottom-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: var(--radius-full, 999px);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.mm-bottom-item.active { color: var(--primary); background: rgb(61 90 153 / 0.10); }
+:root[data-theme="dark"] .mm-bottom-item.active { background: rgb(122 151 212 / 0.16); }
+/* The raised centre button sits half above the pill so it reads as "open
+   everything else" rather than another flat slot. */
+.mm-more-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: -22px 4px 0;
+  padding: 10px 14px 8px;
+  border-radius: var(--radius-full, 999px);
+  background: var(--primary);
+  color: #fff;
+  border: none;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgb(61 90 153 / 0.4);
+}
+.mm-more-btn.open { transform: translateY(2px); box-shadow: 0 3px 8px rgb(61 90 153 / 0.4); }
+
+/* Off-canvas drawer opened by More. */
+.mm-drawer-root { position: fixed; inset: 0; z-index: 60; }
+.mm-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(15 23 42 / 0.45);
+}
+.mm-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(320px, 86vw);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4, 16px);
+  padding: 20px 14px calc(20px + env(safe-area-inset-bottom, 0px));
+  background: var(--surface, #fff);
+  border-left: 1px solid var(--border);
+  box-shadow: -12px 0 32px rgb(0 0 0 / 0.18);
+  overflow-y: auto;
+}
+.mm-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--surface-2, #f1f3f7);
+}
+
+/* ---------- Responsive: same breakpoints as the mockups ---------- */
+@media (max-width: 1100px) {
+  .kpi-row { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 1000px) {
+  .bottom-row, .middle-row, .chart-row { grid-template-columns: 1fr; }
+}
+@media (max-width: 900px) {
+  .hero-row { grid-template-columns: 1fr; }
+  .members-card ul { grid-template-columns: 1fr; gap: var(--sp-3); }
+  .month-grid { grid-template-columns: repeat(6, 1fr); }
+}
+@media (max-width: 640px) {
+  .kpi-row { grid-template-columns: 1fr; }
+  .mortgage-row { grid-template-columns: 1fr; }
+}
