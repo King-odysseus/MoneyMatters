@@ -16,6 +16,7 @@ from django.db import connection
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 import logging
@@ -26,7 +27,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from .backups import list_backups
+from .backups import list_backups, second_copy_status
 from .models import Household, Invite, UserProfile
 from .serializers import (
     HouseholdSerializer,
@@ -43,6 +44,18 @@ from .serializers import (
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
+
+SIGNUP_CLOSED = ("This app already has a household. Ask its admin to add you "
+                 "in Settings, under People.")
+
+
+def _on_this_computer(request):
+    return request.META.get("REMOTE_ADDR") in ("127.0.0.1", "::1")
+
+
+def _elsewhere_refusal():
+    return Response({"detail": "Do this on the computer that runs MoneyMatters."},
+                    status=status.HTTP_403_FORBIDDEN)
 
 
 class IsAdminRole(AllowAny):
@@ -78,6 +91,11 @@ class SignupView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
+        # Only the first household signs itself up. Without this anyone who can
+        # reach the app could make an admin account and copy the whole database.
+        if not data.get("invite_token") and Household.objects.exists():
+            return Response({"detail": SIGNUP_CLOSED}, status=status.HTTP_403_FORBIDDEN)
+
         with transaction.atomic():
             user = User.objects.create_user(
                 username=data["email"], email=data["email"],
@@ -106,6 +124,8 @@ class SigninView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
     serializer_class = SigninSerializer
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "signin"
 
     def post(self, request):
         serializer = SigninSerializer(data=request.data)
@@ -173,6 +193,8 @@ class OnboardView(APIView):
         if getattr(request.user, "profile", None) is not None:
             return Response({"detail": "This account already belongs to a household."},
                             status=status.HTTP_400_BAD_REQUEST)
+        if Household.objects.exists():
+            return Response({"detail": SIGNUP_CLOSED}, status=status.HTTP_403_FORBIDDEN)
         serializer = OnboardSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -511,6 +533,8 @@ class DatabaseBackupView(APIView):
     permission_classes = [IsAdminRole]
 
     def get(self, request):
+        if not _on_this_computer(request):
+            return _elsewhere_refusal()
         try:
             db_path = _sqlite_backup_path()
         except (ValueError, KeyError) as exc:
@@ -552,6 +576,16 @@ class AutomaticBackupsView(APIView):
         return Response(list_backups())
 
 
+class SecondBackupFolderView(APIView):
+    """Admin only. Where the second copy goes and whether it can be reached.
+    The folder is chosen on the computer itself, never from the web page."""
+
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        return Response(second_copy_status())
+
+
 class DatabaseRestoreView(APIView):
     """Admin only. Replaces the local database with an uploaded backup file.
 
@@ -563,6 +597,8 @@ class DatabaseRestoreView(APIView):
     permission_classes = [IsAdminRole]
 
     def post(self, request):
+        if not _on_this_computer(request):
+            return _elsewhere_refusal()
         upload = request.FILES.get("file")
         if upload is None:
             return Response({"file": ["Choose a backup file to restore."]},

@@ -24,5 +24,7 @@ urlpatterns = [
          name="api-member-credentials"),
     path("sync/backup/", api.DatabaseBackupView.as_view(), name="api-db-backup"),
     path("sync/backups/", api.AutomaticBackupsView.as_view(), name="api-db-backups"),
+    path("sync/backup-folder/", api.SecondBackupFolderView.as_view(),
+         name="api-db-backup-folder"),
     path("sync/restore/", api.DatabaseRestoreView.as_view(), name="api-db-restore"),
 ]

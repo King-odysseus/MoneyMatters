@@ -95,7 +95,7 @@ function ImportCard() {
             <li>A date column called date, written as 2026-03-31 or 31/03/2026.</li>
             <li>A description column called description, name, details or reference.</li>
             <li>Either one amount column (negative means spending), or separate money in (or credit) and money out (or debit) columns.</li>
-            <li>A category column is optional.</li>
+            <li>A category column is optional. A line without one gets the category you last used for that payee, otherwise Other.</li>
             <li>Up to 2,000 rows and 2 MB. Amounts are read in your household currency.</li>
           </ul>
         </div>
@@ -148,7 +148,10 @@ function ImportCard() {
                     {/* A bad date is shown as typed so the user can find it in the file. */}
                     <TableCell className="whitespace-nowrap">{r.error ? r.date : formatDate(r.date)}</TableCell>
                     <TableCell>{r.name}</TableCell>
-                    <TableCell>{r.category}</TableCell>
+                    <TableCell>
+                      {r.category}
+                      {r.remembered && <Chip size="sm" variant="flat" color="primary" className="ml-2">Remembered</Chip>}
+                    </TableCell>
                     <TableCell>{r.kind && (r.kind === "INCOME" ? "Money in" : "Spending")}</TableCell>
                     <TableCell className="text-right tabular-nums">{r.error ? r.amount : currency(r.amount)}</TableCell>
                     <TableCell>

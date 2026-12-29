@@ -556,6 +556,7 @@ function BackupTab() {
   const inputRef = useRef(null);
   const { busy, error, message, run } = useAction();
   const backups = useLoad("/api/sync/backups/");
+  const second = useLoad("/api/sync/backup-folder/");
 
   async function restore(e) {
     e.preventDefault();
@@ -603,6 +604,24 @@ function BackupTab() {
             </span>
           </div>
         ))}
+      </Panel>
+
+      <Panel title="Second copy" sub="Today's copy also goes to a folder you choose, such as a USB drive or a cloud-synced folder.">
+        <ErrorNote message={second.error} onRetry={second.reload} />
+        {!second.data && !second.error && <Loading label="Checking the folder..." />}
+        {second.data && !second.data.folder && (
+          <p className="text-sm text-default-500">
+            Not set up. Copies kept only on this computer are lost if its disk fails. Double-click
+            Choose backup folder in the MoneyMatters folder.
+          </p>
+        )}
+        {second.data?.folder && (
+          <p className="break-all text-sm text-default-500">
+            {second.data.folder}.{" "}
+            {!second.data.connected ? "This folder cannot be reached now. The copy will be tried again."
+              : second.data.latest ? `Latest copy: ${second.data.latest}` : "No copy there yet."}
+          </p>
+        )}
       </Panel>
     </div>
   );

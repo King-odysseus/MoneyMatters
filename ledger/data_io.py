@@ -150,6 +150,12 @@ def _duplicate_key(day, kind, amount, name):
     return (day, kind in Transaction.INCOME_KINDS, amount, name.lower())
 
 
+def _payee_key(name):
+    """The words of a payee name, without the store numbers and punctuation
+    that change from one statement line to the next."""
+    return " ".join("".join(c if c.isalpha() else " " for c in name.lower()).split())
+
+
 def _bad_request(message):
     return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -216,16 +222,31 @@ class ImportPreviewView(APIView):
                 "name": name,
                 "amount": money(amount),
                 "kind": kind,
-                "category": _clean_text(cell("category"), 40) or "Other",
+                "category": _clean_text(cell("category"), 40),
+                "remembered": False,
                 "duplicate": False,
                 "error": error,
             })
+
+        history = list(Transaction.objects.filter(household=household).order_by("-date", "-id"))
+        # The category last used for each payee. "Other" teaches nothing, so
+        # rows left uncategorised never hide an earlier choice.
+        learned = {}
+        for tx in history:
+            payee = _payee_key(tx.name)
+            if payee and tx.category != "Other":
+                learned.setdefault((payee, tx.kind), tx.category)
+        for row in parsed:
+            if not row["category"]:
+                known = learned.get((_payee_key(row["name"]), row["kind"]))
+                row["category"] = known or "Other"
+                row["remembered"] = known is not None
 
         # Count matches so two identical purchases in the file are only both
         # flagged when both are already recorded.
         existing = Counter(
             _duplicate_key(tx.date.isoformat(), tx.kind, tx.amount, tx.name or tx.category)
-            for tx in Transaction.objects.filter(household=household))
+            for tx in history)
         for row in parsed:
             if row["error"]:
                 continue

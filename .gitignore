@@ -8,6 +8,8 @@ dist/
 .env
 
 # Django
+.secret_key
+backup_folder.txt
 db.sqlite3
 db.*.sqlite3
 staticfiles/

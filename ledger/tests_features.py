@@ -442,6 +442,22 @@ class ExportImportTests(Base):
         many = "date,name,amount\n" + "2026-06-01,a,1\n" * 2001
         self.assertEqual(self.upload(many).status_code, 400)
 
+    def test_preview_remembers_the_category_for_a_payee(self):
+        self.tx(name="Tesco Stores 3187", category="Food", date=date(2026, 5, 1))
+        self.tx(name="TESCO STORES 9", category="Other", date=date(2026, 5, 20))
+        _user, other_household, _profile = make_household(username="neighbour")
+        Transaction.objects.create(
+            household=other_household, name="Corner Shop", category="Fun",
+            kind="EXPENSE", amount=Decimal("1"), date=date(2026, 5, 1))
+        rows = self.upload(
+            "date,name,amount,category\n"
+            "2026-06-01,TESCO STORES 2041,-5,\n"
+            "2026-06-02,Tesco Stores,-5,Home\n"
+            "2026-06-03,Corner Shop,-5,\n"
+            "2026-06-04,TESCO STORES 1,5,\n").json()["rows"]
+        self.assertEqual([(r["category"], r["remembered"]) for r in rows],
+                         [("Food", True), ("Home", False), ("Other", False), ("Other", False)])
+
     def test_commit_is_all_or_nothing(self):
         good = {"date": "2026-06-01", "name": "Shop", "amount": "5", "kind": "EXPENSE",
                 "category": "Food"}

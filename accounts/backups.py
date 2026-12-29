@@ -1,5 +1,6 @@
 """A dated copy of the database once a day, so a mistake can be undone."""
 import logging
+import shutil
 import sqlite3
 import threading
 from datetime import datetime, timezone as dt_timezone
@@ -11,6 +12,7 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 KEEP = 14
 PATTERN = "auto-*.sqlite3"
+SUBFOLDER = "MoneyMatters backups"
 # Two first requests of the day must not write the same file at once.
 _lock = threading.Lock()
 
@@ -23,8 +25,17 @@ def daily_backup():
         return
     folder = Path(settings.BACKUP_DIR)
     target = folder / f"auto-{timezone.localdate().isoformat()}.sqlite3"
-    if target.exists():
-        return
+    if not target.exists():
+        _write_copy(source_path, target)
+    # Checked every time, so a drive plugged in later still gets today's copy.
+    try:
+        _second_copy(target)
+    except OSError:
+        logger.exception("The second backup copy could not be written.")
+
+
+def _write_copy(source_path, target):
+    folder = target.parent
     folder.mkdir(parents=True, exist_ok=True)
     partial = target.with_suffix(".partial")
     # sqlite's backup API gives a consistent copy while the app is writing; the
@@ -39,8 +50,45 @@ def daily_backup():
     finally:
         source.close()
     partial.replace(target)
+    _prune(folder)
+
+
+def _prune(folder):
     for old in sorted(folder.glob(PATTERN))[:-KEEP]:
         old.unlink()
+
+
+def second_folder():
+    """The folder chosen for the second copy (see start.py), or None."""
+    setting = settings.BACKUP_FOLDER_FILE
+    if setting is None or not Path(setting).is_file():
+        return None
+    text = Path(setting).read_text(encoding="utf-8").strip()
+    return Path(text) if text else None
+
+
+def _second_copy(source):
+    chosen = second_folder()
+    # A missing folder usually means an unplugged drive: never recreate it.
+    if chosen is None or not chosen.is_dir():
+        return
+    folder = chosen / SUBFOLDER
+    folder.mkdir(exist_ok=True)
+    target = folder / source.name
+    if target.exists():
+        return
+    partial = target.with_suffix(".partial")
+    shutil.copyfile(source, partial)
+    partial.replace(target)
+    _prune(folder)
+
+
+def second_copy_status():
+    chosen = second_folder()
+    connected = chosen is not None and chosen.is_dir()
+    names = sorted(p.name for p in (chosen / SUBFOLDER).glob(PATTERN)) if connected else []
+    return {"folder": str(chosen) if chosen else None, "connected": connected,
+            "latest": names[-1] if names else None}
 
 
 def list_backups():

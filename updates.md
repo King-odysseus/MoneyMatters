@@ -1,5 +1,13 @@
 # Updates
 
+## 2026-12-29 - Ready for everyday use (Windows)
+
+- Lock-down: test mode is off unless MONEYMATTERS_DEBUG=1; each install makes its own `.secret_key`; only the first household can sign itself up; database download and restore work only on the computer running the app; sign-in attempts are limited; Forgot password now explains how to reset instead of offering a link.
+- Added: `start.py` (run, phone, backup-folder, reset-password) with .cmd wrappers, a second backup copy in a chosen folder, and remembered categories on bank imports.
+- Key files: start.py, config/settings.py, accounts/api.py, accounts/backups.py, ledger/data_io.py.
+- Other OS: run `python manage.py test`, then `python start.py` (with the virtual environment active). Everyone is signed out once. No new dependencies or migrations.
+- Windows: frontend build passes. Backend tests, start.py and phone access have not been run yet.
+
 ## 2026-12-29 - Money fixes and new planning features (Windows)
 
 - Fixed: bill history, exchange rate entry, fee part payments, T-bill total, project amounts, year close-out lock, mortgage dial and current payment.

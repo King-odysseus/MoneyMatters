@@ -10,6 +10,8 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import os
+import secrets
 import sys
 from pathlib import Path
 
@@ -17,16 +19,34 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
+def _secret_key():
+    """This install's own signing key, made on first run and never committed."""
+    from_env = os.environ.get('MONEYMATTERS_SECRET_KEY')
+    if from_env:
+        return from_env
+    path = BASE_DIR / '.secret_key'
+    try:
+        with open(path, 'x', encoding='utf-8') as handle:
+            handle.write(secrets.token_urlsafe(50))
+        os.chmod(path, 0o600)
+    except FileExistsError:
+        pass
+    key = path.read_text(encoding='utf-8').strip()
+    if not key:
+        raise RuntimeError(f'{path} is empty. Delete it and start again.')
+    return key
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-xr@x#_eamoe)-+l@rgo&c^d!*ln409z#r^0ye58qw^i27g8#rd'
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+SECRET_KEY = _secret_key()
 
-ALLOWED_HOSTS = []
+# Off for everyday use. Set MONEYMATTERS_DEBUG=1 while working on the code.
+DEBUG = os.environ.get('MONEYMATTERS_DEBUG') == '1'
+
+# This computer only, unless start.py is asked to allow phones on the home
+# network, in which case it adds this computer's network address.
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', '[::1]'] + [
+    host for host in os.environ.get('MONEYMATTERS_ALLOWED_HOSTS', '').split(',') if host
+]
 
 # The Vite proxy keeps the browser Origin header, so both local hostnames
 # must be trusted for unsafe API requests during development.
@@ -98,6 +118,8 @@ DATABASES = {
 # under tests so a test run never writes into the real backups folder.
 BACKUP_DIR = BASE_DIR / 'backups'
 BACKUPS_ENABLED = sys.argv[1:2] != ['test'] and 'pytest' not in sys.modules
+# Names the folder for a second copy, such as on a USB drive (see start.py).
+BACKUP_FOLDER_FILE = BASE_DIR / 'backup_folder.txt' if BACKUPS_ENABLED else None
 
 
 # Password validation
@@ -159,4 +181,6 @@ REST_FRAMEWORK = {
     ],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 50,
+    # Slows down password guessing once the app is open to the home network.
+    'DEFAULT_THROTTLE_RATES': {'signin': '20/min'},
 }

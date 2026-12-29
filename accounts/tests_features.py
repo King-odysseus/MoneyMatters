@@ -97,6 +97,57 @@ class DailyBackupTests(SimpleTestCase):
         self.assertFalse(settings.BACKUPS_ENABLED)
 
 
+class SecondCopyTests(SimpleTestCase):
+    def test_copied_when_the_folder_is_there_and_skipped_when_not(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        source = folder / "live.sqlite3"
+        connection = sqlite3.connect(source)
+        connection.execute("create table t (x)")
+        connection.close()
+        drive = folder / "drive"
+        setting = folder / "backup_folder.txt"
+        setting.write_text(str(drive), encoding="utf-8")
+        database = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": source}}
+        with override_settings(BACKUP_DIR=folder / "backups", BACKUP_FOLDER_FILE=setting), \
+                mock.patch.object(settings, "DATABASES", database):
+            backups.daily_backup()
+            self.assertFalse(drive.exists())
+            self.assertFalse(backups.second_copy_status()["connected"])
+            copies = drive / backups.SUBFOLDER
+            copies.mkdir(parents=True)
+            for day in range(1, 20):
+                (copies / f"auto-2000-01-{day:02d}.sqlite3").write_bytes(b"old")
+            (copies / "mine.txt").write_bytes(b"keep")
+            backups.daily_backup()
+            status = backups.second_copy_status()
+        self.assertEqual(len(list(copies.glob(backups.PATTERN))), backups.KEEP)
+        self.assertTrue((copies / status["latest"]).stat().st_size > 3)
+        self.assertTrue((copies / "mine.txt").exists())
+
+
+class LockDownTests(APITestCase):
+    def test_no_second_household_can_sign_itself_up(self):
+        make_household(username="boss")
+        response = self.client.post("/api/auth/signup/", {
+            "full_name": "Stranger", "email": "stranger@example.com",
+            "password": PASSWORD})
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(User.objects.filter(email="stranger@example.com").exists())
+        orphan = User.objects.create_user(username="orphan", password=PASSWORD)
+        self.client.force_login(orphan)
+        response = self.client.post("/api/onboard/", {
+            "household_name": "Mine", "full_name": "O", "pots": []}, format="json")
+        self.assertEqual(response.status_code, 403)
+
+    def test_database_only_moves_from_this_computer(self):
+        admin, _hh, _p = make_household(username="boss")
+        self.client.force_login(admin)
+        away = {"REMOTE_ADDR": "192.168.1.20"}
+        self.assertEqual(self.client.get("/api/sync/backup/", **away).status_code, 403)
+        self.assertEqual(self.client.post("/api/sync/restore/", **away).status_code, 403)
+
+
 class BackupListTests(APITestCase):
     def test_admin_only(self):
         admin, _hh, _p = make_household(username="boss")
