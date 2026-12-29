@@ -1,0 +1,601 @@
+"""Auth, onboarding, invite and member-management endpoints for the SPA.
+
+All endpoints live under /api/. Session auth with CSRF: the SPA reads the
+csrftoken cookie and sends it back as X-CSRFToken on every unsafe request.
+"""
+from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
+from django.db import transaction
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+from django.conf import settings
+from django.http import FileResponse
+from django.db import connection
+from rest_framework import status
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+import logging
+import os
+import shutil
+import sqlite3
+import tempfile
+import time
+from pathlib import Path
+
+from .models import Household, Invite, UserProfile
+from .serializers import (
+    HouseholdSerializer,
+    InviteAcceptSerializer,
+    InviteSerializer,
+    MeSerializer,
+    MemberSerializer,
+    OnboardSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
+    SigninSerializer,
+    SignupSerializer,
+)
+
+User = get_user_model()
+logger = logging.getLogger(__name__)
+
+
+class IsAdminRole(AllowAny):
+    """Admin-only endpoints: signed in, has a profile, and is an ADMIN."""
+
+    def has_permission(self, request, view):
+        profile = getattr(request.user, "profile", None)
+        return bool(request.user and request.user.is_authenticated
+                    and profile is not None and profile.is_admin())
+
+
+def _me_payload(request):
+    profile = getattr(request.user, "profile", None)
+    if profile is None:
+        return MeSerializer({"profile": None, "household": None, "onboarded": False}).data
+    return MeSerializer({
+        "profile": profile,
+        "household": profile.household,
+        "onboarded": True,
+    }).data
+
+
+class SignupView(APIView):
+    """Create an account. With an invite token the user joins that household;
+    without one they get an account and must complete onboarding next."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    serializer_class = SignupSerializer
+
+    def post(self, request):
+        serializer = SignupSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        with transaction.atomic():
+            user = User.objects.create_user(
+                username=data["email"], email=data["email"],
+                password=data["password"],
+            )
+            invite_token = data.get("invite_token")
+            # No profile without a household: onboarding (OnboardView) creates
+            # the profile once the household exists. Only an invite has a
+            # household to join into.
+            if invite_token:
+                invite = Invite.objects.select_for_update().get(token=invite_token)
+                UserProfile.objects.create(
+                    user=user, household=invite.household,
+                    full_name=data["full_name"],
+                    permission_role=invite.permission_role,
+                )
+                # One use: consuming the invite inside the transaction means
+                # two people cannot both accept the same link.
+                invite.delete()
+
+        login(request, user)
+        return Response(_me_payload(request), status=status.HTTP_201_CREATED)
+
+
+class SigninView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    serializer_class = SigninSerializer
+
+    def post(self, request):
+        serializer = SigninSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+
+        # authenticate() checks username+password; accounts created by this
+        # app use the email as the username, so try that first and fall back
+        # to an email lookup for accounts created another way.
+        user = authenticate(request, username=email,
+                            password=serializer.validated_data["password"])
+        if user is None:
+            candidate = User.objects.filter(email__iexact=email).first()
+            if candidate is not None:
+                user = authenticate(request, username=candidate.username,
+                                    password=serializer.validated_data["password"])
+        if user is None:
+            return Response({"detail": "Email or password is incorrect."},
+                            status=status.HTTP_401_UNAUTHORIZED)
+
+        login(request, user)
+        return Response(_me_payload(request))
+
+
+class SignoutView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        logout(request)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MeView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(_me_payload(request))
+
+
+class ProfileView(APIView):
+    """The signed-in user's own profile. Only their own name is editable;
+    role and household changes go through the member endpoints."""
+
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request):
+        profile = request.user.profile
+        full_name = request.data.get("full_name")
+        if full_name is None:
+            return Response({"full_name": ["This field is required."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        profile.full_name = str(full_name).strip()[:120]
+        profile.save(update_fields=["full_name"])
+        return Response(MemberSerializer(profile).data)
+
+
+class OnboardView(APIView):
+    """Step 2 of onboarding: create the household, make the user its admin,
+    and seed the savings pots chosen on step 1."""
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = OnboardSerializer
+
+    def post(self, request):
+        if getattr(request.user, "profile", None) is not None:
+            return Response({"detail": "This account already belongs to a household."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        serializer = OnboardSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        from ledger.models import Pot  # local import: ledger depends on accounts
+
+        with transaction.atomic():
+            household = Household.objects.create(
+                name=serializer.validated_data["household_name"],
+            )
+            UserProfile.objects.create(
+                user=request.user,
+                household=household,
+                full_name=serializer.validated_data["full_name"],
+                descriptive_role=UserProfile.Role.PRIMARY,
+                permission_role=UserProfile.Permission.ADMIN,
+            )
+            for i, name in enumerate(serializer.validated_data["pots"]):
+                name = name.strip()
+                if name:
+                    Pot.objects.create(
+                        household=household, name=name, position=i,
+                        color=Pot.PALETTE[i % len(Pot.PALETTE)],
+                    )
+
+        return Response(_me_payload(request), status=status.HTTP_201_CREATED)
+
+
+class InviteListCreateView(APIView):
+    """Admin only. Creating an invite returns its token so the link can be
+    shared straight away (no email sending in this build)."""
+
+    permission_classes = [IsAdminRole]
+    serializer_class = InviteSerializer
+
+    def get(self, request):
+        invites = Invite.objects.filter(household=request.household)
+        return Response(InviteSerializer(invites, many=True).data)
+
+    def post(self, request):
+        role = request.data.get("permission_role", UserProfile.Permission.MEMBER)
+        # TextChoices exposes .values as a list, not a method.
+        if role not in UserProfile.Permission.values:
+            return Response({"permission_role": ["Choose a valid role."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        invite = Invite.objects.create(
+            household=request.household,
+            created_by=request.user,
+            permission_role=role,
+        )
+        return Response(InviteSerializer(invite).data, status=status.HTTP_201_CREATED)
+
+
+class InviteLookupView(APIView):
+    """Public: what does this invite link lead to? Shown on the accept page."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        invite = Invite.objects.filter(token=request.query_params.get("token", "")).first()
+        if invite is None or invite.is_expired:
+            return Response({"valid": False, "detail": "This invite link is invalid or has expired."})
+        return Response({"valid": True, "household_name": invite.household.name,
+                         "permission_role": invite.permission_role})
+
+
+class InviteAcceptView(APIView):
+    """Public: create the invited account inside the invited household."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    serializer_class = InviteAcceptSerializer
+
+    def post(self, request):
+        serializer = InviteAcceptSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        invite = serializer.validated_data["invite"]
+
+        with transaction.atomic():
+            invite = Invite.objects.select_for_update().get(pk=invite.pk)
+            email = serializer.validated_data["email"]
+            user = User.objects.create_user(
+                username=email, email=email,
+                password=serializer.validated_data["password"],
+            )
+            UserProfile.objects.create(
+                user=user,
+                household=invite.household,
+                full_name=serializer.validated_data["full_name"],
+                permission_role=invite.permission_role,
+            )
+            invite.delete()
+
+        login(request, user)
+        return Response(_me_payload(request), status=status.HTTP_201_CREATED)
+
+
+class HouseholdView(APIView):
+    """Household details plus its members. GET for every member; PATCH is
+    admin only because the name and fiscal year are shared settings."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        household = request.household
+        if household is None:
+            return Response({"detail": "No household yet."}, status=status.HTTP_404_NOT_FOUND)
+        members = household.members.select_related("user")
+        return Response({
+            "household": HouseholdSerializer(household).data,
+            "members": MemberSerializer(members, many=True).data,
+        })
+
+    def patch(self, request):
+        if not IsAdminRole().has_permission(request, self):
+            return Response({"detail": "Only an admin can change household settings."},
+                            status=status.HTTP_403_FORBIDDEN)
+        household = request.household
+        name = request.data.get("name")
+        fiscal = request.data.get("fiscal_year_start_month")
+        currency = request.data.get("base_currency")
+        if name is not None and str(name).strip():
+            household.name = str(name).strip()
+        if currency is not None:
+            # Import here so accounts does not depend on ledger at module load.
+            from ledger.fx import CURRENCY_CODES
+            if currency not in CURRENCY_CODES:
+                return Response({"base_currency": ["Choose a supported currency."]},
+                                status=status.HTTP_400_BAD_REQUEST)
+            household.base_currency = currency
+        if fiscal is not None:
+            try:
+                fiscal = int(fiscal)
+            except (TypeError, ValueError):
+                return Response({"fiscal_year_start_month": ["Choose a month 1-12."]},
+                                status=status.HTTP_400_BAD_REQUEST)
+            if not 1 <= fiscal <= 12:
+                return Response({"fiscal_year_start_month": ["Choose a month 1-12."]},
+                                status=status.HTTP_400_BAD_REQUEST)
+            household.fiscal_year_start_month = fiscal
+        household.save()
+        return Response(HouseholdSerializer(household).data)
+
+
+class MemberRoleView(APIView):
+    """Change one member's permission role. Admin only, and an admin cannot
+    demote themselves so the household never loses its only admin."""
+
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, pk):
+        if not IsAdminRole().has_permission(request, self):
+            return Response({"detail": "Only an admin can change member roles."},
+                            status=status.HTTP_403_FORBIDDEN)
+        member = UserProfile.objects.filter(
+            pk=pk, household=request.household).select_related("user").first()
+        if member is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        role = request.data.get("permission_role")
+        # TextChoices exposes .values as a list, not a method.
+        if role not in UserProfile.Permission.values:
+            return Response({"permission_role": ["Choose a valid role."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if member.pk == request.user.profile.pk and role != UserProfile.Permission.ADMIN:
+            return Response({"detail": "You cannot remove your own admin role."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        member.permission_role = role
+        member.save(update_fields=["permission_role"])
+        return Response(MemberSerializer(member).data)
+
+
+class MemberCreateView(APIView):
+    """Admin only. Creates another person's account inside this household.
+
+    This app runs offline, so there is no invite email: the admin sets the
+    sign-in email and an initial password here and shares them in person.
+    The new user is NOT signed in - the admin stays signed in.
+    """
+
+    permission_classes = [IsAdminRole]
+
+    def post(self, request):
+        email = str(request.data.get("email", "")).lower().strip()
+        full_name = str(request.data.get("full_name", "")).strip()[:120]
+        password = request.data.get("password", "")
+        role = request.data.get("permission_role", UserProfile.Permission.MEMBER)
+
+        # Validate everything up front so a bad request never creates half
+        # of an account.
+        errors = {}
+        if not email:
+            errors["email"] = ["This field is required."]
+        elif User.objects.filter(email__iexact=email).exists():
+            errors["email"] = ["An account with this email already exists."]
+        if not full_name:
+            errors["full_name"] = ["This field is required."]
+        if role not in UserProfile.Permission.values:
+            errors["permission_role"] = ["Choose a valid role."]
+        try:
+            validate_password(password)
+        except Exception as exc:  # ValidationError from Django's password rules
+            errors["password"] = [str(m) for m in exc.messages]
+        if errors:
+            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            user = User.objects.create_user(username=email, email=email,
+                                            password=password)
+            member = UserProfile.objects.create(
+                user=user, household=request.household,
+                full_name=full_name, permission_role=role,
+            )
+        return Response(MemberSerializer(member).data,
+                        status=status.HTTP_201_CREATED)
+
+
+class MemberCredentialsView(APIView):
+    """Admin only. Changes another member's sign-in email and/or password.
+
+    Local credential editing for an offline app: no reset email is sent.
+    The username is left alone; sign-in already falls back to an email
+    lookup (see SigninView), so changing the email keeps sign-in working.
+    """
+
+    permission_classes = [IsAdminRole]
+
+    def patch(self, request, pk):
+        member = UserProfile.objects.filter(
+            pk=pk, household=request.household).select_related("user").first()
+        if member is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        email = request.data.get("email")
+        password = request.data.get("password")
+        if email is None and password is None:
+            return Response({"detail": "Provide an email or a new password."},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        errors = {}
+        new_email = member.user.email
+        if email is not None:
+            new_email = str(email).lower().strip()
+            if not new_email:
+                errors["email"] = ["This field is required."]
+            elif (User.objects.filter(email__iexact=new_email)
+                    .exclude(pk=member.user.pk).exists()):
+                errors["email"] = ["An account with this email already exists."]
+        if password is not None:
+            try:
+                validate_password(password)
+            except Exception as exc:  # ValidationError from Django's password rules
+                errors["password"] = [str(m) for m in exc.messages]
+        if errors:
+            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+
+        user = member.user
+        if new_email != user.email:
+            user.email = new_email
+        if password is not None:
+            user.set_password(password)
+        user.save()
+        return Response(MemberSerializer(member).data)
+
+
+def _sqlite_backup_path():
+    """Path to the single-file SQLite database, refusing anything else.
+
+    Backup/restore only make sense for the SQLite file; failing fast on
+    another engine keeps the endpoint honest instead of pretending to work.
+    """
+    conf = settings.DATABASES["default"]
+    if conf["ENGINE"] != "django.db.backends.sqlite3":
+        raise ValueError("Backup and restore only support the SQLite database.")
+    return Path(conf["NAME"])
+
+
+class DatabaseBackupView(APIView):
+    """Admin only. Downloads a copy of the whole SQLite database file so it
+    can be moved to another computer (the offline sync story)."""
+
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        try:
+            db_path = _sqlite_backup_path()
+        except (ValueError, KeyError) as exc:
+            return Response({"detail": str(exc)},
+                            status=status.HTTP_501_NOT_IMPLEMENTED)
+        if not db_path.exists():
+            return Response({"detail": "The database file was not found."},
+                            status=status.HTTP_404_NOT_FOUND)
+
+        # sqlite3's online backup API copies a consistent snapshot even while
+        # the app is running; a plain file copy could catch a half-written
+        # page and produce a corrupt backup.
+        fd, tmp_name = tempfile.mkstemp(prefix="money-matters-backup-", suffix=".sqlite3")
+        os.close(fd)
+        source = sqlite3.connect(db_path)
+        try:
+            target = sqlite3.connect(tmp_name)
+            try:
+                source.backup(target)
+            finally:
+                target.close()
+        finally:
+            source.close()
+
+        return FileResponse(
+            open(tmp_name, "rb"),
+            as_attachment=True,
+            filename="money-matters-backup.sqlite3",
+            content_type="application/x-sqlite3",
+        )
+
+
+class DatabaseRestoreView(APIView):
+    """Admin only. Replaces the local database with an uploaded backup file.
+
+    The upload is copied over the live file only after it proves to be a
+    real SQLite database, and a timestamped copy of the current file is kept
+    next to it so a bad restore can be undone by hand.
+    """
+
+    permission_classes = [IsAdminRole]
+
+    def post(self, request):
+        upload = request.FILES.get("file")
+        if upload is None:
+            return Response({"file": ["Choose a backup file to restore."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            db_path = _sqlite_backup_path()
+        except (ValueError, KeyError) as exc:
+            return Response({"detail": str(exc)},
+                            status=status.HTTP_501_NOT_IMPLEMENTED)
+
+        # Validate in a temp copy first: sqlite refuses to open anything that
+        # is not a database, and the integrity check catches a truncated one.
+        fd, tmp_name = tempfile.mkstemp(prefix="money-matters-restore-", suffix=".sqlite3")
+        os.close(fd)
+        invalid = Response({"file": ["That file is not a valid database backup."]},
+                           status=status.HTTP_400_BAD_REQUEST)
+        # sqlite happily opens an empty file as a fresh database, so an empty
+        # upload would pass the checks below and wipe everything.
+        if upload.size == 0:
+            os.unlink(tmp_name)
+            return invalid
+        try:
+            with open(tmp_name, "wb") as dest:
+                for chunk in upload.chunks():
+                    dest.write(chunk)
+            check = sqlite3.connect(tmp_name)
+            try:
+                integrity = check.execute("PRAGMA integrity_check").fetchone()
+                # A real backup of this app always carries Django's migration
+                # table; a valid but unrelated database must not replace ours.
+                has_migrations = check.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='django_migrations'"
+                ).fetchone()
+            finally:
+                check.close()
+        except sqlite3.DatabaseError:
+            os.unlink(tmp_name)
+            return invalid
+        if integrity is None or integrity[0] != "ok" or has_migrations is None:
+            os.unlink(tmp_name)
+            return invalid
+
+        # Keep a safety copy of what is being replaced, then overwrite the
+        # live file. Connections holding the old file keep their own handle,
+        # so the next request picks up the restored data.
+        if db_path.exists():
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            shutil.copy2(db_path, db_path.with_name(f"{db_path.stem}-before-restore-{stamp}.sqlite3"))
+        shutil.copy2(tmp_name, db_path)
+        os.unlink(tmp_name)
+
+        # Drop cached DB connections so no request keeps reading the old file.
+        connection.close()
+        return Response({"detail": "Database restored. Sign in again if anything looks odd."})
+
+
+class PasswordResetRequestView(APIView):
+    """Starts a password reset. Emails are not sent in this build: in DEBUG
+    the reset link is written to the server log only. The response is always
+    the same generic message so it cannot reveal which emails have accounts."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    serializer_class = PasswordResetRequestSerializer
+
+    def post(self, request):
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = User.objects.filter(email__iexact=serializer.validated_data["email"]).first()
+        payload = {"detail": "If that email has an account, a reset link has been sent."}
+        if user is not None and settings.DEBUG:
+            # Never put the link in the response: anyone who knows an email
+            # could take over that account. The server console stands in for
+            # the email until sending is built.
+            logger.warning(
+                "Password reset link for %s: /reset/%s/%s/", user.get_username(),
+                urlsafe_base64_encode(force_bytes(user.pk)),
+                default_token_generator.make_token(user),
+            )
+        return Response(payload)
+
+
+class PasswordResetConfirmView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    serializer_class = PasswordResetConfirmSerializer
+
+    def post(self, request):
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            uid = force_str(urlsafe_base64_decode(serializer.validated_data["uid"]))
+            user = User.objects.get(pk=uid)
+        except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+            return Response({"detail": "This reset link is invalid."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if not default_token_generator.check_token(user, serializer.validated_data["token"]):
+            return Response({"detail": "This reset link is invalid or has expired."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        user.set_password(serializer.validated_data["new_password"])
+        user.save()
+        return Response({"detail": "Password updated. You can sign in now."})

@@ -4,3 +4,6 @@ djangorestframework==3.16.1
 pillow==12.3.0
 sqlparse==0.5.5
 tzdata==2026.3
+
+# Test-only dependencies (installed in .venv, not needed to run the app):
+# pytest==9.2.0 and pytest-django==4.14.0, configured by pytest.ini.

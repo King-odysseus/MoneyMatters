@@ -26,3 +26,11 @@ frontend/dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# KAI agent working folder (plans, steps, scratch)
+.kai/
+
+# Scratch screenshots, browser captures and Vite temp files
+/*.png
+.playwright-mcp/
+*.timestamp-*.mjs
