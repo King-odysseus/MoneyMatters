@@ -7,6 +7,8 @@ import tailwindcss from "@tailwindcss/vite";
 // built SPA is served by Django itself.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Screen tests run in a pretend browser; see src/screens.test.jsx.
+  test: { environment: "jsdom", testTimeout: 15000 },
   server: {
     proxy: {
       "/api": "http://localhost:8000",

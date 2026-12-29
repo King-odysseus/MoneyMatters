@@ -7,8 +7,14 @@ get_token() so the cookie is set on every page load. This test reproduces
 that exact browser sequence with CSRF enforcement switched ON (the Django
 test client skips CSRF checks by default, which would let the bug through).
 """
+import tempfile
+from pathlib import Path
+
 from django.contrib.auth.models import User
+from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APIClient, APITestCase
+
+from .views import ROOT_FILES
 
 
 class SpaCsrfRegressionTests(APITestCase):
@@ -58,3 +64,13 @@ class SpaCsrfRegressionTests(APITestCase):
             {"full_name": "No Cookie", "household_name": "No Household"},
         )
         self.assertEqual(response.status_code, 403)
+
+class RootFileTests(SimpleTestCase):
+    def test_icons_and_manifest_are_served_as_files_not_as_the_page(self):
+        with tempfile.TemporaryDirectory() as built:
+            for name, content_type in ROOT_FILES.items():
+                (Path(built) / name).write_bytes(b"file")
+                with override_settings(FRONTEND_DIST=Path(built)):
+                    response = self.client.get(f"/{name}")
+                    self.assertEqual(response["Content-Type"], content_type)
+                    self.assertEqual(b"".join(response.streaming_content), b"file")

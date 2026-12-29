@@ -9,7 +9,7 @@ import { useAuth } from "../auth";
 import { AreaLines, DonutChart, Gauge, Ring, Spark, TONE } from "../components/charts";
 import { PageHead, Stat, StatRow } from "../components/ui";
 import { shortDate } from "./features/shared";
-import { EventAction } from "./features/eventActions";
+import { RemindersCard } from "./features/reminders";
 import { QuickAddModal } from "./Transactions";
 
 // Kind of transaction to a HeroUI Chip colour and label, mirroring the
@@ -22,8 +22,6 @@ const KIND_CHIP = {
   POT_REFUND: ["success", "To pot"],
   POT_INTEREST: ["primary", "Interest to pot"],
 };
-
-const STATUS_CHIP = { overdue: ["danger", "Overdue"], due: ["warning", "Due soon"], expected: ["primary", "Expected"], paid: ["success", "Paid"] };
 
 // Greeting follows the visitor's local clock, like the mockup's "Good evening".
 function greeting() {
@@ -96,6 +94,8 @@ export default function Dashboard() {
       </PageHead>
       <QuickAddModal isOpen={adding} onClose={() => setAdding(false)} onSaved={refresh} />
 
+      <RemindersCard reminders={reminders} onDone={refresh} onError={setPayError} error={payError} />
+
       {/* Hero row: month at a glance + mortgage progress. */}
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <Card shadow="md" radius="lg" className="bg-gradient-to-br from-primary to-[#4f8df5] text-primary-foreground lg:col-span-2">
@@ -149,30 +149,6 @@ export default function Dashboard() {
           </CardBody>
         </Card>
       </div>
-
-      <Card shadow="md" radius="lg" className="mb-4">
-        <CardBody className="gap-1 p-5">
-          <h2 className="text-lg font-bold">Reminders</h2>
-          {reminders.length === 0 && (
-            <p className="text-sm text-default-500">Nothing overdue or due in the next 7 days.</p>
-          )}
-          {reminders.map((r, i) => {
-            const [color, label] = STATUS_CHIP[r.status] || ["default", r.status];
-            return (
-              <div key={`${r.type}-${r.date}-${i}`} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
-                <Link to={r.link || "/calendar"} className="min-w-32 flex-1 text-foreground no-underline">
-                  <p className="text-sm font-semibold">{r.title}</p>
-                  <p className="text-xs text-default-500">{shortDate(r.date)}</p>
-                </Link>
-                <Chip size="sm" variant="flat" color={color}>{label}</Chip>
-                {r.amount != null && <span className="font-bold tabular-nums">{currency(r.amount, r.currency)}</span>}
-                <EventAction event={r} onDone={refresh} onError={setPayError} />
-              </div>
-            );
-          })}
-          {payError && <p className="text-sm text-danger" role="alert">{payError}</p>}
-        </CardBody>
-      </Card>
 
       <StatRow cols={3}>
         <Stat label="Money in" value={hasMonth ? currency(income) : "--"} tone="good"

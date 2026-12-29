@@ -32,6 +32,24 @@ def spa_index(request, route=None):
     return _send(index)
 
 
+# The built files that sit beside index.html. Without a route of their own the
+# catch-all answers them with the page itself, so no icon ever loads.
+ROOT_FILES = {
+    "favicon.svg": "image/svg+xml",
+    "manifest.webmanifest": "application/manifest+json",
+    "apple-touch-icon.png": "image/png",
+    "icon-192.png": "image/png",
+    "icon-512.png": "image/png",
+}
+
+
+def spa_root_file(request, name):
+    """One of ROOT_FILES. The name comes from the URL patterns, never the visitor."""
+    response = _send(settings.FRONTEND_DIST / name)
+    response["Content-Type"] = ROOT_FILES[name]
+    return response
+
+
 def spa_asset(request, name):
     """One built asset (hashed .js/.css under frontend/dist/assets).
 

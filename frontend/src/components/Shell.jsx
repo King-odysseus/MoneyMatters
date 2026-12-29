@@ -51,6 +51,7 @@ const NAV = [
       { to: "/expenses", label: "Expenses", Icon: IconExpenses },
       { to: "/bills", label: "Recurring bills", Icon: IconBills },
       { to: "/calendar", label: "Calendar", Icon: IconCalendar },
+      { to: "/checkup", label: "Monthly check-up", Icon: IconCalendar },
       { to: "/assistant", label: "Assistant", Icon: IconAssistant },
     ],
   ],
@@ -58,6 +59,7 @@ const NAV = [
     "Plan",
     [
       { to: "/budgets", label: "Budgets", Icon: IconBudgets },
+      { to: "/setup", label: "Set up your year", Icon: IconSettings },
       { to: "/pots", label: "Pots and goals", Icon: IconPots },
       { to: "/challenge", label: "Savings challenge", Icon: IconChallenge },
       { to: "/ledger", label: "Year ledger", Icon: IconLedger },

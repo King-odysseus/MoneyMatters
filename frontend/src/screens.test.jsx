@@ -1,0 +1,159 @@
+// What the screens do when pressed. The server is replaced by a fake that
+// answers reads from a table and records every write.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { RemindersCard } from "./pages/features/reminders";
+import { Accounts } from "./pages/features/Accounts";
+import { QuickAddModal } from "./pages/Transactions";
+import Setup from "./pages/Setup";
+import CheckUp from "./pages/CheckUp";
+
+const server = vi.hoisted(() => ({ reads: {}, writes: [] }));
+
+vi.mock("./api", async (original) => {
+  const write = (method) => async (path, body) => {
+    server.writes.push({ method, path, body });
+    return {};
+  };
+  const read = async (path) => {
+    if (!(path in server.reads)) throw new Error(`No fake answer for ${path}`);
+    return server.reads[path];
+  };
+  return {
+    ...(await original()),
+    get: read,
+    post: write("POST"),
+    patch: write("PATCH"),
+    del: write("DELETE"),
+    api: async (path, { method = "GET", body } = {}) => (method === "GET" ? read(path) : write(method)(path, body)),
+  };
+});
+
+vi.mock("./auth", () => ({
+  useAuth: () => ({
+    me: { profile: { permission_role: "ADMIN" }, household: { fiscal_year_start_month: 1, base_currency: "GBP" } },
+  }),
+}));
+
+const show = (ui) => render(<MemoryRouter>{ui}</MemoryRouter>);
+const press = async (name) => fireEvent.click(await screen.findByRole("button", { name }));
+const type = (label, value) => fireEvent.change(screen.getByRole("textbox", { name: label }), { target: { value } });
+const lastWrite = async () => {
+  await waitFor(() => expect(server.writes.length).toBeGreaterThan(0));
+  return server.writes.at(-1);
+};
+
+const BANK = { id: 7, payload: { name: "Bank", side: "own", amount: 100, adjust: 5 } };
+
+beforeEach(() => {
+  server.writes = [];
+  server.reads = {
+    "/api/account-balances/": [{ id: 7, name: "Bank", side: "own", balance: "80.00" }],
+    "/api/features/account/": [BANK],
+    "/api/features/checklist/": [{ id: 3, payload: { year: 2027, done: ["Review unpaid bills"] } }],
+    "/api/transfers/": [],
+    "/api/pots/": [],
+    "/api/mortgage/": null,
+    "/api/currencies/": { base_currency: "GBP", currencies: [] },
+    "/api/categories/": { expense: ["Food"], income: ["Salary"] },
+    "/api/recurring-expenses/": [{ id: 1 }, { id: 2 }],
+    "/api/recurring-income/": [],
+    "/api/budgets/": [],
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const reminder = (extra) => ({
+  type: "bill", title: "Rent", date: "2026-05-01", month: "2026-05", status: "overdue",
+  amount: "500.00", currency: "GBP", link: "/bills", item_id: 4, ...extra,
+});
+
+describe("Reminders on Home", () => {
+  it("counts what is overdue and due, and lists overdue first", () => {
+    show(<RemindersCard onDone={() => {}} reminders={[
+      reminder({ title: "Water", status: "due", date: "2026-04-01" }),
+      reminder({ title: "Rent" }),
+      reminder({ title: "Salary", type: "income", date: "2026-05-02" }),
+    ]} />);
+    expect(screen.getByText("1 overdue")).toBeTruthy();
+    expect(screen.getByText("1 due this week")).toBeTruthy();
+    expect(screen.getByText("1 not arrived")).toBeTruthy();
+    const titles = screen.getAllByRole("link").map((link) => link.querySelector("p").textContent);
+    expect(titles).toEqual(["Rent", "Salary", "Water"]);
+  });
+
+  it("marks a bill paid for the month it was due", async () => {
+    const onDone = vi.fn();
+    show(<RemindersCard onDone={onDone} reminders={[reminder()]} />);
+    await press("Mark paid");
+    expect(await lastWrite()).toEqual(
+      { method: "POST", path: "/api/recurring-expenses/4/paid/", body: { year: 2026, month: 5 } });
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+  });
+});
+
+describe("Adding an entry", () => {
+  it("sends the amount typed", async () => {
+    const onSaved = vi.fn();
+    show(<QuickAddModal isOpen onClose={() => {}} onSaved={onSaved} />);
+    type(/amount/i, "12.50");
+    await press("Add");
+    const sent = await lastWrite();
+    expect(sent.path).toBe("/api/transactions/");
+    expect(sent.body).toMatchObject({ kind: "EXPENSE", category: "Food", amount: 12.5 });
+  });
+});
+
+describe("Set balance", () => {
+  it("stores the difference and leaves the starting figure alone", async () => {
+    show(<Accounts />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Set balance" }).disabled).toBe(false));
+    await press("Set balance");
+    type(/what is in it today/i, "-25");
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Set balance" }));
+    const sent = await lastWrite();
+    expect(sent.path).toBe("/api/features/account/7/");
+    // Shown 80, bank says -25: the old correction of 5 drops by 105.
+    expect(sent.body.payload).toMatchObject({ amount: 100, adjust: -100 });
+  });
+});
+
+describe("Set up your year", () => {
+  it("counts what exists and keeps other ticks when one is added", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 29));
+    show(<Setup />);
+    expect(await screen.findByText("2 added")).toBeTruthy();
+    expect(screen.getByText("2 of 6 done")).toBeTruthy();
+    const backup = screen.getAllByRole("checkbox", { name: "Done" }).at(-1);
+    await waitFor(() => expect(backup.disabled).toBe(false));
+    fireEvent.click(backup);
+    const sent = await lastWrite();
+    expect(sent.body.payload).toEqual({ year: 2027, done: ["Review unpaid bills", "setup:backup"] });
+  });
+});
+
+describe("Monthly check-up", () => {
+  it("lists only what is not done and records the month as checked", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2027, 1, 20));
+    server.reads["/api/calendar/"] = { events: [
+      reminder({ title: "Gas", date: "2027-02-03", month: "2027-02" }),
+      reminder({ title: "Phone", status: "paid", date: "2027-02-04" }),
+    ] };
+    show(<CheckUp />);
+    expect(await screen.findByText("Gas")).toBeTruthy();
+    expect(screen.queryByText("Phone")).toBeNull();
+    const box = screen.getByRole("checkbox", { name: "I have checked February 2027" });
+    await waitFor(() => expect(box.disabled).toBe(false));
+    fireEvent.click(box);
+    const sent = await lastWrite();
+    expect(sent.body.payload.done).toEqual(["Review unpaid bills", "month:2027-02"]);
+  });
+});

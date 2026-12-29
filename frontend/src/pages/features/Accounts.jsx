@@ -8,6 +8,25 @@ import {
 } from "./shared";
 import { TransferHistory, moveMoneyForm, useTransfers } from "./transfers";
 
+// Keeps the entries, moves and starting figure as they are, and stores the
+// difference (a signed payload.adjust) so today's balance matches what the
+// bank says. Shared with the Monthly check-up page, so it lives here as an
+// exported builder rather than inside the Accounts component.
+export function balanceForm({ record, current, save, refresh }) {
+  return {
+    title: `Today's balance of ${record.payload?.name}`,
+    submitLabel: "Set balance",
+    fields: [{ key: "balance", label: record.payload?.side === "owe" ? "What you owe today" : "What is in it today",
+      type: "amount", required: true, allowNegative: true }],
+    values: { balance: current },
+    onSubmit: async (v) => {
+      const adjust = num(record.payload?.adjust) + Number(v.balance) - num(current);
+      await save(record, { ...record.payload, adjust: Math.round(adjust * 100) / 100 });
+      await refresh();
+    },
+  };
+}
+
 function History({ account, onClose }) {
   const history = useLoad(() => get(`/api/account-balances/${account.id}/history/`));
   return (
@@ -69,20 +88,8 @@ export function Accounts() {
     },
   });
 
-  // Keeps the entries, moves and starting figure as they are, and stores the
-  // difference so today's balance matches what the bank says.
-  const setBalance = (record) => setForm({
-    title: `Today's balance of ${record.payload?.name}`,
-    submitLabel: "Set balance",
-    fields: [{ key: "balance", label: record.payload?.side === "owe" ? "What you owe today" : "What is in it today",
-      type: "amount", required: true, allowNegative: true }],
-    values: { balance: balanceOf(record) },
-    onSubmit: async (v) => {
-      const adjust = num(record.payload?.adjust) + Number(v.balance) - num(balanceOf(record));
-      await save(record, { ...record.payload, adjust: Math.round(adjust * 100) / 100 });
-      await refresh();
-    },
-  });
+  const setBalance = (record) =>
+    setForm(balanceForm({ record, current: balanceOf(record), save, refresh }));
 
   const row = (record) => (
     <div key={record.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2">

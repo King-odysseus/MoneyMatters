@@ -1,5 +1,14 @@
 # Updates
 
+## 2026-12-29 - Year setup, monthly check-up, reminders, phone icon, screen tests (Windows)
+
+- Added: Set up your year page (/setup); Monthly check-up page (/checkup); Reminders at the top of Home with overdue first and counts; home-screen icon and web manifest; screen tests (`npm test` in frontend).
+- Fixed: the browser tab icon never loaded in the built app.
+- Key files: frontend/src/pages/Setup.jsx, CheckUp.jsx, features/reminders.jsx, src/screens.test.jsx, config/views.py.
+- Other OS: `npm install` (new development-only packages: vitest, jsdom, @testing-library/react and dom), `npm test`, `npm run build`, `python manage.py test`.
+- Known: `npm audit` lists advisories in the test tools (development only; fixing them needs a newer Vite) and two in react-router that predate this change.
+- Windows: tests and build pass.
+
 ## 2026-12-29 - Review fixes and on-page actions (Windows)
 
 - Fixed: custom income names could not be saved; amounts with commas were refused; fees, project stages and mortgage payments never counted as spending; account balances did not move; Recurring bills showed one year only; matured T-bills stayed in totals; typed entries did not record who added them; one-month line chart errored.

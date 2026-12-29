@@ -21,9 +21,11 @@ const Income = lazy(() => import("./pages/Income"));
 const Pots = lazy(() => import("./pages/Pots"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Settings = lazy(() => import("./pages/Settings"));
+const Setup = lazy(() => import("./pages/Setup"));
 const SignUp = lazy(() => import("./pages/SignUp"));
 const Transactions = lazy(() => import("./pages/Transactions"));
 const LiveExpenses = lazy(() => import("./pages/Transactions").then((m) => ({ default: m.LiveExpenses })));
+const CheckUp = lazy(() => import("./pages/CheckUp"));
 
 // The feature screens share one file, so they share one download.
 const feature = (name) => lazy(() => import("./pages/FeatureScreens").then((m) => ({ default: m[name] })));
@@ -110,6 +112,8 @@ export default function App() {
       <Route path="/investments" element={<RequireOnboarded><Investments /></RequireOnboarded>} />
       <Route path="/projects" element={<RequireOnboarded><Projects /></RequireOnboarded>} />
       <Route path="/fees" element={<RequireOnboarded><Fees /></RequireOnboarded>} />
+      <Route path="/setup" element={<RequireOnboarded><Setup /></RequireOnboarded>} />
+      <Route path="/checkup" element={<RequireOnboarded><CheckUp /></RequireOnboarded>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </Suspense>

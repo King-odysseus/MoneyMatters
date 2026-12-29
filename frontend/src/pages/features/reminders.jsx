@@ -1,0 +1,52 @@
+// What needs attention, shown at the top of Home as soon as the app opens.
+import { Link } from "react-router-dom";
+import { Card, CardBody, Chip } from "@heroui/react";
+import { currency } from "../../api";
+import { EventAction } from "./eventActions";
+import { shortDate } from "./shared";
+
+const STATUS_CHIP = { overdue: ["danger", "Overdue"], due: ["warning", "Due soon"], expected: ["primary", "Expected"] };
+
+// Money that has not come in is chased differently from money still to be paid,
+// so it is never counted as an overdue bill.
+const isLateIncome = (r) => r.type === "income" && r.status === "overdue";
+const URGENCY = { overdue: 0, due: 1, expected: 2 };
+
+export function RemindersCard({ reminders, onDone, onError, error }) {
+  const sorted = [...reminders].sort((a, b) =>
+    (URGENCY[a.status] ?? 3) - (URGENCY[b.status] ?? 3) || a.date.localeCompare(b.date));
+  const overdue = reminders.filter((r) => r.status === "overdue" && !isLateIncome(r)).length;
+  const dueSoon = reminders.filter((r) => r.status === "due").length;
+  const notArrived = reminders.filter(isLateIncome).length;
+
+  return (
+    <Card shadow="md" radius="lg" className="mb-4">
+      <CardBody className="gap-1 p-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-lg font-bold">Reminders</h2>
+          {overdue > 0 && <Chip size="sm" color="danger">{overdue} overdue</Chip>}
+          {dueSoon > 0 && <Chip size="sm" color="warning">{dueSoon} due this week</Chip>}
+          {notArrived > 0 && <Chip size="sm" variant="flat" color="danger">{notArrived} not arrived</Chip>}
+        </div>
+        {sorted.length === 0 && (
+          <p className="text-sm text-default-500">Nothing overdue or due in the next 7 days.</p>
+        )}
+        {sorted.map((r, i) => {
+          const [color, label] = STATUS_CHIP[r.status] || ["default", r.status];
+          return (
+            <div key={`${r.type}-${r.date}-${i}`} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
+              <Link to={r.link || "/calendar"} className="min-w-32 flex-1 text-foreground no-underline">
+                <p className="text-sm font-semibold">{r.title}</p>
+                <p className="text-xs text-default-500">{shortDate(r.date)}</p>
+              </Link>
+              <Chip size="sm" variant="flat" color={color}>{isLateIncome(r) ? "Not arrived" : label}</Chip>
+              {r.amount != null && <span className="font-bold tabular-nums">{currency(r.amount, r.currency)}</span>}
+              <EventAction event={r} onDone={onDone} onError={onError} />
+            </div>
+          );
+        })}
+        {error && <p className="text-sm text-danger" role="alert">{error}</p>}
+      </CardBody>
+    </Card>
+  );
+}

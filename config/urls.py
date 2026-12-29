@@ -31,6 +31,8 @@ urlpatterns = [
     path('api/', include('ledger.urls')),
     # Built SPA assets (hashed .js/.css) served from frontend/dist/assets.
     path('assets/<path:name>', config_views.spa_asset, name='spa-asset'),
+    *[path(name, config_views.spa_root_file, {"name": name})
+      for name in config_views.ROOT_FILES],
     # Catch-all last: every route Django does not own belongs to the SPA.
     # The root path ('') does not match <path:route>, so it needs its own entry.
     path('', config_views.spa_index, name='spa-root'),
