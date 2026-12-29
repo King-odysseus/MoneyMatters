@@ -90,6 +90,7 @@ export function Accounts() {
         <p className="text-sm font-semibold">{record.payload?.name}</p>
         <p className="text-xs text-default-500">
           Started at {currency(record.payload?.amount)}
+          {num(record.payload?.adjust) ? `; corrected by ${currency(record.payload.adjust)}` : ""}
           {record.payload?.note ? `; ${record.payload.note}` : ""}
         </p>
       </div>
