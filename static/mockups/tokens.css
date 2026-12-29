@@ -129,20 +129,24 @@ a:hover { text-decoration: underline; }
   top: var(--sp-4);
   right: var(--sp-4);
   z-index: 50;
+  /* Circular floating icon control: equal box, no text, so it stays out of
+     the way over any page. Glass background keeps it readable over content. */
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: 999px;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
   border: 1px solid var(--border);
   background: var(--glass);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   box-shadow: var(--shadow-sm);
   color: var(--muted);
-  font-size: var(--fs-sm);
   cursor: pointer;
 }
+.theme-toggle .icon { width: 18px; height: 18px; }
 .theme-toggle:hover { color: var(--text); box-shadow: var(--shadow-md); }
 .theme-toggle:focus-visible { outline: none; box-shadow: var(--ring); }
 
@@ -302,6 +306,8 @@ a:hover { text-decoration: underline; }
   width: 72px;
   padding: var(--sp-6) var(--sp-2);
   align-items: center;
+  /* The rail holds only icons, so it must never scroll in either direction. */
+  overflow: hidden;
 }
 :root[data-collapsed="1"] .sidebar .brand {
   /* Full brand text does not fit the rail; show the "M" initial instead. */
@@ -823,3 +829,108 @@ body.v2 {
 :root[data-theme="dark"] .v2 a.btn.light { color: var(--text); }
 :root[data-theme="dark"] .v2 a.btn.soft { color: var(--primary); }
 :root[data-theme="dark"] .v2 .sidebar nav a:not(.active), :root[data-theme="dark"] .v2 .tabbar a:not(.active) { color: var(--muted); }
+
+/* ---------- Redesign v2: sidebar polish, expenses, year grid, extra modules ---------- */
+.v2 .sidebar { width: 252px; padding: var(--sp-5) var(--sp-3); gap: var(--sp-3); transition: width 0.2s ease; }
+.v2 .brand { display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-2) var(--sp-2); margin: 0; font-weight: 700; }
+.v2 .brand .logo { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 12px; background: var(--primary); color: var(--contrast); font-size: var(--fs-md, 1rem); }
+.v2 .brand .brand-text { color: var(--text); white-space: nowrap; }
+.v2 .brand .brand-text b { color: var(--primary); font-weight: 700; }
+.v2 .sidebar nav { gap: var(--sp-4); overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
+.v2 .nav-group { display: grid; gap: 2px; }
+.v2 .nav-group-title { padding: 0 var(--sp-3) var(--sp-1); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); opacity: 0.75; }
+.v2 .sidebar nav a { padding: var(--sp-2) var(--sp-3); border-radius: 12px; gap: var(--sp-3); position: relative; }
+.v2 .sidebar nav a .icon { width: 20px; height: 20px; }
+.v2 .sidebar nav a:hover { background: var(--surface-2); }
+.v2 .sidebar nav a.active { font-weight: 600; }
+.v2 .sidebar .user-chip { border: none; background: var(--surface-2); border-radius: 16px; }
+.v2 .sidebar-footer { margin-top: auto; }
+.v2 .sidebar-toggle { background: var(--surface-2); border: none; width: 34px; height: 34px; }
+/* Collapsed rail: icons only, group titles become thin dividers, name shows as a tooltip. */
+:root[data-collapsed="1"] .v2 .sidebar { width: 76px; padding: var(--sp-5) var(--sp-2); align-items: stretch; overflow: visible; }
+:root[data-collapsed="1"] .v2 .sidebar .brand { justify-content: center; padding: 0; }
+:root[data-collapsed="1"] .v2 .sidebar .brand .logo { display: inline-flex; }
+:root[data-collapsed="1"] .v2 .sidebar .brand .brand-text { display: none; }
+:root[data-collapsed="1"] .v2 .nav-group-title { display: block; height: 1px; padding: 0; margin: 0 var(--sp-3); font-size: 0; background: var(--surface-2); }
+:root[data-collapsed="1"] .v2 .nav-group:first-child .nav-group-title { display: none; }
+:root[data-collapsed="1"] .v2 .sidebar nav a { justify-content: center; padding: var(--sp-3) 0; }
+:root[data-collapsed="1"] .v2 .sidebar nav a:hover::after { content: attr(title); position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%); padding: var(--sp-1) var(--sp-3); border-radius: 8px; background: var(--text); color: var(--bg); font-size: var(--fs-xs); white-space: nowrap; z-index: 50; pointer-events: none; }
+:root[data-collapsed="1"] .v2 .sidebar .user-chip { background: none; padding: 0; }
+:root[data-collapsed="1"] .v2 .sidebar .user-chip .user-email { display: none; }
+:root[data-collapsed="1"] .v2 .sidebar-footer { align-items: center; }
+.v2 .sidebar nav a.active::before { display: block; content: ""; position: absolute; left: -12px; top: 22%; bottom: 22%; width: 4px; border-radius: 0 4px 4px 0; background: var(--primary); margin: 0; height: auto; }
+.v2 .tabbar a { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.v2 .tabbar a .icon { width: 20px; height: 20px; }
+
+/* Expenses: record on the left, month summary on the right */
+.v2 .cat-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.v2 .cat-chips .btn { cursor: pointer; border: none; font-family: inherit; }
+.v2 .day-label { padding: var(--sp-3) var(--sp-3) var(--sp-1); font-size: var(--fs-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.v2 .tag-row { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.v2 .num { text-align: right; font-variant-numeric: tabular-nums; }
+.v2 .pos { color: var(--green); }
+/* Recurring year grid: a spreadsheet-like table, one row per bill and a total row */
+.v2 .grid-year { width: 100%; border-collapse: separate; border-spacing: 0 4px; font-size: var(--fs-sm); }
+.v2 .grid-year th { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; text-align: right; padding: var(--sp-2); }
+.v2 .grid-year th:first-child, .v2 .grid-year td:first-child { text-align: left; position: sticky; left: 0; background: var(--surface); z-index: 1; }
+.v2 .grid-year td { padding: var(--sp-1) 2px; text-align: right; }
+.v2 .grid-year td.cell { padding: 2px; }
+.v2 .grid-year .month { width: 100%; padding: var(--sp-2) 0; }
+.v2 .grid-year tr.total td { font-weight: 700; padding-top: var(--sp-3); }
+.v2 .grid-year tbody tr:nth-child(odd) td { background: none; }
+.v2 .grid-year tbody tr:nth-child(odd) td:first-child { background: var(--surface); }
+.v2 .stat-row { display: flex; gap: var(--sp-6); flex-wrap: wrap; }
+.v2 .kv { display: grid; gap: 2px; }
+:root[data-collapsed="1"] .v2 .sidebar nav { overflow: visible; }
+
+/* Recurring grid cells: a switch for on/off with the month's own amount beneath it */
+.v2 .grid-year td.cell { text-align: center; min-width: 64px; }
+.v2 .grid-year td.cell .toggle { display: block; margin: 0 auto var(--sp-1); cursor: pointer; background: var(--surface-2); border: none; }
+.v2 .grid-year td.cell .toggle.on { background: var(--primary); }
+.v2 .grid-year td.cell .toggle:focus-visible { outline: none; box-shadow: var(--ring); }
+.v2 .amt-btn { border: none; background: none; font: inherit; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--text); padding: 2px var(--sp-2); border-radius: var(--radius-full); cursor: pointer; }
+.v2 .amt-btn:hover { background: var(--primary-soft); color: var(--primary); }
+.v2 .amt-btn.off { color: var(--muted); text-decoration: line-through; }
+/* Amount editor: choose whether a price change is a one-off or carries forward */
+.v2 .editor { margin-top: var(--sp-4); padding: var(--sp-4); border-radius: var(--radius-lg); background: var(--surface-2); max-width: 520px; }
+.v2 .editor .field input { background: var(--surface); }
+.v2 .scope { border: none; display: grid; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.v2 .scope label { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-sm); cursor: pointer; }
+.v2 .scope input { width: auto; margin-top: 3px; accent-color: var(--primary); }
+
+/* ---------- Redesign v2: tables ----------
+   Calm, airy tables: no zebra stripes, faint dividers, a rounded hover row and
+   a quiet header. The year grid (.grid-year) keeps its own rules above. */
+.v2 table:not(.grid-year) { border-collapse: separate; border-spacing: 0; }
+.v2 table:not(.grid-year) th {
+  padding: var(--sp-3) var(--sp-4);
+  font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--muted); background: none; border: none; white-space: nowrap;
+  box-shadow: inset 0 -2px 0 var(--surface-2);
+}
+.v2 table:not(.grid-year) td {
+  padding: var(--sp-4); background: none; border: none; border-radius: 0;
+  font-variant-numeric: tabular-nums; vertical-align: middle;
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--muted) 16%, transparent);
+}
+.v2 table:not(.grid-year) tbody tr:nth-child(odd) td { background: none; }
+.v2 table:not(.grid-year) tbody tr:last-child td { box-shadow: none; }
+.v2 table:not(.grid-year) tbody tr { transition: background 0.12s ease; }
+.v2 table:not(.grid-year) tbody tr:hover td { background: var(--surface-2); }
+.v2 table:not(.grid-year) tbody tr:hover td:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.v2 table:not(.grid-year) tbody tr:hover td:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.v2 table:not(.grid-year) td:first-child { font-weight: 600; }
+.v2 table:not(.grid-year) th.num, .v2 table:not(.grid-year) td.num { text-align: right; }
+/* Totals row: the final line of the year ledger reads as a summary pill */
+.v2 #ledger tr:last-child td { background: var(--primary-soft); color: var(--primary); font-weight: 700; box-shadow: none; }
+.v2 #ledger tr:last-child td:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.v2 #ledger tr:last-child td:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.v2 #ledger tr:last-child td.positive { color: var(--primary); }
+.v2 #ledger tr:last-child:hover td { background: var(--primary-soft); }
+/* Recurring grid: lighter header and total row to match */
+.v2 .grid-year th { text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px; font-weight: 700; }
+.v2 .grid-year tr.total td { box-shadow: inset 0 2px 0 var(--surface-2); }
+.v2 .table-scroll { padding: 0 var(--sp-1); }
+.v2 table:not(.grid-year) tbody td:first-child, .v2 table:not(.grid-year) tbody td:last-child { border-radius: 0; }
+.v2 table:not(.grid-year) tbody tr:hover td:first-child, .v2 #ledger tr:last-child td:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.v2 table:not(.grid-year) tbody tr:hover td:last-child, .v2 #ledger tr:last-child td:last-child { border-radius: 0 var(--radius) var(--radius) 0; }

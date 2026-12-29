@@ -1,5 +1,84 @@
 # Updates
 
+## 2026-12-26 - Configure pot savings goals (Windows)
+
+- Pots can store an optional target amount in household currency and target date. The Pots and goals screen can edit these and displays progress against the live balance.
+- Other OS: apply ledger migration 0009, run backend tests and rebuild the frontend.
+
+## 2026-12-26 - Compact display controls and challenge configuration (Windows)
+
+- Shell.jsx and tailwind.css: saved display size from 85% to 120%, default 95%, and hover-only table scrollbars.
+- Expenses.jsx: label recurring expense creation clearly and style the scrolling container.
+- Transactions.jsx: compact entry fields and currency selection for expenses and transactions.
+- FeatureScreens.jsx and ledger/api.py: configurable weekly challenge increment, persisted per participant with existing ticks protected in the interface.
+- Other OS: run the frontend build and backend tests. No new migration is needed for the challenge configuration. Apply pending ledger migrations 0006 through 0008 if needed.
+
+## 2026-12-26 - Live one-off Expenses page at /expenses
+
+Frontend:
+- New `LiveExpenses` screen (exported from `pages/Transactions.jsx`, routed at
+  `/expenses` in `App.jsx`) built on the existing transaction API: a quick-add
+  form with name, type (EXPENSE or POT_EXPENSE only), date, category, amount,
+  currency, pot (required for pot kinds) and notes, plus a selected-month
+  table with previous/next month navigation, a "This month" shortcut and
+  client-side pagination (10 rows per screen).
+- The month view fetches `?month=YYYY-MM&kind=EXPENSE` and
+  `?month=YYYY-MM&kind=POT_EXPENSE` as two fully paginated lists (the kind
+  filter takes one kind at a time) and merges them, newest first; a stale
+  fetch can never overwrite a newer month's rows.
+- Adding or editing an expense whose date falls in another month jumps the
+  view to that month (and refetches); otherwise the row updates in place.
+  Viewers keep read-only behaviour: no form, no edit or delete controls, but
+  month navigation and filtering still work. Loading, empty ("No expenses
+  recorded for <month>") and error states are all handled.
+- The transaction entry form (both `/transactions` and `/expenses`) now has an
+  optional Name field (max 80 chars) that round-trips through the API's new
+  `name` field; the `/transactions` table gained a NAME column and search
+  covers names too. `/bills` is unchanged: the recurring-expense screen
+  (`pages/Expenses.jsx`) still owns it.
+- Tables now tag their HeroUI wrapper with the existing `table-scroll` class,
+  so their scrollbars are thin and transparent until hovered or focused in
+  both live themes, matching the sidebar (`mm-scroll`). No new CSS or
+  dependencies.
+
+Action for the other OS: `npm run build` in frontend/.
+
+## 2026-12-26 - Named one-off expenses: transaction name, month and kind filters
+
+Backend:
+- Transaction gains an optional `name` (max 80 chars, blank by default):
+  migration 0008_transaction_name adds the column with an empty-string
+  default, so every row recorded before it stays valid unchanged and the
+  serializer simply omits it from older payloads' perspective. The name is
+  free text; `category` remains the grouping key and no aggregation reads
+  the new column, so month totals, dashboard figures and category sums
+  still count each transaction exactly once.
+- GET /api/transactions/ accepts optional `month=YYYY-MM` (and/or
+  `year=YYYY`) and `kind=<one of the six kinds>` query parameters. The
+  filters are applied to the queryset before pagination, so they hold on
+  every page of a paginated list and stay scoped to the caller's household;
+  invalid month, year or kind values return 400.
+- ledger/tests.py: NamedExpenseTests covers name persistence and
+  backwards compatibility, editing/clearing a name, household scoping and
+  validation of the month/kind filters, the month filter holding across
+  every page of a filtered list (51 matching rows span two pages at
+  PAGE_SIZE 50; a page past the end is still a 404, as DRF pagination
+  always reports), named expenses counting once in /api/ledger/ and
+  /api/dashboard/, and viewers being read-only but able to filter.
+
+Action for the other OS: run `python manage.py migrate ledger` then
+`python -m pytest`.
+
+## 2026-12-26 - Persist savings challenge ticks (Windows)
+
+Backend and frontend:
+- Added the `challenge` FeatureRecord kind, migration and strict payload
+  validation for per-person weeks 1 through 52.
+- Savings challenge ticks now load and persist through the shared feature
+  record API; viewers remain read-only.
+
+Action for the other OS: run `python -m pytest` and `npm run build`.
+
 ## 2026-12-26 - Refine feature screens to match mockup structure (Windows)
 
 Frontend (React, frontend/):

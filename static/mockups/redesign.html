@@ -10,8 +10,9 @@
 <body class="v2">
 <div class="shell">
 <aside class="sidebar">
-  <div class="brand">Money<span>Matters</span></div>
-  <nav id="nav"></nav>
+  <div class="brand"><span class="logo" aria-hidden="true">M</span><span class="brand-text">Money<b>Matters</b></span></div>
+  <nav id="nav" aria-label="Main"></nav>
+  <div class="user-chip"><strong><span class="avatar">SA</span><span class="nav-label">Sam</span></strong><span class="user-email nav-label">Sample Home, Admin</span></div>
 </aside>
 <main>
 
@@ -36,7 +37,7 @@
 </section>
 
 <section data-screen="bills" data-title="Bills">
-  <div class="page-head"><div><h1>Bills</h1><p class="sub">Everything that repeats, what is due and what is paid.</p></div><a class="btn" href="#bill-edit">+ New bill</a></div>
+  <div class="page-head"><div><h1>Recurring bills</h1><p class="sub">Everything that repeats. Switch a month on or off, like the sheet, and see what is due.</p></div><div class="row"><a class="btn light" href="#expenses">Record an expense</a><a class="btn" href="#bill-edit">+ New bill</a></div></div>
   <div class="grid g4">
     <div class="card"><div class="muted">This month</div><div class="mid">&pound;1,948</div></div>
     <div class="card"><div class="muted">Paid</div><div class="mid positive">&pound;1,418</div></div>
@@ -52,7 +53,18 @@
     <div class="card"><div class="row between"><h2>Still to pay</h2><span class="badge warn">4 due</span></div><ul class="list" data-bills="due"></ul></div>
     <div class="card"><div class="row between"><h2>Paid</h2><span class="badge success">4 done</span></div><ul class="list" data-bills="paid"></ul></div>
   </div>
-  <div data-panel="bill:year" class="card mb" hidden><p class="muted mb">Tap a month to skip it, for example childcare in the holidays.</p><div id="year"></div></div>
+  <div data-panel="bill:year" class="card mb" hidden><p class="muted mb">Use a switch to skip a month, for example childcare in the holidays. Tap an amount to change it. Totals update along the bottom.</p><div class="table-scroll"><table class="grid-year" id="year"></table></div>
+    <div class="editor" id="amt-editor" hidden>
+      <h2 id="ed-title">Change amount</h2>
+      <p class="muted mb" id="ed-note"></p>
+      <div class="field"><label for="ed-amt">New amount</label><input id="ed-amt" inputmode="decimal"></div>
+      <fieldset class="scope"><legend class="muted">Apply it to</legend>
+        <label><input type="radio" name="scope" value="coming" checked> This month and all coming months <span class="muted">(use this when the price has changed)</span></label>
+        <label><input type="radio" name="scope" value="one"> This month only <span class="muted">(a one-off, like a late fee)</span></label>
+      </fieldset>
+      <p class="muted mb" id="ed-keep"></p>
+      <div class="row"><button class="btn" id="ed-apply">Apply</button><button class="btn light" id="ed-cancel">Cancel</button></div>
+    </div></div>
 </section>
 
 <section data-screen="bill-edit" data-title="Edit bill">
@@ -94,6 +106,70 @@
     <tr><td>20 Dec</td><td>STREAMBOX</td><td><span class="badge info">Bills</span></td><td><span class="badge warn">Matches a bill</span></td><td class="num">&pound;18.00</td></tr>
     <tr><td>18 Dec</td><td>CITY PARKING</td><td><span class="badge info">Transport</span></td><td><span class="badge success">New</span></td><td class="num">&pound;6.50</td></tr></tbody></table></div>
   <div class="row"><a class="btn" href="#transactions">Add 21 entries</a><a class="btn light" href="#transactions">Cancel</a></div>
+</section>
+
+<section data-screen="expenses" data-title="Expenses">
+  <div class="page-head"><div><h1>Expenses</h1><p class="sub">Record what you spend, get refunds back and move money to pots. Bills that repeat live under Recurring bills.</p></div><div class="row"><div class="tabs"><button class="tab">November</button><button class="tab active">December</button></div><a class="btn light" href="#import">Import statement</a></div></div>
+  <div class="grid g4">
+    <div class="card"><div class="muted">Spent this month</div><div class="mid">&pound;2,030</div></div>
+    <div class="card"><div class="muted">Refunds</div><div class="mid positive">&pound;64</div></div>
+    <div class="card"><div class="muted">Moved to pots</div><div class="mid">&pound;400</div></div>
+    <div class="card"><div class="muted">Of which recurring</div><div class="mid">&pound;1,418</div></div>
+  </div>
+  <div class="grid main-side">
+    <div class="stack">
+      <div class="card"><h2>Record an expense</h2>
+        <div class="tabs mb"><button class="tab active">Expense</button><button class="tab">Refund</button><button class="tab">Pot transfer</button><button class="tab">Interest</button></div>
+        <div class="grid g2"><div class="field"><label for="ea">Amount</label><input id="ea" value="42.00"></div><div class="field"><label for="ed">Date</label><input id="ed" type="date" value="2026-12-25"></div></div>
+        <div class="cat-chips"><button class="btn soft small">Food</button><button class="btn light small">Transport</button><button class="btn light small">Fun</button><button class="btn light small">Home</button><button class="btn light small">Health</button><button class="btn light small">Other</button></div>
+        <div class="grid g2"><div class="field"><label for="ew">Who paid</label><select id="ew"><option>Sam</option><option>Alex</option><option>Joint</option></select></div><div class="field"><label for="ef">Paid from</label><select id="ef"><option>Current account</option><option>Credit card</option><option>Cash</option></select></div></div>
+        <div class="field"><label for="en">Note</label><input id="en" placeholder="Optional"></div>
+        <div class="row between"><label class="row"><span class="toggle" role="switch" aria-checked="false" tabindex="0"></span><span class="muted">Make it a recurring bill</span></label><div class="row"><a class="btn" href="#expenses">Save</a><a class="btn light" href="#expenses">Save and add another</a></div></div>
+      </div>
+      <div class="card"><div class="row between"><h2>December</h2><span class="muted">Newest first</span></div>
+        <div class="day-label">Today</div><ul class="list" data-ex="today"></ul>
+        <div class="day-label">22 December</div><ul class="list" data-ex="earlier"></ul></div>
+    </div>
+    <div class="stack">
+      <div class="card"><h2>By category</h2><div data-budgets></div></div>
+      <div class="card"><h2>Recurring this month</h2><p class="muted mb">4 of 8 paid, &pound;530 still to come.</p><div class="meter good"><i data-w="73"></i></div><a class="btn soft small" href="#bills">Open recurring bills</a></div>
+    </div>
+  </div>
+</section>
+
+<section data-screen="challenge" data-title="Savings challenge">
+  <div class="page-head"><div><h1>Savings challenge</h1><p class="sub">A small amount each week, one tick at a time.</p></div><div class="tabs"><button class="tab active">Sam</button><button class="tab">Alex</button></div></div>
+  <div class="grid g3"><div class="card hero"><div class="muted">Saved so far</div><div class="big">&pound;1,378</div></div><div class="card"><div class="muted">Week</div><div class="mid">52 of 52</div></div><div class="card"><div class="muted">Next payment</div><div class="mid">&pound;52</div></div></div>
+  <div class="card"><h2>Weeks</h2><div class="months" id="weeks"></div></div>
+</section>
+
+<section data-screen="tbills" data-title="T-Bills">
+  <div class="page-head"><div><h1>Treasury bills</h1><p class="sub">Each purchase, its maturity and what it returns, in the currency it was bought in.</p></div><button class="btn">+ Log a purchase</button></div>
+  <div class="grid g3"><div class="card"><div class="muted">Invested</div><div class="mid">&pound;12,400</div></div><div class="card"><div class="muted">Expected return</div><div class="mid positive">&pound;560</div></div><div class="card"><div class="muted">Next maturity</div><div class="mid">14 Jan</div></div></div>
+  <div class="card table-scroll"><table><thead><tr><th>Bought</th><th>Matures</th><th>Currency</th><th>Status</th><th class="num">Amount</th><th class="num">Return</th></tr></thead><tbody>
+    <tr><td>14 Oct</td><td>14 Jan</td><td>NGN</td><td><span class="badge warn">Active</span></td><td class="num">&pound;4,000</td><td class="num">&pound;180</td></tr>
+    <tr><td>02 Sep</td><td>02 Dec</td><td>NGN</td><td><span class="badge success">Matured</span></td><td class="num">&pound;3,400</td><td class="num">&pound;150</td></tr>
+    <tr><td>20 Jul</td><td>20 Oct</td><td>USD</td><td><span class="badge success">Matured</span></td><td class="num">&pound;5,000</td><td class="num">&pound;230</td></tr></tbody></table></div>
+</section>
+
+<section data-screen="invest" data-title="Investments">
+  <div class="page-head"><div><h1>Investments</h1><p class="sub">Plans, ideas and what the savings account earned.</p></div><button class="btn">+ Add</button></div>
+  <div class="tabs" data-tabs="inv"><button class="tab active" data-tab="road">Roadmap</button><button class="tab" data-tab="pipe">Pipeline</button><button class="tab" data-tab="ret">Returns</button></div>
+  <div data-panel="inv:road" class="card"><ul class="list">
+    <li class="item"><span class="dot c-green">FD</span><span><strong>Fixed deposit</strong><span class="muted">Done, October</span></span><span class="amt">&pound;5,000</span><span class="badge success">Completed</span></li>
+    <li class="item"><span class="dot">IS</span><span><strong>Stocks and shares ISA</strong><span class="muted">Planned for March</span></span><span class="amt">&pound;3,000</span><span class="badge info">Planned</span></li></ul></div>
+  <div data-panel="inv:pipe" class="card" hidden><ul class="list">
+    <li class="item"><span class="dot c-amber">LD</span><span><strong>Land plot</strong><span class="muted">Priority high, estimate</span></span><span class="amt">&pound;18,000</span><span class="badge warn">Idea</span></li>
+    <li class="item"><span class="dot c-violet">ST</span><span><strong>Start-up stake</strong><span class="muted">Priority low</span></span><span class="amt">&pound;2,500</span><span class="badge info">Idea</span></li></ul></div>
+  <div data-panel="inv:ret" class="card" hidden><div class="table-scroll"><table><thead><tr><th>Month</th><th>Account</th><th class="num">Interest</th></tr></thead><tbody><tr><td>Nov</td><td>Savings account</td><td class="num positive">&pound;21.40</td></tr><tr><td>Oct</td><td>Savings account</td><td class="num positive">&pound;20.90</td></tr><tr><td>Sep</td><td>Savings account</td><td class="num positive">&pound;20.10</td></tr></tbody></table></div></div>
+</section>
+
+<section data-screen="property" data-title="Property projects">
+  <div class="page-head"><div><h1>Property projects</h1><p class="sub">Instalment plans and every payment made against them.</p></div><button class="btn">+ New project</button></div>
+  <div class="grid g2">
+    <div class="card"><div class="row between"><h2>Plot, Phase 2</h2><span class="badge warn">3 left</span></div><div class="muted">&pound;9,000 of &pound;15,000 paid</div><div class="meter good"><i data-w="60"></i></div><p class="muted mb">Next instalment &pound;2,000 on 15 January.</p><div class="row"><button class="btn soft small">Log a payment</button><button class="btn light small">Schedule</button></div></div>
+    <div class="card"><div class="row between"><h2>Flat deposit</h2><span class="badge success">On track</span></div><div class="muted">&pound;4,500 of &pound;12,000 paid</div><div class="meter"><i data-w="38"></i></div><p class="muted mb">Next instalment &pound;1,500 on 1 February.</p><div class="row"><button class="btn soft small">Log a payment</button><button class="btn light small">Schedule</button></div></div>
+  </div>
 </section>
 
 <section data-screen="accounts" data-title="Accounts">
@@ -174,12 +250,37 @@
       '</strong><span class="muted">' + sub + '</span></span><span class="amt">' + amount + "</span>" + (extra || "<span></span>") + "</li>";
   };
 
-  var menu = [["home", "Home"], ["transactions", "Transactions"], ["bills", "Bills"], ["accounts", "Accounts"], ["pots", "Pots and goals"],
-    ["budgets", "Budgets"], ["ledger", "Ledger"], ["mortgage", "Mortgage"], ["assistant", "Assistant"], ["settings", "Settings"],
-    ["setup", "First setup"], ["signin", "Sign in"]];
-  var link = function (m) { return '<a href="#' + m[0] + '"><span class="nav-label">' + m[1] + "</span></a>"; };
-  document.getElementById("nav").innerHTML = menu.map(link).join("");
-  document.getElementById("tabbar").innerHTML = [["home", "Home"], ["transactions", "Activity"], ["add", "+ Add"], ["bills", "Bills"], ["settings", "More"]].map(link).join("");
+  var ic = function (d) { return '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>"; };
+  var icons = {
+    home: ic('<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>'),
+    transactions: ic('<path d="M7 4v14"/><path d="M3 14l4 4 4-4"/><path d="M17 20V6"/><path d="M13 10l4-4 4 4"/>'),
+    expenses: ic('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M7 15h3"/>'),
+    bills: ic('<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>'),
+    budgets: ic('<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 4"/>'),
+    pots: ic('<path d="M5 9h14l-1 11H6z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/>'),
+    accounts: ic('<path d="M3 10l9-6 9 6"/><path d="M5 10v8M10 10v8M14 10v8M19 10v8"/><path d="M3 20h18"/>'),
+    mortgage: ic('<path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/>'),
+    tbills: ic('<path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l4-4 3 3 5-6"/>'),
+    invest: ic('<path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/>'),
+    property: ic('<rect x="4" y="3" width="10" height="18"/><path d="M14 9h6v12h-6"/><path d="M8 7h2M8 11h2M8 15h2"/>'),
+    challenge: ic('<path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/>'),
+    ledger: ic('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'),
+    assistant: ic('<path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.5A8 8 0 1 1 21 12z"/>'),
+    settings: ic('<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14 3h-4l-.6 2.7a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2L10 21h4l.6-2.7a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/>'),
+    more: ic('<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'),
+    add: ic('<path d="M12 5v14M5 12h14"/>')
+  };
+  var menu = [
+    ["Overview", [["home", "Home"], ["transactions", "Transactions"], ["expenses", "Expenses"], ["bills", "Recurring bills"]]],
+    ["Plan", [["budgets", "Budgets"], ["pots", "Pots and goals"], ["challenge", "Savings challenge"], ["ledger", "Year ledger"]]],
+    ["Wealth", [["accounts", "Accounts"], ["mortgage", "Mortgage"], ["tbills", "T-Bills"], ["invest", "Investments"], ["property", "Property projects"]]],
+    ["System", [["assistant", "Assistant"], ["settings", "Settings"]]]
+  ];
+  var link = function (m) { return '<a href="#' + m[0] + '">' + (icons[m[0]] || "") + '<span class="nav-label">' + m[1] + "</span></a>"; };
+  document.getElementById("nav").innerHTML = menu.map(function (g) {
+    return '<div class="nav-group"><span class="nav-group-title">' + g[0] + "</span>" + g[1].map(link).join("") + "</div>";
+  }).join("");
+  document.getElementById("tabbar").innerHTML = [["home", "Home"], ["expenses", "Expenses"], ["add", "Add"], ["bills", "Bills"], ["settings", "More"]].map(link).join("");
 
   var bills = [["Energy", "Due 26 Dec, Sam", 140, "c-amber"], ["Phone", "Due 28 Dec, Alex", 28, "c-violet"], ["Car insurance", "Due 29 Dec, Joint", 42, ""], ["Childcare", "Due 30 Dec, Joint", 320, "c-red"]];
   var paid = [["Rent or mortgage", "Paid 1 Dec, Joint", 1200], ["Council tax", "Paid 3 Dec, Joint", 165], ["Internet", "Paid 12 Dec, Sam", 35], ["Streaming", "Paid 20 Dec, Alex", 18]];
@@ -187,12 +288,57 @@
   fill('[data-bills="paid"]', paid.map(function (b) { return item("c-green", b[0], b[1], pounds(b[2]), '<span class="badge success">Paid</span>'); }).join(""));
 
   var months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
-  fill("#year", bills.concat(paid).map(function (b) {
-    return '<div class="bill-year"><strong>' + b[0] + '</strong><div class="months">' + months.map(function (m, i) {
-      var on = !(b[0] === "Childcare" && i === 7);
-      return '<button class="month" aria-pressed="' + on + '" aria-label="' + b[0] + " " + m + '">' + m + "</button>";
-    }).join("") + "</div></div>";
-  }).join(""));
+  var allBills = bills.concat(paid);
+  /* Every bill keeps its own amount and on/off flag per month, so changing one month never rewrites another. */
+  var billRows = allBills.map(function (b) {
+    var amts = months.map(function (m, i) { return b[0] === "Energy" && i < 9 ? 125 : b[2]; });
+    return { name: b[0], amt: amts, on: months.map(function (m, i) { return !(b[0] === "Childcare" && i === 7); }) };
+  });
+  var editing = null;
+  var renderYear = function () {
+    fill("#year", "<thead><tr><th>Bill</th>" + months.map(function (m) { return "<th>" + m + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      billRows.map(function (r, ri) {
+        return "<tr><td><strong>" + r.name + "</strong></td>" + months.map(function (m, mi) {
+          return '<td class="cell"><span class="toggle' + (r.on[mi] ? " on" : "") + '" role="switch" tabindex="0" aria-checked="' + r.on[mi] + '" data-r="' + ri + '" data-m="' + mi + '" aria-label="' + r.name + " " + m + '"></span>' +
+            '<button class="amt-btn' + (r.on[mi] ? "" : " off") + '" data-edit data-r="' + ri + '" data-m="' + mi + '" aria-label="Change ' + r.name + " amount from " + m + '">' + r.amt[mi].toLocaleString("en-GB") + "</button></td>";
+        }).join("") + "</tr>";
+      }).join("") + '<tr class="total"><td>Total</td>' + months.map(function (m, mi) {
+        var sum = 0; billRows.forEach(function (r) { if (r.on[mi]) sum += r.amt[mi]; });
+        return "<td>" + pounds(sum) + "</td>";
+      }).join("") + "</tr></tbody>");
+  };
+  renderYear();
+  var closeEditor = function () { editing = null; document.getElementById("amt-editor").hidden = true; };
+  var openEditor = function (ri, mi) {
+    editing = { r: ri, m: mi };
+    var r = billRows[ri];
+    document.getElementById("ed-title").textContent = "Change " + r.name;
+    document.getElementById("ed-note").textContent = "Now " + pounds(r.amt[mi]) + " in " + months[mi] + ".";
+    document.getElementById("ed-amt").value = r.amt[mi];
+    document.getElementById("ed-keep").textContent = mi === 0 ? "Nothing comes before January, so no earlier month is affected." : "January to " + months[mi - 1] + " keep the amounts they have now. Only " + months[mi] + (mi < 11 ? " onwards" : "") + " can change.";
+    document.querySelector('input[name="scope"][value="coming"]').checked = true;
+    document.getElementById("amt-editor").hidden = false;
+    document.getElementById("ed-amt").focus();
+  };
+  var applyEditor = function () {
+    var value = Number(document.getElementById("ed-amt").value);
+    if (!editing || !isFinite(value) || value < 0) { document.getElementById("ed-amt").focus(); return; }
+    var scope = document.querySelector('input[name="scope"]:checked').value;
+    var last = scope === "one" ? editing.m : 11;
+    for (var i = editing.m; i <= last; i++) billRows[editing.r].amt[i] = value;
+    closeEditor();
+    renderYear();
+  };
+  document.getElementById("ed-apply").addEventListener("click", applyEditor);
+  document.getElementById("ed-cancel").addEventListener("click", closeEditor);
+  document.addEventListener("keydown", function (e) {
+    var t = e.target;
+    if ((e.key === "Enter" || e.key === " ") && t.classList && t.classList.contains("toggle")) { e.preventDefault(); t.click(); }
+    if (e.key === "Escape") closeEditor();
+  });
+  fill('[data-ex="today"]', item("c-amber", "Greenway Stores", "Food, Sam, Current account", "-\u00a342"));
+  fill('[data-ex="earlier"]', item("c-green", "Shoe refund", "Refund, Alex", '<span class="positive">+\u00a364</span>') + item("", "City Parking", "Transport, Sam", "-\u00a37") + item("c-violet", "Move to Holiday pot", "Pot transfer, Joint", "\u00a3200"));
+  fill("#weeks", Array.apply(null, Array(52)).map(function (x, i) { return '<button class="month" aria-pressed="' + (i < 47) + '" aria-label="Week ' + (i + 1) + '">' + (i + 1) + "</button>"; }).join(""));
 
   var budgets = [["Food", 386, 450], ["Transport", 96, 150], ["Fun", 130, 100], ["Health", 0, 60]];
   fill("[data-budgets]", budgets.map(function (b) {
@@ -223,7 +369,11 @@
     var t = e.target.closest("button, .toggle");
     if (!t) return;
     if (t.classList.contains("month")) t.setAttribute("aria-pressed", t.getAttribute("aria-pressed") !== "true");
-    if (t.classList.contains("toggle")) t.setAttribute("aria-checked", t.classList.toggle("on"));
+    if (t.classList.contains("toggle")) {
+      t.setAttribute("aria-checked", t.classList.toggle("on"));
+      if (t.dataset.r) { billRows[t.dataset.r].on[t.dataset.m] = t.classList.contains("on"); renderYear(); }
+    }
+    if (t.hasAttribute("data-edit")) openEditor(Number(t.dataset.r), Number(t.dataset.m));
     if (t.hasAttribute("data-pay")) { t.textContent = "Paid"; t.disabled = true; }
     if (t.classList.contains("tab")) {
       var group = t.parentNode;

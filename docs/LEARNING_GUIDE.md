@@ -2952,3 +2952,40 @@ The publish validation was then repeated with the project virtual-environment in
 - `git diff --check` passed; line-ending notices were warnings rather than whitespace errors.
 
 An unrelated zero-byte file named `check`, created earlier when `code manage.py check` treated `check` as a filename, was inspected and deliberately excluded from the publish scope. It was not deleted silently. The intended checkpoint remains the admin registration, five model tests, middleware class, two passing middleware tests, status, and teaching/learning documentation.
+
+## Hint 1 of 3: find the line where the visitor's setup differs
+
+Recorded: 2026-10-16T09:43:50.205Z
+File: `accounts/tests.py`
+Action: `next-step`
+Assistance: `learn`
+
+### Recap
+You are still on Step 6D: the anonymous-visitor test is written up in your learning record, but accounts/tests.py does not contain it yet. The import line has not been added and no new test has run. This is only a nudge, not the change.
+
+### Purpose
+One piece of setup behaves differently for a visitor who never signed in, and naming that piece is the whole point of this hint. It matters because your middleware decides request.household by reading who the request says it belongs to.
+
+### Analogy: A visitor badge you have to hand out yourself
+The test builds a request by hand, so whoever the request belongs to has to be placed there by the test, not by Django's pipeline.
+
+- No analogy mappings were returned.
+
+**Where the analogy stops:** The analogy stops at timing: it only explains why the test supplies the requester itself, not what object Django uses or how the middleware handles it.
+
+### Teaching steps
+1. **Do this next:** Open accounts/tests.py from the editor's file list and read the test named test\_sets\_none\_for\_authenticated\_user\_without\_profile. Find the single line that puts a signed-in user onto the request, then ask yourself what belongs in that same place for someone who never signed in at all.
+2. **Say it before you type it:** Do not add anything to the file yet. Name, in one sentence, what a never-signed-in visitor should mean for the test's request, and which line of accounts/middleware.py decides whether that visitor gets a household.
+
+### Line-by-line explanation
+- No line-by-line explanation was returned.
+
+### Checks
+- You know this step is done when you can point at that one line in the existing test and say, in one sentence, what would take the signed-in user's place for a visitor who never signed in.
+- One reliability point to keep in mind later: request.household being None is a safe default, not an access rule by itself, so protected views must still reject requests that have no household.
+
+### Follow-up question
+For a visitor who never signed in, what do you expect request.household to hold after the middleware runs, and which line of accounts/middleware.py produces that value?
+
+### Boundary
+This entry records an AI tutor interaction. It is not by itself proof of independent mastery.
