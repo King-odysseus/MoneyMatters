@@ -24,7 +24,10 @@ def _secret_key():
     from_env = os.environ.get('MONEYMATTERS_SECRET_KEY')
     if from_env:
         return from_env
-    path = BASE_DIR / '.secret_key'
+    # Kept in the home folder, not the project: tools that read the project
+    # (editors, assistants, file sharing) would otherwise pick the key up.
+    path = Path.home() / '.moneymatters' / 'secret_key'
+    path.parent.mkdir(mode=0o700, exist_ok=True)
     try:
         with open(path, 'x', encoding='utf-8') as handle:
             handle.write(secrets.token_urlsafe(50))

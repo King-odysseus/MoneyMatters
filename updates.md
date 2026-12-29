@@ -2,7 +2,7 @@
 
 ## 2026-12-29 - Ready for everyday use (Windows)
 
-- Lock-down: test mode is off unless MONEYMATTERS_DEBUG=1; each install makes its own `.secret_key`; only the first household can sign itself up; database download and restore work only on the computer running the app; sign-in attempts are limited; Forgot password now explains how to reset instead of offering a link.
+- Lock-down: test mode is off unless MONEYMATTERS_DEBUG=1; each computer makes its own secret key in `.moneymatters/secret_key` under the home folder (delete any old `.secret_key` in the project); only the first household can sign itself up; database download and restore work only on the computer running the app; sign-in attempts are limited; Forgot password now explains how to reset instead of offering a link.
 - Added: `start.py` (run, phone, backup-folder, reset-password) with .cmd wrappers, a second backup copy in a chosen folder, and remembered categories on bank imports.
 - Key files: start.py, config/settings.py, accounts/api.py, accounts/backups.py, ledger/data_io.py.
 - Other OS: run `python manage.py test`, then `python start.py` (with the virtual environment active). Everyone is signed out once. No new dependencies or migrations.
