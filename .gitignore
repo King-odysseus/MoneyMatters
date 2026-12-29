@@ -18,6 +18,7 @@ backups/
 
 # Node
 frontend/node_modules/
+desktop/node_modules/
 frontend/dist/
 
 # IDE

@@ -1,0 +1,13 @@
+{
+  "name": "moneymatters-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Desktop window around the local MoneyMatters server",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^44.13.3"
+  }
+}

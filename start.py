@@ -2,6 +2,7 @@
 
     python start.py                  start the app and open it in the browser
     python start.py phone            also let phones on the home network use it
+    python start.py desktop          start the app for the desktop window, no browser
     python start.py backup-folder    choose where the second backup copy goes
     python start.py reset-password   set a new password for one account
 """
@@ -17,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 FRONTEND = ROOT / "frontend"
-PORT = 8000
+PORT = int(os.environ.get("MONEYMATTERS_PORT") or 8000)
 URL = f"http://127.0.0.1:{PORT}/"
 
 
@@ -68,12 +69,15 @@ def open_when_ready():
         time.sleep(0.5)
 
 
-def serve(phone):
+def serve(phone=False, open_browser=True):
+    # "desktop" starts the same server but never opens a browser: the
+    # Electron window loads the page itself once the port accepts.
     if is_running():
-        if phone:
-            print("MoneyMatters is already running. Close its window, then try again.")
-        else:
-            webbrowser.open(URL)
+        if open_browser:
+            if phone:
+                print("MoneyMatters is already running. Close its window, then try again.")
+            else:
+                webbrowser.open(URL)
         return
     if needs_build():
         build()
@@ -88,7 +92,8 @@ def serve(phone):
         print("The connection is not encrypted, so use this on your home network only.\n")
 
     print("MoneyMatters is running. Close this window to stop it.")
-    threading.Thread(target=open_when_ready, daemon=True).start()
+    if open_browser:
+        threading.Thread(target=open_when_ready, daemon=True).start()
     manage("runserver", f"{bind}:{PORT}", "--noreload")
 
 
@@ -128,6 +133,7 @@ def main():
     actions = {
         "run": lambda: serve(phone=False),
         "phone": lambda: serve(phone=True),
+        "desktop": lambda: serve(phone=False, open_browser=False),
         "backup-folder": choose_backup_folder,
         "reset-password": reset_password,
     }

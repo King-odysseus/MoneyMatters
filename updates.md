@@ -1,5 +1,12 @@
 # Updates
 
+## 2026-12-29 - Desktop window (Windows)
+
+- Added: an Electron window that starts the server, shows the app and stops the server on close. Double-click `Start desktop app.cmd`. It is not an installer: it runs from the project folder with `.venv`.
+- Key files: desktop/main.js, start.py (`desktop` command, `MONEYMATTERS_PORT`).
+- Other OS: `npm install --prefix desktop` (needs Node 22.12 or newer for Electron's download step), then `npm start --prefix desktop`. Not yet tried on Linux.
+- Windows: launched, loaded and shut down cleanly on a throwaway database.
+
 ## 2026-12-29 - Year setup, monthly check-up, reminders, phone icon, screen tests (Windows)
 
 - Added: Set up your year page (/setup); Monthly check-up page (/checkup); Reminders at the top of Home with overdue first and counts; home-screen icon and web manifest; screen tests (`npm test` in frontend).
