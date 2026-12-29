@@ -1,10 +1,9 @@
 import React, { useId, useState } from "react";
 
-// Library-free SVG charts, copied from frontend/src/mockup/charts.jsx so the
+// Library-free SVG charts, styled like frontend/src/mockup/charts.jsx so the
 // live app and the preview share the same look. No chart package needed.
 // Colours come from the HeroUI variables, so every chart follows the light and
-// dark theme on its own. Keep in sync with the mockup copy until the live app
-// is the single source; do not edit one without the other.
+// dark theme on its own.
 export const TONE = {
   primary: "hsl(var(--heroui-primary))",
   success: "hsl(var(--heroui-success))",
@@ -18,18 +17,25 @@ export const TONE = {
 
 const compact = (n) => (Math.abs(n) >= 1000 ? `${Math.round(n / 100) / 10}k` : String(Math.round(n)));
 
-// Smooth line through the points (Catmull-Rom turned into cubic curves).
+// Smooth line through the points using monotone cubic interpolation: the
+// curve never passes beyond the values it joins, so a month of zero spending
+// cannot dip below the axis and peaks are not exaggerated.
 function smoothPath(points) {
   if (points.length < 2) return "";
+  const slopes = points.slice(1).map(([x, y], i) => (y - points[i][1]) / (x - points[i][0] || 1));
+  const tangents = points.map((_, i) => {
+    const before = slopes[i - 1] ?? slopes[i];
+    const after = slopes[i] ?? slopes[i - 1];
+    // Flat at turning points; elsewhere the harmonic mean stays small enough
+    // to keep each segment between its two ends.
+    return before * after <= 0 ? 0 : (2 * before * after) / (before + after);
+  });
   let d = `M${points[0][0]},${points[0][1]}`;
   for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[i - 1] ?? points[i];
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const p3 = points[i + 2] ?? p2;
-    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-    d += ` C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${p2[0]},${p2[1]}`;
+    const [x1, y1] = points[i];
+    const [x2, y2] = points[i + 1];
+    const third = (x2 - x1) / 3;
+    d += ` C${x1 + third},${y1 + tangents[i] * third} ${x2 - third},${y2 - tangents[i + 1] * third} ${x2},${y2}`;
   }
   return d;
 }

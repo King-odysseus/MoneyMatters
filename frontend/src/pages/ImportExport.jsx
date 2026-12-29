@@ -1,0 +1,216 @@
+import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  Button, Card, CardBody, Checkbox, Chip, Select, SelectItem,
+  Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
+} from "@heroui/react";
+import { api, currency, currentFinancialYear, formatDate, post } from "../api";
+import { useAuth } from "../auth";
+import { ErrorNote, Loading, PageHead } from "../components/ui";
+
+const YEARS_OFFERED = 8;
+const MAX_BYTES = 2 * 1024 * 1024;
+
+function ImportCard() {
+  const inputRef = useRef(null);
+  const [fileName, setFileName] = useState("");
+  const [rows, setRows] = useState(null);
+  const [chosen, setChosen] = useState(() => new Set());
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [created, setCreated] = useState(null);
+
+  function reset() {
+    setRows(null);
+    setChosen(new Set());
+    setFileName("");
+    if (inputRef.current) inputRef.current.value = "";
+  }
+
+  async function preview(file) {
+    if (!file) return;
+    reset();
+    setError("");
+    setCreated(null);
+    if (file.size > MAX_BYTES) {
+      setError("That file is larger than 2 MB. Split it into smaller files and import them one at a time.");
+      return;
+    }
+    setFileName(file.name);
+    setBusy("preview");
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const result = await api("/api/import/preview/", { method: "POST", body });
+      setRows(result.rows);
+      // Likely duplicates start unticked so a second import does not double up.
+      setChosen(new Set(result.rows.filter((r) => !r.error && !r.duplicate).map((r) => r.line)));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function confirm() {
+    setBusy("commit");
+    setError("");
+    try {
+      const result = await post("/api/import/commit/", {
+        rows: rows.filter((r) => chosen.has(r.line))
+          .map(({ date, name, amount, kind, category }) => ({ date, name, amount, kind, category })),
+      });
+      reset();
+      setCreated(result.created);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const toggle = (line) => setChosen((prev) => {
+    const next = new Set(prev);
+    if (!next.delete(line)) next.add(line);
+    return next;
+  });
+
+  const problems = rows?.filter((r) => r.error).length || 0;
+  const duplicates = rows?.filter((r) => !r.error && r.duplicate).length || 0;
+
+  return (
+    <Card shadow="md" radius="lg" className="mb-4">
+      <CardBody className="gap-4 p-5">
+        <div>
+          <h2 className="text-lg font-bold">Import a bank statement</h2>
+          <p className="text-sm text-default-500">
+            Choose a CSV file, check what was found, then confirm. Nothing is saved until you confirm.
+          </p>
+        </div>
+
+        <div className="rounded-2xl bg-default-100 p-4 text-sm">
+          <p className="mb-1 font-semibold">What the file needs</p>
+          <ul className="list-disc pl-5 text-default-500">
+            <li>A first row of column names.</li>
+            <li>A date column called date, written as 2026-03-31 or 31/03/2026.</li>
+            <li>A description column called description, name, details or reference.</li>
+            <li>Either one amount column (negative means spending), or separate money in (or credit) and money out (or debit) columns.</li>
+            <li>A category column is optional.</li>
+            <li>Up to 2,000 rows and 2 MB. Amounts are read in your household currency.</li>
+          </ul>
+        </div>
+
+        <ErrorNote message={error} />
+        {created !== null && (
+          <p role="status" className="rounded-2xl bg-success/10 px-4 py-3 text-sm text-success">
+            {created === 1 ? "1 transaction imported." : `${created} transactions imported.`}{" "}
+            <Link to="/transactions" className="font-semibold underline">View transactions</Link>
+          </p>
+        )}
+
+        <input ref={inputRef} type="file" accept=".csv,text/csv" className="hidden" tabIndex={-1} aria-hidden="true"
+          onChange={(e) => preview(e.target.files[0])} />
+        <div className="flex flex-wrap items-center gap-3">
+          <Button color="primary" radius="full" isDisabled={Boolean(busy)} onPress={() => inputRef.current?.click()}>
+            Choose CSV file
+          </Button>
+          {fileName && <span className="break-all text-sm text-default-500">{fileName}</span>}
+        </div>
+
+        {busy === "preview" && <Loading label="Reading your file..." />}
+
+        {rows && rows.length === 0 && <p className="text-sm text-default-500">No rows were found in that file.</p>}
+
+        {rows && rows.length > 0 && (
+          <>
+            <p className="text-sm text-default-500">
+              {chosen.size} of {rows.length} rows ticked.
+              {duplicates > 0 && ` ${duplicates} look like entries you already have, so they are unticked.`}
+              {problems > 0 && ` ${problems} have problems and cannot be imported.`}
+            </p>
+            <Table aria-label="Rows found in the file" removeWrapper classNames={{ base: "max-h-[28rem] overflow-auto" }}>
+              <TableHeader>
+                <TableColumn>IMPORT</TableColumn>
+                <TableColumn>DATE</TableColumn>
+                <TableColumn>NAME</TableColumn>
+                <TableColumn>CATEGORY</TableColumn>
+                <TableColumn>TYPE</TableColumn>
+                <TableColumn align="end">AMOUNT</TableColumn>
+                <TableColumn>NOTE</TableColumn>
+              </TableHeader>
+              <TableBody>
+                {rows.map((r) => (
+                  <TableRow key={r.line}>
+                    <TableCell>
+                      <Checkbox aria-label={`Import line ${r.line}`} isSelected={chosen.has(r.line)}
+                        isDisabled={Boolean(r.error)} onValueChange={() => toggle(r.line)} />
+                    </TableCell>
+                    {/* A bad date is shown as typed so the user can find it in the file. */}
+                    <TableCell className="whitespace-nowrap">{r.error ? r.date : formatDate(r.date)}</TableCell>
+                    <TableCell>{r.name}</TableCell>
+                    <TableCell>{r.category}</TableCell>
+                    <TableCell>{r.kind && (r.kind === "INCOME" ? "Money in" : "Spending")}</TableCell>
+                    <TableCell className="text-right tabular-nums">{r.error ? r.amount : currency(r.amount)}</TableCell>
+                    <TableCell>
+                      {r.error
+                        ? <span className="text-sm text-danger">Line {r.line}: {r.error}</span>
+                        : r.duplicate && <Chip size="sm" variant="flat" color="warning">Possible duplicate</Chip>}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <div className="flex flex-wrap gap-3">
+              <Button color="primary" radius="full" isLoading={busy === "commit"} isDisabled={chosen.size === 0}
+                onPress={confirm}>
+                Import {chosen.size} {chosen.size === 1 ? "row" : "rows"}
+              </Button>
+              <Button variant="flat" radius="full" isDisabled={Boolean(busy)} onPress={reset}>Cancel</Button>
+            </div>
+          </>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+export default function ImportExport() {
+  const { me } = useAuth();
+  const canWrite = me.profile.permission_role !== "VIEWER";
+  const startMonth = me.household?.fiscal_year_start_month || 1;
+  const thisYear = currentFinancialYear(startMonth);
+  const [year, setYear] = useState(String(thisYear));
+
+  return (
+    <>
+      <PageHead title="Import and export" sub="Bring in a bank statement, or take your records out as a spreadsheet." />
+
+      {canWrite ? <ImportCard /> : (
+        <p className="mb-4 text-sm text-default-500">You have view-only access, so you cannot import. Downloads still work.</p>
+      )}
+
+      <Card shadow="md" radius="lg">
+        <CardBody className="gap-4 p-5">
+          <div>
+            <h2 className="text-lg font-bold">Download</h2>
+            <p className="text-sm text-default-500">CSV files open in Excel, Numbers and Google Sheets.</p>
+          </div>
+          <Select label="Year" className="max-w-56" disallowEmptySelection selectedKeys={[year]}
+            onSelectionChange={(keys) => setYear([...keys][0])}>
+            {Array.from({ length: YEARS_OFFERED }, (_, i) => thisYear - i).map((y) => (
+              <SelectItem key={String(y)}>{startMonth === 1 ? String(y) : `${y}/${y + 1}`}</SelectItem>
+            ))}
+          </Select>
+          <div className="flex flex-wrap gap-3">
+            <Button as="a" download href={`/api/export/transactions.csv?year=${year}`} color="primary" variant="flat" radius="full">
+              Download transactions
+            </Button>
+            <Button as="a" download href={`/api/export/ledger.csv?year=${year}`} color="primary" variant="flat" radius="full">
+              Download year ledger
+            </Button>
+          </div>
+        </CardBody>
+      </Card>
+    </>
+  );
+}

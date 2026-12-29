@@ -17,8 +17,14 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import ExchangeRate, FeatureRecord, Mortgage, Pot, RecurringExpense, Transaction
+from .assistant import answer_question
+from .common import HouseholdScopedViewSetMixin, display_name, money, payload_number
+from .figures import (ZERO, account_balances, month_totals, payload_base, pot_balances,
+                      savings_before)
 from .fx import CURRENCIES, base_converter
+from .insights import reminders
+from .models import (Budget, ExchangeRate, FeatureRecord, Mortgage, Pot, RecurringExpense,
+                     Transaction, day_in_month, month_key)
 from .mortgage import build_schedule
 from .permissions import IsHouseholdAdmin, IsHouseholdMember
 from .serializers import (
@@ -29,6 +35,8 @@ from .serializers import (
     RecurringExpenseSerializer,
     TransactionSerializer,
 )
+from .years import (ensure_month_open, ensure_open, fiscal_months, fiscal_year_of,
+                    month_range, previous_month)
 
 MONTH_NAMES = ["", "January", "February", "March", "April", "May", "June",
                "July", "August", "September", "October", "November", "December"]
@@ -44,30 +52,6 @@ CATEGORY_COLORS = {
 }
 DEFAULT_COLOR = "#9aa4b2"
 
-def money(value):
-    """Render a hand-built money Decimal as a 2-decimal string.
-
-    DRF's JSON renderer turns a raw Decimal into a float (1000.0), which
-    loses the money formatting it applies to serializer DecimalFields.
-    Hand-built payloads use this so every amount arrives as "1000.00".
-    """
-    if value is None:
-        return None
-    return f"{value.quantize(Decimal('0.01')):.2f}"
-
-
-class HouseholdScopedViewSetMixin:
-    """Scopes every queryset and every create to the caller's household."""
-
-    permission_classes = [IsHouseholdMember]
-
-    def get_queryset(self):
-        return self.model.objects.filter(household=self.request.household)
-
-    def perform_create(self, serializer):
-        serializer.save(household=self.request.household)
-
-
 class PotViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet):
     model = Pot
     serializer_class = PotSerializer
@@ -81,55 +65,28 @@ class PotViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet):
         )
 
 
-def elapsed_months(year, today):
-    """Months of `year` that have started: all of a past year, none of a future one."""
-    if year < today.year:
-        return range(1, 13)
-    if year == today.year:
-        return range(1, today.month + 1)
-    return range(0)
-
-
-def month_totals(household, year):
-    """{month (1-12): {"income", "expenses", "savings"}} in the household's base
-    currency (each amount converted at its own date). Expenses are the recorded
-    transactions plus every recurring expense that is not skipped that month."""
-    convert = base_converter(household)
-    totals = {}
-    for tx in Transaction.objects.filter(
-            household=household, date__year=year).only(
-            "date", "kind", "amount", "currency"):
-        row = totals.setdefault(tx.date.month, {
-            "income": Decimal("0"), "expenses": Decimal("0"),
-        })
-        amount = convert(tx.amount, tx.currency, tx.date)
-        if tx.kind in Transaction.INCOME_KINDS:
-            row["income"] += amount
-        elif tx.kind in Transaction.EXPENSE_KINDS:
-            row["expenses"] += amount
-    # Recurring expenses have no start date, so they count in every month that
-    # has begun; the toggle on the Expenses page opts a month out.
-    recurring = list(RecurringExpense.objects.filter(household=household))
-    for month in elapsed_months(year, timezone.localdate()):
-        due = [e for e in recurring if e.active_in(year, month)]
-        if not due:
-            continue
-        row = totals.setdefault(month, {
-            "income": Decimal("0"), "expenses": Decimal("0"),
-        })
-        for e in due:
-            row["expenses"] += convert(e.amount_in(year, month), e.currency, date(year, month, 1))
-    for row in totals.values():
-        row["savings"] = row["income"] - row["expenses"]
-    return totals
-
-
 class TransactionViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet):
     model = Transaction
     serializer_class = TransactionSerializer
 
     def get_queryset(self):
         return super().get_queryset().select_related("pot", "created_by__profile")
+
+    # Money dated in a closed year is frozen: nothing may be added to it,
+    # changed in it, moved into it or out of it.
+    def perform_create(self, serializer):
+        ensure_open(self.request.household, serializer.validated_data["date"])
+        super().perform_create(serializer)
+
+    def perform_update(self, serializer):
+        old = serializer.instance.date
+        ensure_open(self.request.household, old,
+                    serializer.validated_data.get("date", old))
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        ensure_open(self.request.household, instance.date)
+        instance.delete()
 
     def filter_queryset(self, queryset):
         """Optional ?month=YYYY-MM (and/or ?year=YYYY) and ?kind= filters on
@@ -172,6 +129,39 @@ class RecurringExpenseViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet
     model = RecurringExpense
     serializer_class = RecurringExpenseSerializer
 
+    def perform_update(self, serializer):
+        bill = serializer.instance
+        old_amount, old_currency = bill.amount, bill.currency
+        skipped = serializer.validated_data.get("skipped_months")
+        if skipped is not None:
+            for key in set(skipped) ^ set(bill.skipped_months):
+                ensure_month_open(self.request.household, key)
+        bill = serializer.save()
+        if bill.currency != old_currency:
+            # Old figures in another currency would be misread as the new one.
+            bill.amount_history = {}
+            bill.save(update_fields=["amount_history"])
+        elif bill.amount != old_amount:
+            last = previous_month(timezone.localdate())
+            if (bill.start_date.year, bill.start_date.month) <= last:
+                # A second change in the same month keeps the first record:
+                # that is still what earlier months cost.
+                bill.amount_history = {month_key(*last): str(old_amount),
+                                       **bill.amount_history}
+                bill.save(update_fields=["amount_history"])
+
+    def perform_destroy(self, instance):
+        """A bill that already ran is ended, not erased, so past months keep it."""
+        today = timezone.localdate()
+        first = (instance.start_date.year, instance.start_date.month)
+        last = previous_month(today)
+        if not any(instance.active_in(*month) for month in month_range(first, last)):
+            instance.delete()
+            return
+        ended = day_in_month(*last)
+        instance.end_date = min(instance.end_date or ended, ended)
+        instance.save(update_fields=["end_date"])
+
     @staticmethod
     def _month_key(request):
         """'YYYY-MM' from the request's year and month, or None when invalid."""
@@ -180,7 +170,7 @@ class RecurringExpenseViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet
             month = int(request.data.get("month"))
         except (TypeError, ValueError):
             return None
-        if not 1 <= month <= 12 or not 1 <= year <= 9999:
+        if not 1 <= month <= 12 or not 1 <= year <= 9998:
             return None
         return f"{year}-{month:02d}"
 
@@ -192,6 +182,7 @@ class RecurringExpenseViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet
         if key is None:
             return Response({"detail": "A valid year and month are required."},
                             status=status.HTTP_400_BAD_REQUEST)
+        ensure_month_open(request.household, key)
         marked = [k for k in expense.paid_months if k != key]
         expense.paid_months = marked if key in expense.paid_months else marked + [key]
         expense.save(update_fields=["paid_months"])
@@ -205,6 +196,7 @@ class RecurringExpenseViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet
         if key is None:
             return Response({"detail": "A valid year and month are required."},
                             status=status.HTTP_400_BAD_REQUEST)
+        ensure_month_open(request.household, key)
         overrides = dict(expense.month_amounts)
         raw = request.data.get("amount")
         if raw is None or raw == "":
@@ -227,16 +219,11 @@ class RecurringExpenseViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet
     def toggle(self, request, pk=None):
         """Flip one month's on/off state for this expense (EXP-02)."""
         expense = self.get_object()
-        try:
-            year = int(request.data.get("year"))
-            month = int(request.data.get("month"))
-        except (TypeError, ValueError):
-            return Response({"detail": "year and month are required."},
+        key = self._month_key(request)
+        if key is None:
+            return Response({"detail": "A valid year and month are required."},
                             status=status.HTTP_400_BAD_REQUEST)
-        if not 1 <= month <= 12:
-            return Response({"detail": "month must be 1-12."},
-                            status=status.HTTP_400_BAD_REQUEST)
-        key = f"{year}-{month:02d}"
+        ensure_month_open(request.household, key)
         skipped = [k for k in expense.skipped_months if k != key]
         expense.skipped_months = skipped if key in expense.skipped_months else skipped + [key]
         expense.save(update_fields=["skipped_months"])
@@ -290,7 +277,17 @@ class MortgageScheduleView(APIView):
             return Response({"detail": "rate_adjustment and extra_monthly must be numbers."},
                             status=status.HTTP_400_BAD_REQUEST)
         schedule = build_schedule(mortgage, rate_adjustment, extra)
+        payments = list(request.household.mortgage_payments.all())
+        paid_months = {(p.date.year, p.date.month) for p in payments}
+        today = timezone.localdate()
+        # Missed months are only known once the household starts logging.
+        missed = [month_key(r.due.year, r.due.month) for r in schedule.rows
+                  if paid_months and min(paid_months) <= (r.due.year, r.due.month)
+                  < (today.year, today.month)
+                  and (r.due.year, r.due.month) not in paid_months]
         return Response({
+            "paid_logged": money(sum((p.amount for p in payments), ZERO)),
+            "missed_months": missed,
             # The schedule stays in the mortgage's own currency: the loan is
             # one product in one currency, converting each payment would skew
             # the amortisation. The page formats with this code.
@@ -323,65 +320,62 @@ class DashboardView(APIView):
 
         # The ledger is derived: the hero card and savings chart read the
         # same transaction aggregates the ledger year page shows.
-        totals = month_totals(household, year)
-        current = totals.get(month)
+        convert = base_converter(household)
+        months = fiscal_months(household, fiscal_year_of(household, today))
+        totals = month_totals(household, months, convert)
+        current = totals.get((year, month))
 
         recurring = list(RecurringExpense.objects.filter(household=household))
         active = [e for e in recurring if e.active_in(year, month)]
-        # Every figure below is converted to the base currency before being
-        # summed: one converter per request keeps rate lookups cached.
-        convert = base_converter(household)
+        first_day = date(year, month, 1)
+        bill_amounts = {e.id: convert(e.amount_in(year, month), e.currency, first_day)
+                        for e in active}
         # Category totals are actuals: transactions plus this month's active
         # recurring expenses, so they add up to the hero card's expenses.
-        budgets = {}
-        for e in recurring:
-            if e.budget is not None:
-                budgets.setdefault(e.category, convert(e.budget, e.currency, today))
-        category_totals = {}
+        budgets = {b.category: convert(b.amount, b.currency, today)
+                   for b in Budget.objects.filter(household=household)}
+        # A budgeted category is listed even before anything is spent in it.
+        category_totals = {category: ZERO for category in budgets}
         for tx in Transaction.objects.filter(
                 household=household, kind__in=Transaction.EXPENSE_KINDS,
                 date__year=year, date__month=month).only(
                 "category", "amount", "currency", "date"):
             category_totals[tx.category] = (
-                category_totals.get(tx.category, Decimal("0"))
+                category_totals.get(tx.category, ZERO)
                 + convert(tx.amount, tx.currency, tx.date)
             )
 
         for e in active:
             category_totals[e.category] = (
-                category_totals.get(e.category, Decimal("0"))
-                + convert(e.amount_in(year, month), e.currency, today)
-            )
+                category_totals.get(e.category, ZERO) + bill_amounts[e.id])
 
-        # Pot balances over all pot transactions, converted per row: the sign
-        # follows the kind (pot expenses negative, refunds and interest positive).
-        pot_totals = {}
-        for tx in (Transaction.objects.filter(
-                household=household, pot__isnull=False)
-                .only("pot_id", "kind", "amount", "currency", "date")):
-            amount = convert(tx.amount, tx.currency, tx.date)
-            if tx.is_expense:
-                amount = -amount
-            pot_totals[tx.pot_id] = pot_totals.get(tx.pot_id, Decimal("0")) + amount
-        pot_rows = (Pot.objects.filter(household=household)
-                    .order_by("position", "id"))
+        unpaid = [e for e in active if not e.paid_in(year, month)]
+
+        def due_date(bill):
+            """The next date still ahead this month, else the first (late) one."""
+            days = bill.occurrences(year, month)
+            return next((d for d in days if d >= today), days[0]).isoformat()
+
+        balances = pot_balances(household, convert)
         pots = [{
             "id": p.id, "name": p.name, "color": p.color,
             "goal_amount": money(p.goal_amount), "goal_date": p.goal_date,
-            "balance": money(pot_totals.get(p.id) or Decimal("0")),
-        } for p in pot_rows]
+            "balance": money(balances.get(p.id, ZERO)),
+        } for p in Pot.objects.filter(household=household).order_by("position", "id")]
 
         mortgage = getattr(household, "mortgage", None)
         mortgage_summary = None
         if mortgage is not None:
             schedule = build_schedule(mortgage)
-            borrowed = mortgage.loan_amount + mortgage.deposit
             mortgage_summary = {
                 "currency": mortgage.currency,
                 "current_balance": money(schedule.current_balance),
                 "monthly_payment": money(schedule.monthly_payment),
                 "payoff_date": schedule.payoff_date.isoformat(),
-                "repaid_pct": min(100, round(float(schedule.total_paid / borrowed * 100))) if borrowed else 0,
+                # Share of the loan itself paid off by today, not of the
+                # whole future schedule.
+                "repaid_pct": round(float((mortgage.loan_amount - schedule.current_balance)
+                                          / mortgage.loan_amount * 100)) if mortgage.loan_amount else 0,
                 "fixed_rate_ends": None,
             }
 
@@ -396,26 +390,30 @@ class DashboardView(APIView):
                 "joint_income": money(current["income"]) if current else None,
                 "expenses": money(current["expenses"]) if current else None,
                 "savings": money(current["savings"]) if current else None,
+                "unpaid_bills": money(sum((bill_amounts[e.id] for e in unpaid), ZERO)),
+                # Expenses already include every active bill, paid or not, so
+                # nothing is taken off twice.
+                "safe_to_spend": money(current["savings"]) if current else None,
             },
             "savings_series": [{
                 "month": m, "label": MONTH_NAMES[m][:3],
                 "income": money(tot["income"]), "expenses": money(tot["expenses"]),
                 "savings": money(tot["savings"]),
-            } for m, tot in sorted(totals.items())
+            } for (y, m), tot in sorted(totals.items())
                 if tot["income"] or tot["expenses"]],
             "categories": [{
                 "category": cat, "total": money(total), "budget": money(budgets.get(cat)),
                 "color": CATEGORY_COLORS.get(cat, DEFAULT_COLOR),
             } for cat, total in sorted(category_totals.items(), key=lambda kv: -kv[1])],
             "recurring": RecurringExpenseSerializer(active, many=True).data,
-            "recurring_total": money(sum(
-                (convert(e.amount_in(year, month), e.currency, today) for e in active),
-                Decimal("0"))),
+            "recurring_total": money(sum(bill_amounts.values(), ZERO)),
             # This month's active bills not yet marked paid, with the amount due.
             "coming_up": [{
                 "id": e.id, "name": e.name, "category": e.category,
                 "currency": e.currency, "amount": money(e.amount_in(year, month)),
-            } for e in active if not e.paid_in(year, month)],
+                "due_date": due_date(e),
+            } for e in unpaid],
+            "reminders": reminders(household),
             "pots": pots,
             # Pot balances are already money strings by this point, so parse
             # them back for the sum.
@@ -426,8 +424,8 @@ class DashboardView(APIView):
 
 
 class LedgerYearView(APIView):
-    """The ledger page for one year: all 12 month rows, the pots, and each
-    pot's signed movement per month from its transactions."""
+    """The ledger page for one financial year: its 12 month rows in order, the
+    pots, and each pot's signed movement per month."""
 
     permission_classes = [IsHouseholdMember]
 
@@ -435,48 +433,56 @@ class LedgerYearView(APIView):
         household = request.household
         today = timezone.localdate()
         try:
-            year = int(request.query_params.get("year") or today.year)
+            year = int(request.query_params.get("year") or fiscal_year_of(household, today))
         except ValueError:
-            year = today.year
+            year = fiscal_year_of(household, today)
+        if not 1900 <= year <= 2100:
+            year = fiscal_year_of(household, today)
 
         pots = list(Pot.objects.filter(household=household))
-
-        # One pass over the household's transactions feeds everything the
-        # grid shows: per-month income/expenses, pot movement per month and
-        # the list of years that have any activity at all.
-        totals = month_totals(household, year)
-        pot_rows = {}
-        years = {year}
         convert = base_converter(household)
+        months = fiscal_months(household, year)
+        totals = month_totals(household, months, convert)
+        movement = {}
+        years = {year}
+
+        def move(pot_id, day, amount):
+            key = f"{pot_id}:{month_key(day.year, day.month)}"
+            movement[key] = movement.get(key, ZERO) + amount
+
         for tx in Transaction.objects.filter(household=household).only(
                 "pot_id", "date", "kind", "amount", "currency"):
-            years.add(tx.date.year)
-            if tx.pot_id is None:
-                continue
-            signed = convert(tx.amount, tx.currency, tx.date)
-            if tx.is_expense:
-                signed = -signed
-            key = f"{tx.pot_id}:{tx.date.year}-{tx.date.month:02d}"
-            pot_rows[key] = money(pot_rows.get(key, Decimal("0")) + signed)
-        years = sorted(years, reverse=True)
+            years.add(fiscal_year_of(household, tx.date))
+            if tx.pot_id is not None:
+                signed = convert(tx.amount, tx.currency, tx.date)
+                move(tx.pot_id, tx.date, -signed if tx.is_expense else signed)
+        pot_ids = {p.id for p in pots}
+        for transfer in household.transfers.all():
+            if transfer.from_type == "pot" and transfer.from_id in pot_ids:
+                move(transfer.from_id, transfer.date, -transfer.amount)
+            if transfer.to_type == "pot" and transfer.to_id in pot_ids:
+                move(transfer.to_id, transfer.date, transfer.amount)
+
         return Response({
             "year": year,
-            "years": years,
+            "years": sorted(years, reverse=True),
             "currency": household.base_currency,
+            "opening_balance": money(savings_before(household, months[0], convert)),
             "pots": PotSerializer(pots, many=True).data,
-            "pot_rows": pot_rows,
+            "pot_rows": {key: money(value) for key, value in movement.items()},
             "months": [{
                 "number": m,
+                "year": y,
                 # Derived entry, same shape the old stored month had, so the
                 # grid keeps rendering income/expenses/savings per row.
                 "entry": ({
-                    "year": year, "month": m,
-                    "joint_income": money(totals[m]["income"]),
-                    "expenses": money(totals[m]["expenses"]),
-                    "savings": money(totals[m]["savings"]),
-                } if m in totals else None),
-                "is_current": (year, m) == (today.year, today.month),
-            } for m in range(1, 13)],
+                    "year": y, "month": m,
+                    "joint_income": money(totals[y, m]["income"]),
+                    "expenses": money(totals[y, m]["expenses"]),
+                    "savings": money(totals[y, m]["savings"]),
+                } if (y, m) in totals else None),
+                "is_current": (y, m) == (today.year, today.month),
+            } for y, m in months],
         })
 
 
@@ -488,8 +494,6 @@ class ExchangeRateViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet):
     model = ExchangeRate
     serializer_class = ExchangeRateSerializer
 
-    def perform_create(self, serializer):
-        serializer.save(household=self.request.household)
 
 
 class CurrenciesView(APIView):
@@ -528,13 +532,24 @@ def _is_non_negative_number(value):
     return number.is_finite() and number >= 0
 
 
+def _is_iso_date(value):
+    try:
+        return 1900 <= date.fromisoformat(value).year <= 2100
+    except (TypeError, ValueError):
+        return False
+
+
+def _is_optional_date(value):
+    return value in (None, "") or _is_iso_date(value)
+
+
 def validate_feature_payload(kind, payload):
     """Return an error message for a payload the screens could not show, or
     None when it is acceptable. Payloads are free-form JSON on purpose, but
     the numbers the screens add up must be real non-negative amounts and the
     money-field kinds must carry a name, so the summary cannot be built from
     a payload nobody can render."""
-    if kind in ("account", "t-bill", "investment", "project", "fee"):
+    if kind in ("account", "t-bill", "investment", "project", "fee", "return"):
         name = payload.get("name")
         if kind == "fee":
             name = payload.get("child", payload.get("name"))
@@ -545,26 +560,50 @@ def validate_feature_payload(kind, payload):
         if kind in ("t-bill", "investment", "project", "fee") and \
                 not _is_non_negative_number(payload.get("total", 0)):
             return "total must be a non-negative number."
-        if kind == "project":
-            stages = payload.get("stages", [])
-            if not isinstance(stages, list):
-                return "stages must be a list."
-            for stage in stages:
-                if not isinstance(stage, dict) or \
-                        not _is_non_negative_number(stage.get("amount", 0)):
-                    return "Each stage needs a non-negative amount."
-        if kind == "fee":
-            payments = payload.get("payments", [])
-            if not isinstance(payments, list):
-                return "payments must be a list."
-            for payment in payments:
-                if not isinstance(payment, dict) or \
-                        not _is_non_negative_number(payment.get("amount", 0)):
-                    return "Each payment needs a non-negative amount."
+    if kind == "account" and payload.get("side", "own") not in ("own", "owe"):
+        return "side must be own or owe."
+    if kind == "investment" and \
+            payload.get("phase", "idea") not in ("idea", "planned", "done"):
+        return "phase must be idea, planned or done."
+    if kind == "t-bill":
+        if not _is_non_negative_number(payload.get("face", 0)):
+            return "face must be a non-negative number."
+        if not _is_optional_date(payload.get("maturity")):
+            return "maturity must be a date like 2026-01-31."
+    if kind == "return":
+        month = payload.get("month")
+        if not isinstance(month, str) or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+            return "month must look like 2026-01."
+    if kind == "project":
+        stages = payload.get("stages", [])
+        if not isinstance(stages, list):
+            return "stages must be a list."
+        for stage in stages:
+            if not isinstance(stage, dict) or \
+                    not _is_non_negative_number(stage.get("amount", 0)):
+                return "Each stage needs a non-negative amount."
+            if not _is_optional_date(stage.get("due_date")):
+                return "A stage due date must look like 2026-01-31."
+    if kind == "fee":
+        if not _is_optional_date(payload.get("due_date")):
+            return "The due date must look like 2026-01-31."
+        payments = payload.get("payments", [])
+        if not isinstance(payments, list):
+            return "payments must be a list."
+        for payment in payments:
+            if not isinstance(payment, dict) or \
+                    not _is_non_negative_number(payment.get("amount", 0)):
+                return "Each payment needs a non-negative amount."
+            if not _is_optional_date(payment.get("date")):
+                return "A payment date must look like 2026-01-31."
     if kind == "challenge":
         unit = payload.get("weekly_unit", 1)
         if isinstance(unit, bool) or not isinstance(unit, int) or unit not in (1, 2, 5, 10, 20):
             return "Choose a weekly savings increment of 1, 2, 5, 10 or 20."
+        year = payload.get("year", YEAR_MIN)
+        if isinstance(year, bool) or not isinstance(year, int) \
+                or not YEAR_MIN <= year <= YEAR_MAX:
+            return f"year must be a whole number between {YEAR_MIN} and {YEAR_MAX}."
         # One record per person holds the saved week numbers (1-52); the
         # page reads them back to restore ticks, so both fields are strict.
         # Duplicates are rejected rather than silently de-duplicated: the
@@ -604,14 +643,6 @@ def _parse_year(raw):
     except ValueError:
         return None
     return year if YEAR_MIN <= year <= YEAR_MAX else None
-
-
-def _display_name(user):
-    """Member name for a close history row; null-safe for deleted users."""
-    if user is None:
-        return None
-    profile = getattr(user, "profile", None)
-    return profile.display_name if profile is not None else user.get_username()
 
 
 class FeatureRecordCollection(APIView):
@@ -670,11 +701,19 @@ class FeatureRecordDetail(APIView):
                 .select_related("created_by__profile")
                 .first())
 
+    @staticmethod
+    def _is_close(record):
+        # Editing or deleting a close would reopen a year without an admin.
+        return record.kind == FeatureRecord.Kind.YEAR_END and record.year is not None
+
     def patch(self, request, kind, pk):
         record = self._get(request, kind, pk)
         if record is None:
             return Response({"detail": "Not found."},
                             status=status.HTTP_404_NOT_FOUND)
+        if self._is_close(record):
+            return Response({"detail": "A year close can only be undone by reopening it."},
+                            status=status.HTTP_400_BAD_REQUEST)
         if not isinstance(request.data, dict) or not isinstance(request.data.get("payload"), dict):
             return Response({"detail": "A JSON object with a 'payload' object is required."},
                             status=status.HTTP_400_BAD_REQUEST)
@@ -691,54 +730,48 @@ class FeatureRecordDetail(APIView):
         if record is None:
             return Response({"detail": "Not found."},
                             status=status.HTTP_404_NOT_FOUND)
+        if self._is_close(record):
+            return Response({"detail": "A year close can only be undone by reopening it."},
+                            status=status.HTTP_400_BAD_REQUEST)
         record.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-def _payload_number(payload, key):
-    """A payload money value as Decimal, or None when it is not one."""
-    value = payload.get(key)
-    if not _is_non_negative_number(value):
-        return None
-    return Decimal(str(value))
-
-
-def summarize_feature_records(kind, records):
+def summarize_feature_records(household, kind, records):
     """Household rollup per kind, computed from the stored payloads. Money
     fields were validated non-negative on the way in, so totals are plain
     sums; missing or malformed figures count as nothing rather than break."""
     entries = [{"id": r.id, "payload": r.payload,
-                "created_by": _display_name(r.created_by),
+                "created_by": display_name(r.created_by),
                 "created_at": r.created_at} for r in records]
 
     def total_for(key):
-        return money(sum((_payload_number(r.payload, key) or Decimal("0")
+        return money(sum((payload_number(r.payload, key) or Decimal("0")
                           for r in records), Decimal("0")))
 
     if kind == "account":
-        owned = owed = Decimal("0")
-        for r in records:
-            amount = _payload_number(r.payload, "amount")
-            if amount is None:
-                continue
-            if r.payload.get("side") == "owe":
-                owed += amount
-            else:
-                owned += amount
+        # Balances after transfers, not the opening figures.
+        rows = account_balances(household)
+        owned = sum((r["balance"] for r in rows if r["side"] == "own"), ZERO)
+        owed = sum((r["balance"] for r in rows if r["side"] == "owe"), ZERO)
         return {"count": len(records), "owned": money(owned),
                 "owed": money(owed), "records": entries}
-    if kind in ("t-bill", "investment"):
+    if kind == "t-bill":
+        convert = base_converter(household)
+        total = sum((payload_base(r.payload, "face", convert) for r in records), ZERO)
+        return {"count": len(records), "total": money(total), "records": entries}
+    if kind in ("investment", "return"):
         return {"count": len(records), "total": total_for("amount"),
                 "records": entries}
     if kind == "project":
-        total = sum((_payload_number(r.payload, "total") or Decimal("0")
+        total = sum((payload_number(r.payload, "total") or Decimal("0")
                      for r in records), Decimal("0"))
         planned = paid = Decimal("0")
         for r in records:
             for stage in r.payload.get("stages") or []:
                 if not isinstance(stage, dict):
                     continue
-                amount = _payload_number(stage, "amount") or Decimal("0")
+                amount = payload_number(stage, "amount") or Decimal("0")
                 planned += amount
                 if stage.get("done"):
                     paid += amount
@@ -746,13 +779,13 @@ def summarize_feature_records(kind, records):
                 "planned": money(planned), "paid": money(paid),
                 "records": entries}
     if kind == "fee":
-        total = sum((_payload_number(r.payload, "total") or Decimal("0")
+        total = sum((payload_number(r.payload, "total") or Decimal("0")
                      for r in records), Decimal("0"))
         paid = Decimal("0")
         for r in records:
             for payment in r.payload.get("payments") or []:
                 if isinstance(payment, dict):
-                    paid += _payload_number(payment, "amount") or Decimal("0")
+                    paid += payload_number(payment, "amount") or Decimal("0")
         return {"count": len(records), "total": money(total),
                 "paid": money(paid), "records": entries}
     # assistant and year-end have no meaningful cross-record total; the list
@@ -774,33 +807,12 @@ class FeatureSummaryView(APIView):
                        .filter(household=request.household, kind=kind)
                        .select_related("created_by__profile")
                        .order_by("-created_at", "-id"))
-        return Response(summarize_feature_records(kind, records))
-
-
-def assistant_answer(question):
-    """Deterministic, local answer: keyword routing to guidance about the
-    pages that already hold the household's figures. No external AI service
-    is called, and the same question always gets the same answer."""
-    text = question.lower()
-    if any(word in text for word in ("bill", "recurring", "subscription")):
-        return ("Recurring bills are on the Recurring bills page: each one "
-                "repeats monthly and any single month can be skipped there.")
-    if any(word in text for word in ("spend", "spending", "spent", "expense", "budget")):
-        return ("This month's spending is on the dashboard, and every month's "
-                "income, spending and savings is on the Year ledger page.")
-    if any(word in text for word in ("pot", "save", "savings", "goal")):
-        return ("Pots and goals are on the Pots page; their combined balance "
-                "is shown on the dashboard.")
-    if any(word in text for word in ("project", "instalment", "installment", "fee", "school")):
-        return ("Staged projects and school fees each have their own page "
-                "listing every planned payment and what has been paid.")
-    return ("I can point you to the figures already recorded in "
-            "MoneyMatters: the dashboard for this month, the Year ledger for "
-            "the whole year, and each feature page for its detail.")
+        return Response(summarize_feature_records(request.household, kind, records))
 
 
 class AssistantAskView(APIView):
-    """POST a question, get a deterministic local answer, keep the turn.
+    """POST a question, get a local answer from the household's figures, keep
+    the turn.
 
     The record is a feature record like any other, so conversation history
     is household-scoped and shows up under /api/features/assistant/.
@@ -814,7 +826,7 @@ class AssistantAskView(APIView):
             return Response({"detail": "question must be a non-empty string."},
                             status=status.HTTP_400_BAD_REQUEST)
         question = " ".join(raw.split())[:MAX_QUESTION]
-        answer = assistant_answer(question)
+        answer = answer_question(request.household, question)
         record = FeatureRecord.objects.create(
             household=request.household,
             kind=FeatureRecord.Kind.ASSISTANT,
@@ -892,6 +904,22 @@ class YearEndStatusView(APIView):
                 "year": close.year,
                 "carry": close.payload.get("carry", {}),
                 "closed_at": close.created_at,
-                "closed_by": _display_name(close.created_by),
+                "closed_by": display_name(close.created_by),
             } for close in closes],
         })
+
+
+class YearEndReopenView(APIView):
+    """Admin only: undo a close so the year's entries can be changed again."""
+
+    permission_classes = [IsHouseholdAdmin]
+
+    def post(self, request, year):
+        closes = list(FeatureRecord.objects.filter(
+            household=request.household, kind=FeatureRecord.Kind.YEAR_END, year=year))
+        if not closes:
+            return Response({"detail": f"{year} is not closed."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        for close in closes:
+            close.delete()
+        return Response({"year": year, "closed": False})

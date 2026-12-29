@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 import {
-  Button, Card, CardBody, CardHeader, DatePicker, Input, Modal, ModalBody, ModalContent, ModalFooter,
+  Button, Card, CardBody, CardHeader, Chip, DatePicker, Input, Modal, ModalBody, ModalContent, ModalFooter,
   ModalHeader, Pagination, Progress, Tab, Table, TableBody, TableCell, TableColumn, TableHeader,
   TableRow, Tabs,
 } from "@heroui/react";
 import { CalendarDate } from "@internationalized/date";
-import { currency, get, put } from "../api";
+import { currency, del, get, post, put } from "../api";
 import { useAuth } from "../auth";
 import { PageHead, Stat, StatRow } from "../components/ui";
+import {
+  FormModal, MONTH_LONG, RowActions, SectionTitle, shortDate, todayIso, useCanWrite, useLoad,
+} from "./features/shared";
 
 const EMPTY_FORM = {
   loan_amount: "", start_date: "", term_years: 30,
@@ -33,7 +36,9 @@ function parseIsoDate(s) {
 
 export default function Mortgage() {
   const { me } = useAuth();
+  // Loan details are admin only; anyone who can write may log payments and rates.
   const canWrite = me.profile.permission_role === "ADMIN";
+  const canLog = useCanWrite();
 
   const [mortgage, setMortgage] = useState(null); // null = loading, false = none set up
   const [schedule, setSchedule] = useState(null);
@@ -44,6 +49,13 @@ export default function Mortgage() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [page, setPage] = useState(1);
+  const [recordForm, setRecordForm] = useState(null);
+  const logs = useLoad(async () => {
+    const [rates, payments] = await Promise.all([
+      get("/api/mortgage/rate-changes/"), get("/api/mortgage/payments/"),
+    ]);
+    return { rates, payments };
+  });
 
   // HeroUI inputs report plain text; numeric fields are converted on save.
   const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
@@ -103,6 +115,50 @@ export default function Mortgage() {
       setError(err.message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  // Records feed the schedule, so both are re-read, keeping any what-if on screen.
+  const refresh = () => Promise.all([
+    logs.reload(),
+    loadSchedule({
+      rate_adjustment: whatIf.rate_adjustment || undefined,
+      extra_monthly: whatIf.extra_monthly || undefined,
+    }),
+  ]);
+
+  function editRecord(path, title, row, fields, blank) {
+    setRecordForm({
+      title,
+      fields,
+      values: Object.fromEntries(fields.map((f) => [f.key, row?.[f.key] ?? blank[f.key] ?? ""])),
+      onSubmit: async (v) => {
+        if (row) await put(`${path}${row.id}/`, v);
+        else await post(path, v);
+        await refresh();
+      },
+    });
+  }
+
+  const editPayment = (row) => editRecord("/api/mortgage/payments/", row ? "Edit payment" : "Log a payment", row, [
+    { key: "date", label: "Date paid", type: "date", required: true },
+    { key: "amount", label: "Amount", type: "amount", required: true, positive: true },
+    { key: "note", label: "Note (optional)" },
+  ], { date: todayIso(), amount: schedule?.monthly_payment });
+
+  const editRate = (row) => editRecord("/api/mortgage/rate-changes/", row ? "Edit rate change" : "Add a rate change", row, [
+    { key: "effective_date", label: "From date", type: "date", required: true },
+    { key: "rate", label: "New rate (% per year)", type: "amount", required: true },
+  ], { effective_date: todayIso() });
+
+  async function removeRecord(path, row) {
+    if (!window.confirm("Delete this entry?")) return;
+    setError("");
+    try {
+      await del(`${path}${row.id}/`);
+      await refresh();
+    } catch (err) {
+      setError(err.message);
     }
   }
 
@@ -178,6 +234,17 @@ export default function Mortgage() {
   const perPage = 12;
   const rows = schedule?.rows ?? [];
   const whatIfActive = Boolean(whatIf.rate_adjustment || whatIf.extra_monthly);
+  const missed = schedule?.missed_months ?? [];
+  const byDate = (key) => (a, b) => String(b[key]).localeCompare(a[key]);
+
+  const recordList = (items, empty, render) => (
+    <CardBody className="gap-1 px-3 pb-4">
+      {logs.error && <p className="px-2 text-sm text-danger" role="alert">{logs.error}</p>}
+      {!logs.data && !logs.error && <p className="px-2 text-sm text-default-500">Loading...</p>}
+      {logs.data && items.length === 0 && <p className="px-2 text-sm text-default-500">{empty}</p>}
+      {items.map(render)}
+    </CardBody>
+  );
 
   return (
     <>
@@ -196,6 +263,22 @@ export default function Mortgage() {
             <Stat label="Paid off by" value={schedule.payoff_date} hint={`${schedule.rows.length} payments in total`} />
             <Stat label="Total interest" value={currency(schedule.total_interest, cur)} hint={`Of ${currency(schedule.total_paid, cur)} paid in total`} />
           </StatRow>
+          {missed.length > 0 && (
+            <Card shadow="md" radius="lg" className="mb-4">
+              <CardBody className="gap-2 p-5" role="alert">
+                <p className="font-bold text-danger">
+                  No payment logged for {missed.length} {missed.length === 1 ? "month" : "months"}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {missed.map((key) => (
+                    <Chip key={key} size="sm" variant="flat" color="danger">
+                      {MONTH_LONG[Number(key.slice(5, 7)) - 1]} {key.slice(0, 4)}
+                    </Chip>
+                  ))}
+                </div>
+              </CardBody>
+            </Card>
+          )}
           <Card shadow="md" radius="lg" className="mb-4">
             <CardBody className="gap-3 p-5 sm:flex-row sm:items-center">
               <Progress aria-label="Loan repaid" className="flex-1" value={repaidPct} color="success" label="Repaid"
@@ -207,6 +290,45 @@ export default function Mortgage() {
           </Card>
 
           <Tabs aria-label="Mortgage sections" radius="full" className="mb-3" classNames={{ base: "max-w-full", tabList: "flex-nowrap overflow-x-auto" }}>
+            <Tab key="payments" title="Payments">
+              <Card shadow="md" radius="lg">
+                <SectionTitle hint={`Paid and logged so far: ${currency(schedule.paid_logged ?? 0, cur)}`}
+                  action={canLog && <Button size="sm" color="primary" radius="full" onPress={() => editPayment(null)}>Log a payment</Button>}>
+                  Payments made
+                </SectionTitle>
+                {recordList([...(logs.data?.payments ?? [])].sort(byDate("date")), "No payments logged yet.", (p) => (
+                  <div key={p.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
+                    <div className="min-w-32 flex-1">
+                      <p className="text-sm font-semibold">{shortDate(p.date)}</p>
+                      {p.note && <p className="text-xs text-default-500">{p.note}</p>}
+                    </div>
+                    <span className="font-bold tabular-nums">{currency(p.amount, cur)}</span>
+                    {canLog && (
+                      <RowActions label="payment" onEdit={() => editPayment(p)}
+                        onDelete={() => removeRecord("/api/mortgage/payments/", p)} />
+                    )}
+                  </div>
+                ))}
+              </Card>
+            </Tab>
+            <Tab key="rates" title="Rate changes">
+              <Card shadow="md" radius="lg">
+                <SectionTitle hint="The schedule uses each new rate from its date."
+                  action={canLog && <Button size="sm" color="primary" radius="full" onPress={() => editRate(null)}>Add rate change</Button>}>
+                  Rate changes
+                </SectionTitle>
+                {recordList([...(logs.data?.rates ?? [])].sort(byDate("effective_date")), "No rate changes recorded.", (r) => (
+                  <div key={r.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
+                    <p className="min-w-32 flex-1 text-sm font-semibold">From {shortDate(r.effective_date)}</p>
+                    <span className="font-bold tabular-nums">{Number(r.rate).toFixed(3)}%</span>
+                    {canLog && (
+                      <RowActions label="rate change" onEdit={() => editRate(r)}
+                        onDelete={() => removeRecord("/api/mortgage/rate-changes/", r)} />
+                    )}
+                  </div>
+                ))}
+              </Card>
+            </Tab>
             <Tab key="whatif" title="What if?">
               <Card shadow="md" radius="lg">
                 <CardBody className="gap-4 p-5">
@@ -256,6 +378,8 @@ export default function Mortgage() {
           </Tabs>
         </>
       )}
+
+      <FormModal form={recordForm} onClose={() => setRecordForm(null)} />
 
       <Modal isOpen={editing && canWrite} onOpenChange={(open) => !open && setEditing(false)} placement="center" size="2xl" scrollBehavior="inside">
         <ModalContent>

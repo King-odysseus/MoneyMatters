@@ -8,6 +8,7 @@ import { api, get, currency } from "../api";
 import { useAuth } from "../auth";
 import { AreaLines, DonutChart, Gauge, Ring, Spark, TONE } from "../components/charts";
 import { PageHead, Stat, StatRow } from "../components/ui";
+import { shortDate } from "./features/shared";
 
 // Kind of transaction to a HeroUI Chip colour and label, mirroring the
 // mockup's TYPE_COLOR mapping onto the real API's transaction kinds.
@@ -19,6 +20,8 @@ const KIND_CHIP = {
   POT_REFUND: ["success", "To pot"],
   POT_INTEREST: ["primary", "Interest to pot"],
 };
+
+const STATUS_CHIP = { overdue: ["danger", "Overdue"], due: ["warning", "Due soon"], expected: ["primary", "Expected"], paid: ["success", "Paid"] };
 
 // Greeting follows the visitor's local clock, like the mockup's "Good evening".
 function greeting() {
@@ -47,7 +50,8 @@ export default function Dashboard() {
         method: "POST",
         body: { year: data.month.year, month: data.month.month },
       });
-      setData((d) => ({ ...d, coming_up: d.coming_up.filter((x) => x.id !== bill.id) }));
+      // Paying a bill also changes the unpaid total and the reminders.
+      setData(await get("/api/dashboard/"));
     } catch (err) {
       setPayError(err.message);
     }
@@ -72,6 +76,11 @@ export default function Dashboard() {
 
   const maxPot = Math.max(...data.pots.map((p) => Math.abs(Number(p.balance))), 1);
   const budgeted = data.categories.filter((c) => c.budget !== null);
+  // Categories with a budget but no spending yet would be empty slices.
+  const slices = data.categories.filter((c) => Number(c.total) > 0);
+  const safe = Number(m.safe_to_spend ?? 0);
+  const unpaid = Number(m.unpaid_bills ?? 0);
+  const reminders = data.reminders ?? [];
 
   return (
     <>
@@ -79,9 +88,6 @@ export default function Dashboard() {
         title={`${greeting()}, ${(me.profile.display_name || "").split(" ")[0] || "there"}`}
         sub={`${data.household_name}, ${m.name} ${m.year}. How are we doing?`}
       >
-        {hasMonth && (
-          <Chip color="success" variant="flat" radius="full">Ledger up to date</Chip>
-        )}
         <Button as={Link} to="/transactions" color="primary" radius="full">Add</Button>
       </PageHead>
 
@@ -90,11 +96,13 @@ export default function Dashboard() {
         <Card shadow="md" radius="lg" className="bg-gradient-to-br from-primary to-[#4f8df5] text-primary-foreground lg:col-span-2">
           <CardBody className="flex-row flex-wrap items-center justify-between gap-6 p-6">
             <div className="flex min-w-48 flex-col gap-1">
-              <span className="text-sm text-primary-foreground/80">{m.name} so far</span>
-              <span className="text-4xl font-bold tabular-nums">{hasMonth ? currency(kept) : "--"}</span>
+              <span className="text-sm text-primary-foreground/80">Safe to spend in {m.name}</span>
+              <span className="text-4xl font-bold tabular-nums">{hasMonth ? currency(safe) : "--"}</span>
               <span className="max-w-xs text-xs text-primary-foreground/80">
                 {hasMonth
-                  ? `${currency(income)} came in and ${currency(spent)} is spent, so ${currency(kept)} is kept.`
+                  ? `${currency(income)} came in. ${currency(spent)} is already spent or set aside for bills${
+                    unpaid > 0 ? `, including ${currency(unpaid)} of bills not paid yet` : ""}.${
+                    safe < 0 ? " You are spending more than has come in." : ""}`
                   : "Record your first transaction and this month's figures appear here."}
               </span>
             </div>
@@ -136,6 +144,29 @@ export default function Dashboard() {
           </CardBody>
         </Card>
       </div>
+
+      <Card shadow="md" radius="lg" className="mb-4">
+        <CardBody className="gap-1 p-5">
+          <h2 className="text-lg font-bold">Reminders</h2>
+          {reminders.length === 0 && (
+            <p className="text-sm text-default-500">Nothing overdue or due in the next 7 days.</p>
+          )}
+          {reminders.map((r, i) => {
+            const [color, label] = STATUS_CHIP[r.status] || ["default", r.status];
+            return (
+              <Link key={`${r.type}-${r.date}-${i}`} to={r.link || "/calendar"}
+                className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
+                <div className="min-w-32 flex-1">
+                  <p className="text-sm font-semibold">{r.title}</p>
+                  <p className="text-xs text-default-500">{shortDate(r.date)}</p>
+                </div>
+                <Chip size="sm" variant="flat" color={color}>{label}</Chip>
+                {r.amount != null && <span className="font-bold tabular-nums">{currency(r.amount, r.currency)}</span>}
+              </Link>
+            );
+          })}
+        </CardBody>
+      </Card>
 
       <StatRow cols={3}>
         <Stat label="Money in" value={hasMonth ? currency(income) : "--"} tone="good"
@@ -184,9 +215,9 @@ export default function Dashboard() {
             <h2 className="text-lg font-bold">Where it went in {m.name}</h2>
           </CardHeader>
           <CardBody className="justify-center px-4 pb-4">
-            {data.categories.length > 0 ? (
+            {slices.length > 0 ? (
               <DonutChart
-                slices={data.categories.map((c) => ({
+                slices={slices.map((c) => ({
                   name: c.category,
                   value: Number(c.total),
                   color: c.color || "#9aa4b2",
@@ -227,7 +258,7 @@ export default function Dashboard() {
               })
             ) : (
               <p className="text-sm text-default-500">
-                Set category allowances on the Expenses page to see budget vs actual.
+                <Link className="text-primary" to="/budgets">Set a budget</Link> to compare it with what you spend.
               </p>
             )}
           </CardBody>
@@ -254,7 +285,7 @@ export default function Dashboard() {
                 })}
               </div>
             ) : (
-              <p className="text-sm text-default-500">No pots yet. Add them in Settings.</p>
+              <p className="text-sm text-default-500">No pots yet. <Link className="text-primary" to="/pots">Add one</Link>.</p>
             )}
           </CardBody>
         </Card>
@@ -265,7 +296,7 @@ export default function Dashboard() {
               <h2 className="text-lg font-bold">Coming up</h2>
               <p className="text-xs text-default-500">Bills for {m.name} that are not marked paid yet</p>
             </div>
-            <Button as={Link} to="/expenses" size="sm" variant="flat" color="primary" radius="full">Manage</Button>
+            <Button as={Link} to="/bills" size="sm" variant="flat" color="primary" radius="full">Manage</Button>
           </CardHeader>
           <CardBody className="gap-1 px-3 pb-4">
             {payError && <p className="px-2 text-sm text-danger" role="alert">{payError}</p>}
@@ -274,7 +305,9 @@ export default function Dashboard() {
                 <div key={e.id} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
                   <div className="flex-1">
                     <p className="text-sm font-semibold">{e.name}</p>
-                    <p className="text-xs text-default-500">{e.category}</p>
+                    <p className="text-xs text-default-500">
+                      {e.category}{e.due_date ? `, due ${shortDate(e.due_date)}` : ""}
+                    </p>
                   </div>
                   <span className="font-bold tabular-nums">{currency(e.amount, e.currency)}</span>
                   {canWrite && (

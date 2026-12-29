@@ -1,13 +1,15 @@
 // Shared page components for the new glass UI, ported from the mockup
 // (frontend/src/mockup/ui.jsx) to the live app. No Logo here: the app uses
 // IconLogo from ./icons instead.
-import { Card, CardBody } from "@heroui/react";
+import { useCallback, useEffect, useState } from "react";
+import { Button, Card, CardBody, Spinner } from "@heroui/react";
+import { get } from "../api";
 
 export function PageHead({ title, sub, children }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
+        <h1 className="pr-14 text-3xl font-bold tracking-tight md:pr-0">{title}</h1>
         {sub && <p className="mt-1 text-sm text-default-500">{sub}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">{children}</div>
@@ -34,4 +36,52 @@ export function Stat({ label, value, hint, tone, hero, spark }) {
 export function StatRow({ children, cols = 4 }) {
   const grid = { 3: "sm:grid-cols-3", 4: "sm:grid-cols-2 lg:grid-cols-4" }[cols];
   return <div className={`mb-4 grid grid-cols-1 gap-4 ${grid}`}>{children}</div>;
+}
+
+// Loads one GET endpoint. `data` is null until it arrives, and stays on screen
+// while a reload runs so the page does not flash back to a spinner.
+export function useLoad(path) {
+  const [state, setState] = useState({ path, data: null, error: "" });
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    get(path)
+      .then((data) => alive && setState({ path, data, error: "" }))
+      .catch((e) => alive && setState({ path, data: null, error: e.message }));
+    return () => { alive = false; };
+  }, [path, tick]);
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+  // Data for a previous path (another year, another page) must not show as current.
+  const current = state.path === path ? state : { data: null, error: "" };
+  return { data: current.data, error: current.error, reload };
+}
+
+export function Loading({ label = "Loading..." }) {
+  return (
+    <div className="flex items-center gap-3 py-6 text-sm text-default-500" role="status">
+      <Spinner size="sm" />
+      {label}
+    </div>
+  );
+}
+
+export function ErrorNote({ message, onRetry }) {
+  if (!message) return null;
+  return (
+    <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-danger/10 px-4 py-3 text-sm text-danger">
+      <span className="min-w-0 flex-1">{message}</span>
+      {onRetry && <Button size="sm" variant="flat" color="danger" radius="full" onPress={onRetry}>Try again</Button>}
+    </div>
+  );
+}
+
+export function Empty({ title, children }) {
+  return (
+    <Card shadow="md" radius="lg">
+      <CardBody className="items-center gap-2 p-8 text-center">
+        <p className="font-semibold">{title}</p>
+        {children && <div className="max-w-md text-sm text-default-500">{children}</div>}
+      </CardBody>
+    </Card>
+  );
 }

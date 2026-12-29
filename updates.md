@@ -1,5 +1,13 @@
 # Updates
 
+## 2026-12-29 - Money fixes and new planning features (Windows)
+
+- Fixed: bill history, exchange rate entry, fee part payments, T-bill total, project amounts, year close-out lock, mortgage dial and current payment.
+- Added: recurring income, budgets, transfers, mortgage payment log and rate changes, calendar and reminders, reports, net worth, CSV import and export, change history, daily database backups, single Settings page.
+- Key files: ledger/, accounts/, frontend/src/pages/, frontend/src/components/Shell.jsx.
+- Other OS: copy db.sqlite3 first, run `python manage.py migrate` (ledger 0010 and 0011), `python manage.py test`, then `npm run build` in frontend. No new dependencies.
+- Windows: done.
+
 ## 2026-12-26 - Configure pot savings goals (Windows)
 
 - Pots can store an optional target amount in household currency and target date. The Pots and goals screen can edit these and displays progress against the live balance.

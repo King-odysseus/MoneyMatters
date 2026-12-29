@@ -3,29 +3,34 @@
 // No assistant panel here yet; that arrives in a later phase.
 import { Fragment, useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { Avatar, Button, Tooltip } from "@heroui/react";
+import {
+  Avatar, Button, Checkbox, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Tooltip,
+} from "@heroui/react";
 import { useAuth } from "../auth";
 import {
   IconAccounts,
   IconAssistant,
   IconBills,
   IconBudgets,
+  IconCalendar,
   IconChallenge,
   IconChevronLeft,
   IconChevronRight,
-  IconConfiguration,
   IconDashboard,
+  IconData,
   IconExpenses,
   IconFees,
+  IconHistory,
   IconIncome,
   IconInvestments,
   IconLedger,
   IconLogo,
   IconMoon,
   IconMortgage,
+  IconNetWorth,
   IconPots,
   IconProjects,
-  IconProfile,
+  IconReports,
   IconSettings,
   IconSignOut,
   IconSun,
@@ -45,6 +50,7 @@ const NAV = [
       { to: "/income", label: "Money in", Icon: IconIncome },
       { to: "/expenses", label: "Expenses", Icon: IconExpenses },
       { to: "/bills", label: "Recurring bills", Icon: IconBills },
+      { to: "/calendar", label: "Calendar", Icon: IconCalendar },
       { to: "/assistant", label: "Assistant", Icon: IconAssistant },
     ],
   ],
@@ -55,12 +61,14 @@ const NAV = [
       { to: "/pots", label: "Pots and goals", Icon: IconPots },
       { to: "/challenge", label: "Savings challenge", Icon: IconChallenge },
       { to: "/ledger", label: "Year ledger", Icon: IconLedger },
+      { to: "/reports", label: "Reports", Icon: IconReports },
       { to: "/yearend", label: "Year close-out", Icon: IconYearEnd },
     ],
   ],
   [
     "Wealth",
     [
+      { to: "/networth", label: "Net worth", Icon: IconNetWorth },
       { to: "/accounts", label: "Accounts", Icon: IconAccounts },
       { to: "/mortgage", label: "Mortgage", Icon: IconMortgage },
       { to: "/tbills", label: "T-Bills", Icon: IconTBills },
@@ -70,15 +78,111 @@ const NAV = [
     ],
   ],
   [
-    "System",
+    "Manage",
     [
-      { to: "/configuration", label: "Configuration", Icon: IconConfiguration },
+      { to: "/data", label: "Import and export", Icon: IconData },
+      { to: "/history", label: "Change history", Icon: IconHistory },
       { to: "/settings", label: "Settings", Icon: IconSettings },
-      { to: "/profile", label: "Profile", Icon: IconProfile },
-      { to: "/onboarding", label: "Set up wizard", Icon: IconConfiguration },
     ],
   ],
 ];
+
+// Home and Settings cannot be hidden: without them there is no way back.
+const ALWAYS_SHOWN = ["/", "/settings"];
+
+function readList(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(value) ? value : [];
+  } catch {
+    // Unreadable or hand-edited storage just means "nothing hidden".
+    return [];
+  }
+}
+
+// A list of strings kept in localStorage, with a helper to add or remove one.
+function useStoredList(key) {
+  const [list, setList] = useState(() => readList(key));
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(list));
+    } catch {
+      /* storage unavailable: the choice lasts for this session */
+    }
+  }, [key, list]);
+  const toggle = (value) =>
+    setList((l) => (l.includes(value) ? l.filter((v) => v !== value) : [...l, value]));
+  return [list, toggle, setList];
+}
+
+// Group heading that folds its links away.
+function GroupToggle({ group, closed, onToggle }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={!closed}
+      onClick={() => onToggle(group)}
+      className="flex w-full items-center justify-between rounded-lg px-3 pb-1 text-[11px] font-bold uppercase tracking-widest text-default-400 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      {group}
+      <IconChevronRight className={`h-3 w-3 transition-transform ${closed ? "" : "rotate-90"}`} />
+    </button>
+  );
+}
+
+// Which links of a group to draw. A folded group still shows the page you are
+// on, so the menu never loses your place.
+function visibleItems(items, { hidden, closed, pathname }) {
+  return items.filter((item) => !hidden.includes(item.to) && (!closed || item.to === pathname));
+}
+
+function CustomiseMenu({ isOpen, onClose, hidden, onToggle, onShowAll }) {
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} scrollBehavior="inside" placement="center" backdrop="blur">
+      <ModalContent>
+        <ModalHeader className="flex flex-col gap-1">
+          Customise menu
+          <span className="text-xs font-normal text-default-500">
+            Untick the sections you do not use. Nothing is deleted, and you can tick them again at any time.
+          </span>
+        </ModalHeader>
+        <ModalBody>
+          {NAV.map(([group, items]) => (
+            <fieldset key={group} className="flex flex-col gap-1">
+              <legend className="pb-1 text-[11px] font-bold uppercase tracking-widest text-default-400">{group}</legend>
+              {items.map(({ to, label }) => (
+                <Checkbox key={to} isSelected={!hidden.includes(to)} isDisabled={ALWAYS_SHOWN.includes(to)}
+                  onValueChange={() => onToggle(to)}>
+                  {label}
+                </Checkbox>
+              ))}
+            </fieldset>
+          ))}
+        </ModalBody>
+        <ModalFooter>
+          <Button variant="flat" radius="full" isDisabled={hidden.length === 0} onPress={onShowAll}>Show everything</Button>
+          <Button color="primary" radius="full" onPress={onClose}>Done</Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
+  );
+}
+
+const DISPLAY_SIZES = [85, 90, 95, 100, 110, 120];
+
+function SizeControl({ size, onChange, className = "" }) {
+  const index = DISPLAY_SIZES.indexOf(size);
+  return (
+    <div className={`flex items-center gap-1 rounded-full px-2 ${className}`}>
+      <Button isIconOnly size="sm" radius="full" variant="light" aria-label="Decrease display size"
+        isDisabled={index === 0} onPress={() => onChange(DISPLAY_SIZES[index - 1])}>-</Button>
+      <Button size="sm" radius="full" variant="light" aria-label="Reset display size to 100 percent"
+        onPress={() => onChange(100)}>Aa {size}%</Button>
+      <Button isIconOnly size="sm" radius="full" variant="light" aria-label="Increase display size"
+        isDisabled={index === DISPLAY_SIZES.length - 1} onPress={() => onChange(DISPLAY_SIZES[index + 1])}>+</Button>
+    </div>
+  );
+}
 
 // The four items pinned to the mobile bottom bar. These are the first four
 // entries in NAV order; the bar is built by filtering NAV on these labels, so
@@ -99,9 +203,10 @@ function currentTheme() {
   return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
 }
 
-function Sidebar({ collapsed, onToggle, narrow }) {
+function Sidebar({ collapsed, onToggle, narrow, menu }) {
   const { me, signOut } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const profile = me?.profile;
   const initials = profile?.initials || "?";
 
@@ -124,16 +229,20 @@ function Sidebar({ collapsed, onToggle, narrow }) {
         aria-label="Main"
         className="mm-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1"
       >
-        {NAV.map(([group, items], gi) => (
+        {NAV.map(([group, items], gi) => {
+          // The icon rail has no headings to reopen a group with, so folding
+          // only applies to the wide sidebar.
+          const closed = !collapsed && menu.closed.includes(group);
+          const shown = visibleItems(items, { hidden: menu.hidden, closed, pathname });
+          if (items.every((item) => menu.hidden.includes(item.to))) return null;
+          return (
           <div key={group} className="flex flex-col gap-0.5">
             {collapsed ? (
               gi > 0 && <div className="mx-3 my-1 h-px bg-default-200" />
             ) : (
-              <span className="px-3 pb-1 text-[11px] font-bold uppercase tracking-widest text-default-400">
-                {group}
-              </span>
+              <GroupToggle group={group} closed={closed} onToggle={menu.toggleGroup} />
             )}
-            {items.map(({ to, label, Icon, end }) => {
+            {shown.map(({ to, label, Icon, end }) => {
               const link = (
                 <NavLink
                   to={to}
@@ -166,7 +275,13 @@ function Sidebar({ collapsed, onToggle, narrow }) {
               );
             })}
           </div>
-        ))}
+          );
+        })}
+        {!collapsed && (
+          <Button size="sm" variant="light" radius="full" className="shrink-0 text-default-500" onPress={menu.customise}>
+            Customise menu
+          </Button>
+        )}
       </nav>
 
       {/* Keep the identity, sign-out and collapse controls in one footer row,
@@ -231,7 +346,7 @@ function Sidebar({ collapsed, onToggle, narrow }) {
 // A pill-shaped bar floats at the bottom with the four pinned pages and a
 // raised centre "More" button. More opens an off-canvas drawer with the full
 // NAV menu, the signed-in user and a sign-out control.
-function MobileNav() {
+function MobileNav({ menu, size, onSize }) {
   const { me, signOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -258,8 +373,23 @@ function MobileNav() {
   const pinned = NAV.flatMap(([, items]) => items).filter((item) =>
     PINNED_LABELS.includes(item.label),
   );
-  // The drawer shows every page, including the pinned four, so a phone user
-  // can reach the current page's neighbours too; it lists the full NAV.
+  // The drawer lists every page, including the pinned four. Pages the user has
+  // hidden sit in their own folded list, so everything stays reachable.
+  const hiddenItems = NAV.flatMap(([, items]) => items).filter((item) => menu.hidden.includes(item.to));
+  const [showHidden, setShowHidden] = useState(false);
+  const drawerLink = ({ to, label, Icon, end }) => (
+    <NavLink
+      key={to}
+      to={to}
+      end={end}
+      className={({ isActive }) =>
+        `flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium ${isActive ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100"}`
+      }
+    >
+      <Icon className="h-5 w-5 shrink-0" />
+      {label}
+    </NavLink>
+  );
 
   // Raised centre button, deliberately not one of the bar's flat slots: it
   // lifts above the pill so it reads as "open everything else" rather than
@@ -323,29 +453,33 @@ function MobileNav() {
               className="mm-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto"
               aria-label="All pages"
             >
-              {NAV.map(([group, items]) => (
-                <div key={group} className="flex flex-col gap-0.5">
-                  <span className="px-3 pb-1 text-[11px] font-bold uppercase tracking-widest text-default-400">
-                    {group}
-                  </span>
-                  {items.map(({ to, label, Icon, end }) => (
-                    <NavLink
-                      key={to}
-                      to={to}
-                      end={end}
-                      className={({ isActive }) =>
-                        `flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium ${isActive ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100"}`
-                      }
-                    >
-                      <Icon className="h-5 w-5 shrink-0" />
-                      {label}
-                    </NavLink>
-                  ))}
+              {NAV.map(([group, items]) => {
+                if (items.every((item) => menu.hidden.includes(item.to))) return null;
+                const closed = menu.closed.includes(group);
+                return (
+                  <div key={group} className="flex shrink-0 flex-col gap-0.5">
+                    <GroupToggle group={group} closed={closed} onToggle={menu.toggleGroup} />
+                    {visibleItems(items, { hidden: menu.hidden, closed, pathname: location.pathname }).map(drawerLink)}
+                  </div>
+                );
+              })}
+              {hiddenItems.length > 0 && (
+                <div className="flex shrink-0 flex-col gap-0.5">
+                  <GroupToggle group="Hidden pages" closed={!showHidden} onToggle={() => setShowHidden((v) => !v)} />
+                  {showHidden && hiddenItems.map(drawerLink)}
                 </div>
-              ))}
+              )}
+              <Button size="sm" variant="light" radius="full" className="shrink-0 text-default-500"
+                onPress={() => { setOpen(false); menu.customise(); }}>
+                Customise menu
+              </Button>
             </nav>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm text-default-500">Text size</span>
+              <SizeControl size={size} onChange={onSize} className="bg-default-100" />
+            </div>
             <Button
-              className="w-full"
+              className="w-full shrink-0"
               variant="flat"
               radius="full"
               startContent={<IconSignOut className="h-4 w-4" />}
@@ -365,10 +499,9 @@ export default function Shell({ children }) {
     () => localStorage.getItem("mm-sidebar") === "collapsed",
   );
   const [dark, setDark] = useState(() => currentTheme() === "dark");
-  const displaySizes = [85, 90, 95, 100, 110, 120];
   const [displaySize, setDisplaySize] = useState(() => {
     const saved = Number(localStorage.getItem("mm-display-size"));
-    return [85, 90, 95, 100, 110, 120].includes(saved) ? saved : 95;
+    return DISPLAY_SIZES.includes(saved) ? saved : 95;
   });
   useEffect(() => {
     document.documentElement.dataset.displaySize = String(displaySize);
@@ -416,25 +549,26 @@ export default function Shell({ children }) {
     }
   }, [collapsed]);
 
+  const [hidden, toggleHidden, setHidden] = useStoredList("mm-nav-hidden");
+  const [closed, toggleGroup] = useStoredList("mm-nav-closed");
+  const [customising, setCustomising] = useState(false);
+  const menu = { hidden, closed, toggleGroup, customise: () => setCustomising(true) };
+
   const toggleDark = () => setDark((d) => !d);
   const toggleSidebar = () => setCollapsed((c) => !c);
 
   return (
     <div className="flex min-h-screen text-foreground">
       {!narrow && (
-        <Sidebar collapsed={railCollapsed} onToggle={toggleSidebar} narrow={narrow} />
+        <Sidebar collapsed={railCollapsed} onToggle={toggleSidebar} narrow={narrow} menu={menu} />
       )}
-      {narrow && <MobileNav />}
-      <div className="fixed bottom-24 right-5 z-40 flex items-center gap-1 rounded-full mm-glass px-2 shadow-medium md:bottom-5">
-        <Button isIconOnly size="sm" radius="full" variant="light" aria-label="Decrease display size"
-          isDisabled={displaySize === displaySizes[0]}
-          onPress={() => setDisplaySize(displaySizes[displaySizes.indexOf(displaySize) - 1])}>-</Button>
-        <Button size="sm" radius="full" variant="light" aria-label="Reset display size to 100 percent"
-          onPress={() => setDisplaySize(100)}>Aa {displaySize}%</Button>
-        <Button isIconOnly size="sm" radius="full" variant="light" aria-label="Increase display size"
-          isDisabled={displaySize === displaySizes.at(-1)}
-          onPress={() => setDisplaySize(displaySizes[displaySizes.indexOf(displaySize) + 1])}>+</Button>
-      </div>
+      {narrow && <MobileNav menu={menu} size={displaySize} onSize={setDisplaySize} />}
+      {!narrow && (
+        <SizeControl size={displaySize} onChange={setDisplaySize}
+          className="mm-glass fixed bottom-5 right-5 z-40 shadow-medium" />
+      )}
+      <CustomiseMenu isOpen={customising} onClose={() => setCustomising(false)}
+        hidden={hidden} onToggle={toggleHidden} onShowAll={() => setHidden([])} />
       <Tooltip
         content={dark ? "Switch to light" : "Switch to dark"}
         placement="left"

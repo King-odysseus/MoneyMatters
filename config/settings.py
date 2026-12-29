@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import sys
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -56,6 +57,8 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'accounts.middleware.CurrentHouseholdMiddleware',
+    'accounts.backups.DailyBackupMiddleware',
+    'ledger.history.HistoryActorMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -89,6 +92,12 @@ DATABASES = {
         'NAME': BASE_DIR / 'db.sqlite3',
     }
 }
+
+
+# A copy of the database is kept once a day (see accounts/backups.py). Off
+# under tests so a test run never writes into the real backups folder.
+BACKUP_DIR = BASE_DIR / 'backups'
+BACKUPS_ENABLED = sys.argv[1:2] != ['test'] and 'pytest' not in sys.modules
 
 
 # Password validation

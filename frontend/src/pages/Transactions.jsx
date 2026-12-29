@@ -26,7 +26,8 @@ import {
   Tabs,
 } from "@heroui/react";
 import { CalendarDate } from "@internationalized/date";
-import { api, get, signedMoney } from "../api";
+import { Link } from "react-router-dom";
+import { api, currentFinancialYear, get, getAllPages, signedMoney } from "../api";
 import { useAuth } from "../auth";
 import { PageHead } from "../components/ui";
 
@@ -231,19 +232,6 @@ function EntryFields({ form, setForm, pots, categories, dateValue, setDateValue,
   );
 }
 
-// The API pages its lists (50 per page); follow `next` so the screen shows
-// every row, not just the first page.
-async function getAllPages(path) {
-  const rows = [];
-  let next = path;
-  while (next) {
-    const page = await get(next);
-    rows.push(...page.results);
-    next = page.next ? new URL(page.next).pathname + new URL(page.next).search : null;
-  }
-  return rows;
-}
-
 export default function Transactions() {
   const { me } = useAuth();
   const canWrite = me.profile.permission_role !== "VIEWER";
@@ -372,7 +360,16 @@ export default function Transactions() {
 
   return (
     <>
-      <PageHead title="Transactions" sub="Search and filter everything. Every entry flows straight into the ledger." />
+      <PageHead title="Transactions" sub="Search and filter everything. Every entry flows straight into the ledger.">
+        {canWrite && (
+          <Button as={Link} to="/data" color="primary" variant="flat" radius="full">Import statement</Button>
+        )}
+        {/* A plain link so the browser saves the file instead of the app routing to it. */}
+        <Button as="a" download variant="bordered" radius="full"
+          href={`/api/export/transactions.csv?year=${currentFinancialYear(me.household?.fiscal_year_start_month)}`}>
+          Download spreadsheet
+        </Button>
+      </PageHead>
 
       {error && <p className="mb-4 text-danger" role="alert">{error}</p>}
       {!canWrite && (

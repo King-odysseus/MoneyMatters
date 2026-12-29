@@ -1,24 +1,105 @@
 import { useState } from "react";
-import { Button, Card, CardBody, Chip, Input, Progress } from "@heroui/react";
+import { Button, Card, CardBody, Chip, Input, Progress, Select, SelectItem } from "@heroui/react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { post } from "../api";
+import { post, put, toIsoDate } from "../api";
 import { useAuth } from "../auth";
 import { IconChevronRight, IconLogo } from "../components/icons";
+import { ErrorNote } from "../components/ui";
 
-// Household setup, rebuilt to match the onboarding mockup
-// (frontend/src/mockup/onboarding.jsx): a glass card on the left holding the
-// logo and a step list, and a wizard card on the right with a step chip,
-// progress bar and Back / Continue buttons. Only the steps the existing
-// backend supports are offered: the household and pot names go to
-// /api/onboard/ in one call at the end. Workbook import, opening account
-// balances, income sources, bills and the mortgage step need backend work
-// first (docs/MOCKUP_PARITY.md marks them).
+// Household setup: a step list on the left and the wizard on the right. The
+// household is created at the "Check and create" step, because everything after
+// it belongs to a household. Those later steps are all optional.
 const STEPS = [
-  ["start", "Start", "Import a workbook or begin fresh"],
+  ["start", "Start", "What setup covers"],
   ["household", "Your household", "Who is using the app"],
   ["pots", "Pots and goals", "What you are saving for"],
-  ["review", "All set", "Check and start"],
+  ["review", "Check and create", "Create your household"],
+  ["accounts", "Accounts", "Opening balances (optional)"],
+  ["income", "Regular income", "Money you expect (optional)"],
+  ["bills", "Recurring bills", "What goes out (optional)"],
+  ["mortgage", "Mortgage", "Your home loan (optional)"],
+  ["done", "All set", "Start using the app"],
 ];
+const CREATE_INDEX = STEPS.findIndex(([key]) => key === "review");
+
+// First day of this month: income and bills then count from the current month.
+function monthStart() {
+  const now = new Date();
+  return toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1));
+}
+
+const validAmount = (v) => Number.isFinite(Number(v)) && Number(v) > 0;
+const validDay = (v) => v === "" || (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 31);
+
+// Each optional list step: its fields, what makes a row complete and how one row is saved.
+const LIST_STEPS = {
+  accounts: {
+    intro: "What is in your bank and savings accounts today, and what you owe on cards or loans (the mortgage has its own step).",
+    addLabel: "Add another account",
+    empty: { name: "", side: "own", amount: "" },
+    fields: [
+      { key: "name", label: "Account name" },
+      { key: "side", label: "Type", options: [["own", "Money I have"], ["owe", "Money I owe"]] },
+      { key: "amount", label: "Balance today", money: true },
+    ],
+    valid: (r) => r.name.trim() && r.amount !== "" && Number(r.amount) >= 0,
+    save: (r) => post("/api/features/account/", {
+      payload: { name: r.name.trim(), side: r.side, amount: Number(r.amount), note: "" },
+    }),
+  },
+  income: {
+    intro: "Wages, pensions, benefits or anything else that arrives every month. It only counts once you mark it received.",
+    addLabel: "Add another income",
+    empty: { name: "", amount: "", due_day: "" },
+    fields: [
+      { key: "name", label: "What is it" },
+      { key: "amount", label: "Amount each month", money: true },
+      { key: "due_day", label: "Day of month (optional)", numeric: true },
+    ],
+    valid: (r) => r.name.trim() && validAmount(r.amount) && validDay(r.due_day),
+    save: (r, currency) => post("/api/recurring-income/", {
+      name: r.name.trim(), amount: r.amount.trim(), currency, owner: "JOINT", category: "Salary",
+      due_day: r.due_day === "" ? null : Number(r.due_day), start_date: monthStart(), end_date: null,
+    }),
+  },
+  bills: {
+    intro: "Rent, utilities, subscriptions and other payments that repeat.",
+    addLabel: "Add another bill",
+    empty: { name: "", amount: "", frequency: "monthly", next: "" },
+    fields: [
+      { key: "name", label: "Bill name" },
+      { key: "amount", label: "Amount each time", money: true },
+      {
+        key: "frequency", label: "How often",
+        options: [["weekly", "Weekly"], ["monthly", "Monthly"], ["quarterly", "Every 3 months"], ["yearly", "Yearly"]],
+      },
+      { key: "next", label: "Next payment date (optional)", type: "date" },
+    ],
+    valid: (r) => r.name.trim() && validAmount(r.amount),
+    // The next payment date also fixes the weekday or month the bill repeats on.
+    save: (r, currency) => post("/api/recurring-expenses/", {
+      name: r.name.trim(), amount: r.amount.trim(), currency, owner: "JOINT", category: "Bills",
+      frequency: r.frequency, start_date: r.next || monthStart(),
+      due_day: r.next ? Number(r.next.slice(8, 10)) : null,
+    }),
+  },
+};
+
+const EMPTY_MORTGAGE = {
+  loan_amount: "", start_date: "", term_years: "25", initial_rate: "", fixed_years: "5", post_fixed_rate: "",
+};
+const MORTGAGE_FIELDS = [
+  ["loan_amount", "Loan amount"],
+  ["start_date", "Start date", "date"],
+  ["term_years", "Length in years"],
+  ["initial_rate", "Starting interest rate (%)"],
+  ["fixed_years", "Years at that rate"],
+  ["post_fixed_rate", "Rate after that (%)"],
+];
+const mortgageValid = (m) => validAmount(m.loan_amount) && m.start_date && validAmount(m.term_years)
+  && [m.initial_rate, m.fixed_years, m.post_fixed_rate].every((v) => v !== "" && Number(v) >= 0);
+
+const blank = (key) => ({ ...LIST_STEPS[key].empty });
 
 function Stepper({ index }) {
   return (
@@ -27,7 +108,7 @@ function Stepper({ index }) {
         const done = i < index;
         const active = i === index;
         return (
-          <li key={key} className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 ${active ? "mm-glass-soft" : ""}`}>
+          <li key={key} className={`flex items-center gap-3 rounded-2xl px-3 py-2 ${active ? "mm-glass-soft" : ""}`}>
             <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${done ? "bg-success text-success-foreground" : active ? "bg-primary text-primary-foreground" : "bg-default-100 text-default-500"}`}>
               {done ? "\u2713" : i + 1}
             </span>
@@ -42,6 +123,40 @@ function Stepper({ index }) {
   );
 }
 
+function RowsForm({ step, rows, onChange, currency }) {
+  const config = LIST_STEPS[step];
+  const set = (i, key, value) => onChange(rows.map((r, j) => (j === i ? { ...r, [key]: value } : r)));
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-default-500">{config.intro}</p>
+      {rows.map((row, i) => (
+        <div key={i} className="mm-glass-soft grid gap-3 rounded-2xl p-3 sm:grid-cols-2">
+          {config.fields.map((f) => (f.options ? (
+            <Select key={f.key} label={f.label} disallowEmptySelection selectedKeys={[row[f.key]]}
+              onSelectionChange={(keys) => set(i, f.key, [...keys][0])}>
+              {f.options.map(([v, label]) => <SelectItem key={v}>{label}</SelectItem>)}
+            </Select>
+          ) : (
+            <Input key={f.key} label={f.label} type={f.type || "text"}
+              inputMode={f.money ? "decimal" : f.numeric ? "numeric" : undefined}
+              startContent={f.money ? <span className="text-sm text-default-500">{currency}</span> : undefined}
+              value={row[f.key]} onValueChange={(v) => set(i, f.key, v)} />
+          )))}
+          {rows.length > 1 && (
+            <Button size="sm" variant="light" color="danger" radius="full" className="justify-self-start"
+              onPress={() => onChange(rows.filter((_, j) => j !== i))}>
+              Remove
+            </Button>
+          )}
+        </div>
+      ))}
+      <Button size="sm" variant="bordered" radius="full" className="self-start" onPress={() => onChange([...rows, blank(step)])}>
+        {config.addLabel}
+      </Button>
+    </div>
+  );
+}
+
 export default function Onboarding() {
   const { me, setMe } = useAuth();
   const navigate = useNavigate();
@@ -53,43 +168,119 @@ export default function Onboarding() {
   const [pots, setPots] = useState(["", "", ""]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Held back from the auth state until the end: publishing it would mark the
+  // user as onboarded and redirect away from the optional steps.
+  const [created, setCreated] = useState(null);
+  const [rows, setRows] = useState(() => ({
+    accounts: [blank("accounts")], income: [blank("income")], bills: [blank("bills")],
+  }));
+  const [mortgage, setMortgage] = useState(EMPTY_MORTGAGE);
 
-  // Already set up? Go home. Signed out? Go sign in. Same guards as before.
+  // Already set up? Go home. Signed out? Go sign in.
   if (me && me.onboarded) return <Navigate to="/" replace />;
   if (me === false) return <Navigate to="/signin" replace />;
 
   const [key, title] = STEPS[index];
   const last = index === STEPS.length - 1;
+  const optional = index > CREATE_INDEX && !last;
+  const currency = created?.household?.base_currency || "GBP";
   const pct = ((index + 1) / STEPS.length) * 100;
 
   const householdValid = form.full_name.trim() !== "" && form.household_name.trim() !== "";
   const potNames = pots.map((p) => p.trim()).filter(Boolean);
 
-  async function finish() {
+  const next = () => {
+    setError("");
+    setIndex((i) => i + 1);
+  };
+
+  async function createHousehold() {
     if (!householdValid) return;
     setBusy(true);
     setError("");
     try {
-      const updated = await post("/api/onboard/", {
+      setCreated(await post("/api/onboard/", {
         full_name: form.full_name.trim(),
         household_name: form.household_name.trim(),
         pots: potNames,
-      });
-      setMe(updated);
-      navigate("/", { replace: true });
+      }));
+      next();
     } catch (err) {
       setError(err.message);
+    } finally {
       setBusy(false);
     }
   }
+
+  function finish() {
+    setMe(created);
+    navigate("/", { replace: true });
+  }
+
+  async function saveStep() {
+    setError("");
+    if (key === "mortgage") {
+      if (!mortgageValid(mortgage)) {
+        setError("Fill in every mortgage box, or press Skip.");
+        return;
+      }
+      setBusy(true);
+      try {
+        await put("/api/mortgage/", { ...mortgage, extra_monthly: 0, deposit: 0, currency });
+        next();
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    // Rows left completely untouched are ignored; a half-filled one is
+    // reported rather than silently dropped.
+    const config = LIST_STEPS[key];
+    const filled = rows[key].filter((r) => r.name.trim() || r.amount !== "");
+    if (filled.length === 0 || !filled.every(config.valid)) {
+      setError("Give each entry a name and an amount (and any day from 1 to 31), or press Skip.");
+      return;
+    }
+    setBusy(true);
+    let pending = filled;
+    try {
+      for (const row of filled) {
+        await config.save(row, currency);
+        // Drop saved rows as we go, so trying again after a failure adds no duplicates.
+        pending = pending.slice(1);
+        const remaining = pending.length ? pending : [blank(key)];
+        setRows((all) => ({ ...all, [key]: remaining }));
+      }
+      next();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const rowsForm = (step) => (
+    <RowsForm step={step} rows={rows[step]} currency={currency}
+      onChange={(value) => setRows((all) => ({ ...all, [step]: value }))} />
+  );
+
+  const summaryRow = (label, value) => (
+    <div className="mm-glass-soft flex items-center justify-between gap-4 rounded-2xl px-4 py-3">
+      <span className="text-sm text-default-500">{label}</span>
+      <span className="text-right text-sm font-semibold">{value}</span>
+    </div>
+  );
 
   const body = {
     start: (
       <div className="flex flex-col gap-4">
         <p className="text-sm text-default-500">
-          Already keep a spreadsheet? Workbook import arrives with a later
-          release. For now, start fresh and type it in: the wizard takes about
-          a minute and everything can be changed later.
+          Setting up takes a few minutes. You can also add your accounts, income,
+          bills and mortgage, or skip those and do them later. If you have a bank
+          statement, you can bring it in afterwards under Import and export.
         </p>
         <div className="mm-glass-soft flex flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-default-300 px-6 py-12 text-center">
           <span className="text-base font-semibold">Set up your household</span>
@@ -123,13 +314,13 @@ export default function Onboarding() {
     pots: (
       <div className="flex flex-col gap-4">
         <p className="text-sm text-default-500">
-          Pots are slices of your savings, so money is never counted twice.
-          Name a few now; goal amounts and target dates arrive with a later
-          backend release.
+          Pots are slices of your savings, so money is never counted twice. Name
+          a few now; you can set goal amounts and dates later on the Pots and
+          goals page.
         </p>
-        <div className="pot-picker">
+        <div className="flex flex-col gap-2">
           {pots.map((pot, i) => (
-            <div className="row" key={i}>
+            <div className="flex items-center gap-2" key={i}>
               <Input
                 value={pot}
                 placeholder={i === 0 ? "Rainy Day" : `Pot ${i + 1} (optional)`}
@@ -146,7 +337,7 @@ export default function Onboarding() {
             </div>
           ))}
           {pots.length < 6 && (
-            <Button size="sm" variant="bordered" radius="full" type="button"
+            <Button size="sm" variant="bordered" radius="full" type="button" className="self-start"
               onPress={() => setPots([...pots, ""])}>
               Add another pot
             </Button>
@@ -156,31 +347,40 @@ export default function Onboarding() {
     ),
     review: (
       <div className="flex flex-col gap-3">
-        <div className="mm-glass-soft flex items-center justify-between gap-4 rounded-2xl px-4 py-3">
-          <span className="text-sm text-default-500">Household</span>
-          <span className="text-right text-sm font-semibold">{form.household_name.trim() || "My household"}</span>
-        </div>
-        <div className="mm-glass-soft flex items-center justify-between gap-4 rounded-2xl px-4 py-3">
-          <span className="text-sm text-default-500">Person</span>
-          <span className="text-right text-sm font-semibold">{form.full_name.trim() || "You"}</span>
-        </div>
-        <div className="mm-glass-soft flex items-center justify-between gap-4 rounded-2xl px-4 py-3">
-          <span className="text-sm text-default-500">Pots</span>
-          <span className="text-right text-sm font-semibold">
-            {potNames.length === 0 ? "None yet" : potNames.join(", ")}
-          </span>
-        </div>
+        {summaryRow("Household", form.household_name.trim() || "My household")}
+        {summaryRow("Person", form.full_name.trim() || "You")}
+        {summaryRow("Pots", potNames.length === 0 ? "None yet" : potNames.join(", "))}
         <p className="text-sm text-default-500">
-          Your household is created when you press Finish setup. Everything can
-          be changed later in Settings.
+          Your household is created when you press Create household. Everything
+          can be changed later in Settings.
         </p>
       </div>
+    ),
+    accounts: rowsForm("accounts"),
+    income: rowsForm("income"),
+    bills: rowsForm("bills"),
+    mortgage: (
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-default-500">Only if you have one. Your latest mortgage statement has these figures.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {MORTGAGE_FIELDS.map(([name, label, type]) => (
+            <Input key={name} label={label} type={type || "text"} inputMode={type ? undefined : "decimal"}
+              value={mortgage[name]} onValueChange={(v) => setMortgage((m) => ({ ...m, [name]: v }))} />
+          ))}
+        </div>
+      </div>
+    ),
+    done: (
+      <p className="text-sm text-default-500">
+        {form.household_name.trim()} is ready. You can add or change anything from the menu at any time.
+      </p>
     ),
   }[key];
 
   return (
     <div className="mx-auto grid min-h-screen max-w-5xl items-center gap-5 p-4 md:grid-cols-[17rem_1fr] md:p-6">
-      <Card shadow="md" radius="lg" className="mm-glass">
+      {/* Phones drop the step list; the step chip and progress bar say where you are. */}
+      <Card shadow="md" radius="lg" className="mm-glass hidden md:flex">
         <CardBody className="gap-5 p-5">
           <div className="flex items-center gap-3 px-1">
             <IconLogo className="h-9 w-9" />
@@ -191,38 +391,37 @@ export default function Onboarding() {
       </Card>
 
       <Card shadow="lg" radius="lg" className="mm-glass">
-        <CardBody className="gap-5 p-7">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <Chip size="sm" variant="flat" color="primary">
-                Step {index + 1} of {STEPS.length}
-              </Chip>
-              <h1 className="mt-2 text-2xl font-bold tracking-tight">
-                {last ? "You are ready to go" : title}
-              </h1>
-            </div>
+        <CardBody className="gap-5 p-5 md:p-7">
+          <div>
+            <Chip size="sm" variant="flat" color="primary">
+              Step {index + 1} of {STEPS.length}
+            </Chip>
+            <h1 className="mt-2 text-2xl font-bold tracking-tight">
+              {last ? "You are ready to go" : title}
+            </h1>
           </div>
           <Progress aria-label="Setup progress" size="sm" value={pct} color="primary" />
-          {error && <div className="auth-error" role="alert">{error}</div>}
+          <ErrorNote message={error} />
           <div className="min-h-[16rem]">{body}</div>
-          <div className="flex items-center justify-between">
-            <Button radius="full" variant="flat" isDisabled={index === 0}
-              onPress={() => setIndex(index - 1)}>
-              Back
-            </Button>
-            {last ? (
-              <Button radius="full" color="primary" isLoading={busy} isDisabled={!householdValid}
-                onPress={finish} endContent={<IconChevronRight className="h-4 w-4" />}>
-                {busy ? "Creating..." : "Finish setup"}
-              </Button>
-            ) : (
-              <Button radius="full" color="primary"
-                isDisabled={key === "household" && !householdValid}
-                onPress={() => setIndex(index + 1)}
-                endContent={<IconChevronRight className="h-4 w-4" />}>
-                Continue
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* No way back past creation: the household already exists. */}
+            {index > CREATE_INDEX ? <span /> : (
+              <Button radius="full" variant="flat" isDisabled={index === 0 || busy}
+                onPress={() => setIndex(index - 1)}>
+                Back
               </Button>
             )}
+            <div className="flex gap-2">
+              {optional && (
+                <Button radius="full" variant="light" isDisabled={busy} onPress={next}>Skip</Button>
+              )}
+              <Button radius="full" color="primary" isLoading={busy}
+                isDisabled={(key === "household" || key === "review") && !householdValid}
+                onPress={last ? finish : key === "review" ? createHousehold : optional ? saveStep : next}
+                endContent={<IconChevronRight className="h-4 w-4" />}>
+                {last ? "Go to Home" : key === "review" ? "Create household" : optional ? "Save and continue" : "Continue"}
+              </Button>
+            </div>
           </div>
         </CardBody>
       </Card>

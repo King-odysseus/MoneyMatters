@@ -11,6 +11,7 @@ urlpatterns = [
     path("auth/password-reset/confirm/", api.PasswordResetConfirmView.as_view(),
          name="api-password-reset-confirm"),
     path("me/", api.MeView.as_view(), name="api-me"),
+    path("me/password/", api.MyPasswordView.as_view(), name="api-my-password"),
     path("me/profile/", api.ProfileView.as_view(), name="api-profile"),
     path("onboard/", api.OnboardView.as_view(), name="api-onboard"),
     path("invites/", api.InviteListCreateView.as_view(), name="api-invites"),
@@ -22,5 +23,6 @@ urlpatterns = [
     path("members/<int:pk>/credentials/", api.MemberCredentialsView.as_view(),
          name="api-member-credentials"),
     path("sync/backup/", api.DatabaseBackupView.as_view(), name="api-db-backup"),
+    path("sync/backups/", api.AutomaticBackupsView.as_view(), name="api-db-backups"),
     path("sync/restore/", api.DatabaseRestoreView.as_view(), name="api-db-restore"),
 ]

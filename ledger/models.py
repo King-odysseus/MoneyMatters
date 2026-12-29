@@ -1,14 +1,30 @@
+import calendar
+from datetime import date
 from decimal import Decimal
 
 from django.conf import settings
 from django.core.validators import RegexValidator
 
 from django.db import models
+from django.utils import timezone
 
 # 3-letter currency code (ISO 4217 style), uppercase only.
 currency_code_validator = RegexValidator(
     r"^[A-Z]{3}$", "Currency must be a 3-letter uppercase code.", "invalid"
 )
+
+
+def month_key(year, month):
+    """The "YYYY-MM" form every per-month list and map is keyed by."""
+    return f"{year}-{month:02d}"
+
+
+def day_in_month(year, month, day=None):
+    """`day` of that month, pulled back to the month's end when the month is
+    shorter. No day means the end of the month, so nothing is shown as late
+    while its month is still running."""
+    last = calendar.monthrange(year, month)[1]
+    return date(year, month, min(day or last, last))
 
 
 class ExchangeRate(models.Model):
@@ -110,6 +126,14 @@ class Transaction(models.Model):
     currency = models.CharField(max_length=3, default="GBP",
                                 validators=[currency_code_validator])
     notes = models.CharField(max_length=200, blank=True)
+    # Set only for money marked "received" from a recurring income. The link
+    # (not a second list on the source) is what makes a month received, so
+    # deleting the transaction anywhere also unmarks the month.
+    income_source = models.ForeignKey(
+        "RecurringIncome", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="received",
+    )
+    income_month = models.CharField(max_length=7, blank=True, default="")
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
         null=True, blank=True, related_name="+",
@@ -120,6 +144,13 @@ class Transaction(models.Model):
         # entry order (later entries on top), so the list never jitters
         # when a day gets several transactions in a row.
         ordering = ["-date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["income_source", "income_month"],
+                condition=models.Q(income_source__isnull=False),
+                name="uniq_income_received_month",
+            ),
+        ]
 
     @property
     def signed_amount(self):
@@ -138,7 +169,14 @@ class Transaction(models.Model):
 
 
 class RecurringExpense(models.Model):
-    """A standing monthly expense, active unless skipped for a month (EXP-02)."""
+    """A repeating bill, active between its start and end unless skipped for
+    a month (EXP-02)."""
+
+    class Frequency(models.TextChoices):
+        WEEKLY = "weekly", "Weekly"
+        MONTHLY = "monthly", "Monthly"
+        QUARTERLY = "quarterly", "Every three months"
+        YEARLY = "yearly", "Yearly"
 
     CATEGORIES = Transaction.CATEGORIES
 
@@ -165,19 +203,60 @@ class RecurringExpense(models.Model):
     paid_months = models.JSONField(default=list, blank=True)
     month_amounts = models.JSONField(default=dict, blank=True)
 
+    # A bill never counts before it started or after it ended, so adding or
+    # stopping one does not rewrite earlier months.
+    start_date = models.DateField(default=timezone.localdate)
+    end_date = models.DateField(null=True, blank=True)
+    frequency = models.CharField(
+        max_length=10, choices=Frequency.choices, default=Frequency.MONTHLY)
+    due_day = models.PositiveSmallIntegerField(null=True, blank=True)
+    # {"YYYY-MM": "12.34"}: the usual amount up to and including that month,
+    # kept so a price change does not alter months already gone by.
+    amount_history = models.JSONField(default=dict, blank=True)
+
     class Meta:
         ordering = ["category", "name"]
 
+    def occurrences(self, year, month):
+        """The dates this bill falls due in that month (skips not applied)."""
+        key = (year, month)
+        start, end = self.start_date, self.end_date
+        if key < (start.year, start.month) or (end and key > (end.year, end.month)):
+            return []
+        if self.frequency == self.Frequency.WEEKLY:
+            days = range(1, calendar.monthrange(year, month)[1] + 1)
+            return [d for d in (date(year, month, n) for n in days)
+                    if d.weekday() == start.weekday() and d >= start
+                    and (end is None or d <= end)]
+        since_start = (year - start.year) * 12 + month - start.month
+        every = {self.Frequency.QUARTERLY: 3, self.Frequency.YEARLY: 12}.get(self.frequency, 1)
+        if since_start % every:
+            return []
+        return [day_in_month(year, month, self.due_day)]
+
     def active_in(self, year, month):
-        return f"{year}-{month:02d}" not in self.skipped_months
+        return (month_key(year, month) not in self.skipped_months
+                and bool(self.occurrences(year, month)))
 
     def paid_in(self, year, month):
-        return f"{year}-{month:02d}" in self.paid_months
+        return month_key(year, month) in self.paid_months
+
+    def usual_amount(self, year, month):
+        """The usual amount as it stood in that month."""
+        key = month_key(year, month)
+        later = [k for k in self.amount_history if k >= key]
+        return Decimal(self.amount_history[min(later)]) if later else self.amount
 
     def amount_in(self, year, month):
-        """The amount due that month: the override if one is set, else the usual amount."""
-        override = self.month_amounts.get(f"{year}-{month:02d}")
-        return Decimal(override) if override is not None else self.amount
+        """The total due that month: the one-off override if set, else the
+        usual amount (once per week that falls in the month, for weekly bills)."""
+        override = self.month_amounts.get(month_key(year, month))
+        if override is not None:
+            return Decimal(override)
+        usual = self.usual_amount(year, month)
+        if self.frequency == self.Frequency.WEEKLY:
+            return usual * len(self.occurrences(year, month))
+        return usual
 
     def __str__(self):
         return self.name
@@ -229,6 +308,7 @@ class FeatureRecord(models.Model):
         PROJECT = "project", "Staged project"
         FEE = "fee", "Fee"
         CHALLENGE = "challenge", "Savings challenge"
+        RETURN = "return", "Savings return"
 
     KINDS = [choice for choice, _label in Kind.choices]
 
@@ -260,3 +340,142 @@ class FeatureRecord(models.Model):
 
     def __str__(self):
         return f"{self.kind} #{self.pk}"
+
+
+class RecurringIncome(models.Model):
+    """Money expected to come in every month. It counts towards income only
+    once a month is marked received, which creates a real transaction."""
+
+    household = models.ForeignKey(
+        "accounts.Household", on_delete=models.CASCADE, related_name="recurring_incomes"
+    )
+    name = models.CharField(max_length=80)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    currency = models.CharField(max_length=3, default="GBP",
+                                validators=[currency_code_validator])
+    owner = models.CharField(max_length=120, default="JOINT")
+    category = models.CharField(max_length=40, default="Salary")
+    due_day = models.PositiveSmallIntegerField(null=True, blank=True)
+    start_date = models.DateField(default=timezone.localdate)
+    end_date = models.DateField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+
+    def active_in(self, year, month):
+        key = (year, month)
+        return (key >= (self.start_date.year, self.start_date.month)
+                and (self.end_date is None
+                     or key <= (self.end_date.year, self.end_date.month)))
+
+    def __str__(self):
+        return self.name
+
+
+class Budget(models.Model):
+    """The monthly spending limit for one category."""
+
+    household = models.ForeignKey(
+        "accounts.Household", on_delete=models.CASCADE, related_name="budgets"
+    )
+    category = models.CharField(max_length=40)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    currency = models.CharField(max_length=3, default="GBP",
+                                validators=[currency_code_validator])
+
+    class Meta:
+        ordering = ["category"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["household", "category"], name="uniq_budget_category"),
+        ]
+
+    def __str__(self):
+        return f"{self.category} budget"
+
+
+class Transfer(models.Model):
+    """Money moved between the household's own places (everyday money, pots,
+    accounts). It is neither income nor spending. Amounts are in the base
+    currency."""
+
+    class Place(models.TextChoices):
+        MAIN = "main", "Everyday money"
+        POT = "pot", "Pot"
+        ACCOUNT = "account", "Account"
+
+    household = models.ForeignKey(
+        "accounts.Household", on_delete=models.CASCADE, related_name="transfers"
+    )
+    date = models.DateField()
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    note = models.CharField(max_length=200, blank=True, default="")
+    from_type = models.CharField(max_length=7, choices=Place.choices)
+    from_id = models.PositiveBigIntegerField(null=True, blank=True)
+    # The name at the time, so the row still reads well if the pot or
+    # account is deleted later.
+    from_label = models.CharField(max_length=120, blank=True, default="")
+    to_type = models.CharField(max_length=7, choices=Place.choices)
+    to_id = models.PositiveBigIntegerField(null=True, blank=True)
+    to_label = models.CharField(max_length=120, blank=True, default="")
+
+    class Meta:
+        ordering = ["-date", "-id"]
+
+    def __str__(self):
+        return f"{self.from_label} to {self.to_label}"
+
+
+class MortgageRateChange(models.Model):
+    household = models.ForeignKey(
+        "accounts.Household", on_delete=models.CASCADE,
+        related_name="mortgage_rate_changes",
+    )
+    effective_date = models.DateField()
+    rate = models.DecimalField(max_digits=5, decimal_places=3)  # percent
+
+    class Meta:
+        ordering = ["effective_date"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["household", "effective_date"], name="uniq_rate_change_date"),
+        ]
+
+    def __str__(self):
+        return f"{self.rate}% from {self.effective_date}"
+
+
+class MortgagePayment(models.Model):
+    """A payment the household says it made (the schedule itself is computed)."""
+
+    household = models.ForeignKey(
+        "accounts.Household", on_delete=models.CASCADE,
+        related_name="mortgage_payments",
+    )
+    date = models.DateField()
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    note = models.CharField(max_length=200, blank=True, default="")
+
+    class Meta:
+        ordering = ["-date", "-id"]
+
+    def __str__(self):
+        return f"{self.amount} on {self.date}"
+
+
+class ChangeLog(models.Model):
+    """Who changed what. Plain text snapshots, so entries outlive the rows
+    and people they describe."""
+
+    household = models.ForeignKey(
+        "accounts.Household", on_delete=models.CASCADE, related_name="change_log"
+    )
+    at = models.DateTimeField(auto_now_add=True)
+    who = models.CharField(max_length=150)
+    action = models.CharField(max_length=7)
+    type = models.CharField(max_length=30)
+    label = models.CharField(max_length=200)
+    changes = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-at", "-id"]

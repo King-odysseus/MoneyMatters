@@ -4,7 +4,9 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from .fx import CURRENCY_CODES, rate_to_base
-from .models import ExchangeRate, FeatureRecord, Mortgage, Pot, RecurringExpense, Transaction
+from .models import (Budget, ExchangeRate, FeatureRecord, Mortgage, MortgagePayment,
+                     MortgageRateChange, Pot, RecurringExpense, RecurringIncome,
+                     Transaction, Transfer)
 
 
 class PotSerializer(serializers.ModelSerializer):
@@ -57,17 +59,180 @@ class TransactionSerializer(serializers.ModelSerializer):
         return value
 
 
+def _validate_due_day(value):
+    if value is not None and not 1 <= value <= 31:
+        raise serializers.ValidationError("Choose a day from 1 to 31.")
+    return value
+
+
+def _validate_date_range(attrs, instance):
+    """Start and end must be sensible and in order, also on a partial update."""
+    start = attrs.get("start_date", getattr(instance, "start_date", None))
+    end = attrs.get("end_date", getattr(instance, "end_date", None))
+    for field, value in (("start_date", start), ("end_date", end)):
+        # The bounds keep month-by-month calculations short.
+        if value is not None and not 1900 <= value.year <= 2100:
+            raise serializers.ValidationError({field: "Choose a year from 1900 to 2100."})
+    if end is not None and end < (start or timezone.localdate()):
+        raise serializers.ValidationError(
+            {"end_date": "The end date cannot be before the start date."})
+
+
 class RecurringExpenseSerializer(serializers.ModelSerializer):
     class Meta:
         model = RecurringExpense
         fields = ["id", "name", "amount", "currency", "owner", "category",
-                  "budget", "skipped_months", "paid_months", "month_amounts"]
+                  "budget", "skipped_months", "paid_months", "month_amounts",
+                  "start_date", "end_date", "frequency", "due_day", "amount_history"]
         # Paid state and per-month amounts change only through the dedicated
         # actions, which validate the month key and the amount.
-        read_only_fields = ["id", "paid_months", "month_amounts"]
+        read_only_fields = ["id", "paid_months", "month_amounts", "amount_history"]
 
     def validate_currency(self, value):
         return _validate_currency(value, self.context.get("request"))
+
+    def validate_due_day(self, value):
+        return _validate_due_day(value)
+
+    def validate_skipped_months(self, value):
+        if not isinstance(value, list) or not all(
+                isinstance(k, str) and re.fullmatch(r"(19|20|21)\d\d-(0[1-9]|1[0-2])", k)
+                for k in value):
+            raise serializers.ValidationError("Use a list of months like 2026-01.")
+        return value
+
+    def validate(self, attrs):
+        _validate_date_range(attrs, self.instance)
+        return attrs
+
+
+class RecurringIncomeSerializer(serializers.ModelSerializer):
+    received_months = serializers.SerializerMethodField()
+
+    class Meta:
+        model = RecurringIncome
+        fields = ["id", "name", "amount", "currency", "owner", "category", "due_day",
+                  "start_date", "end_date", "received_months"]
+        read_only_fields = ["id"]
+
+    def get_received_months(self, source):
+        return sorted(tx.income_month for tx in source.received.all())
+
+    def validate_amount(self, value):
+        return _validate_positive(value)
+
+    def validate_currency(self, value):
+        return _validate_currency(value, self.context.get("request"))
+
+    def validate_due_day(self, value):
+        return _validate_due_day(value)
+
+    def validate(self, attrs):
+        _validate_date_range(attrs, self.instance)
+        return attrs
+
+
+class BudgetSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Budget
+        fields = ["id", "category", "amount", "currency"]
+        read_only_fields = ["id"]
+
+    def validate_category(self, value):
+        household = self.context["request"].household
+        others = Budget.objects.filter(household=household, category__iexact=value)
+        if self.instance is not None:
+            others = others.exclude(pk=self.instance.pk)
+        if others.exists():
+            raise serializers.ValidationError("This category already has a budget.")
+        return value
+
+    def validate_amount(self, value):
+        return _validate_positive(value)
+
+    def validate_currency(self, value):
+        return _validate_currency(value, self.context.get("request"))
+
+
+class TransferSerializer(serializers.ModelSerializer):
+    from_name = serializers.SerializerMethodField()
+    to_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Transfer
+        fields = ["id", "date", "amount", "note", "from_type", "from_id", "from_name",
+                  "to_type", "to_id", "to_name"]
+        read_only_fields = ["id"]
+
+    def _names(self):
+        """Current names of every place, loaded once per response."""
+        if not hasattr(self, "_place_names"):
+            household = self.context["request"].household
+            names = {("main", None): Transfer.Place.MAIN.label}
+            for pot in Pot.objects.filter(household=household):
+                names["pot", pot.id] = pot.name
+            for record in FeatureRecord.objects.filter(
+                    household=household, kind=FeatureRecord.Kind.ACCOUNT):
+                names["account", record.id] = str(record.payload.get("name", ""))
+            self._place_names = names
+        return self._place_names
+
+    def get_from_name(self, transfer):
+        return self._names().get((transfer.from_type, transfer.from_id), transfer.from_label)
+
+    def get_to_name(self, transfer):
+        return self._names().get((transfer.to_type, transfer.to_id), transfer.to_label)
+
+    def validate_amount(self, value):
+        return _validate_positive(value)
+
+    def validate(self, attrs):
+        for side in ("from", "to"):
+            kind = attrs[f"{side}_type"]
+            if kind == "main":
+                attrs[f"{side}_id"] = None
+            # Only this household's places are in the name map, so a foreign
+            # id is simply unknown.
+            name = self._names().get((kind, attrs.get(f"{side}_id")))
+            if name is None:
+                raise serializers.ValidationError(
+                    {f"{side}_id": "Choose a pot or account from your household."})
+            attrs[f"{side}_label"] = name[:120]
+        if (attrs["from_type"], attrs["from_id"]) == (attrs["to_type"], attrs["to_id"]):
+            raise serializers.ValidationError(
+                {"to_id": "Choose two different places to move money between."})
+        return attrs
+
+
+class MortgageRateChangeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MortgageRateChange
+        fields = ["id", "effective_date", "rate"]
+        read_only_fields = ["id"]
+
+    def validate_rate(self, value):
+        if value < 0:
+            raise serializers.ValidationError("The rate cannot be negative.")
+        return value
+
+    def validate_effective_date(self, value):
+        others = MortgageRateChange.objects.filter(
+            household=self.context["request"].household, effective_date=value)
+        if self.instance is not None:
+            others = others.exclude(pk=self.instance.pk)
+        if others.exists():
+            raise serializers.ValidationError("There is already a rate change on that date.")
+        return value
+
+
+class MortgagePaymentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MortgagePayment
+        fields = ["id", "date", "amount", "note"]
+        read_only_fields = ["id"]
+
+    def validate_amount(self, value):
+        return _validate_positive(value)
 
 
 class MortgageSerializer(serializers.ModelSerializer):
@@ -88,6 +253,22 @@ class ExchangeRateSerializer(serializers.ModelSerializer):
         fields = ["id", "currency", "date", "rate"]
         read_only_fields = ["id"]
 
+    def validate(self, attrs):
+        household = self.context["request"].household
+        currency = attrs.get("currency", getattr(self.instance, "currency", None))
+        day = attrs.get("date", getattr(self.instance, "date", None))
+        if currency == household.base_currency:
+            raise serializers.ValidationError(
+                {"currency": "This is your main currency, so it needs no rate."})
+        others = ExchangeRate.objects.filter(
+            household=household, currency=currency, date=day)
+        if self.instance is not None:
+            others = others.exclude(pk=self.instance.pk)
+        if others.exists():
+            raise serializers.ValidationError(
+                {"date": "There is already a rate for this currency on that date."})
+        return attrs
+
     def validate_currency(self, value):
         # Rates only make sense for currencies the pickers offer.
         if value not in CURRENCY_CODES:
@@ -98,6 +279,12 @@ class ExchangeRateSerializer(serializers.ModelSerializer):
         if value <= 0:
             raise serializers.ValidationError("Rate must be more than zero.")
         return value
+
+
+def _validate_positive(value):
+    if value <= 0:
+        raise serializers.ValidationError("Amount must be more than zero.")
+    return value
 
 
 def _validate_currency(value, request):
@@ -113,7 +300,7 @@ def _validate_currency(value, request):
         rate_to_base(household, value, timezone.localdate())
     except LookupError:
         raise serializers.ValidationError(
-            f"Set an exchange rate for {value} before using it (Configuration page)."
+            f"Set an exchange rate for {value} before using it (Settings, Money)."
         )
     # Must return the code: whatever validate_currency returns is what
     # lands in validated_data, and returning None breaks the NOT NULL column.
@@ -127,7 +314,7 @@ class FeatureRecordSerializer(serializers.ModelSerializer):
     request, never read from the body; kind comes from the URL, so it is not
     a serializer field at all. The payload's shape (including the money-field
     and year checks) is validated in ledger/api.py, which is the only place
-    these rows are written.
+    these rows are written from a request body.
     """
 
     class Meta:

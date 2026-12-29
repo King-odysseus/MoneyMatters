@@ -16,17 +16,17 @@ import {
   Tabs,
 } from "@heroui/react";
 import { CalendarDate } from "@internationalized/date";
-import { api, currency, get } from "../api";
+import { api, currency, del, get, patch, post, put } from "../api";
 import { useAuth } from "../auth";
 import { PageHead, Stat, StatRow } from "../components/ui";
+import {
+  FormModal, RowActions, SectionTitle, shortDate, todayIso, useLoad, withCurrent,
+} from "./features/shared";
 
-// Money in, built to match the mockup at mockup.html#income: a stats row,
-// This month / Whole year tabs, a list of money-in entries and a "Record
-// money in" form on the right. The ledger has no recurring-income model yet
-// (docs/MOCKUP_PARITY.md marks it for backend work), so every entry is a
-// transaction of the two kinds the ledger counts as income (INCOME, REFUND).
-// The API has no kind filter, so the page walks all pages of
-// /api/transactions/ and filters client-side, like the Transactions page.
+// Money in: regular sources that are ticked off as they arrive, plus one-off
+// entries. Only money that has arrived is counted, so ticking a source creates
+// an ordinary income transaction. The transactions API has no multi-kind
+// filter, so this walks every page and filters here.
 const INCOME_KINDS = new Set(["INCOME", "REFUND"]);
 const KIND_LABEL = { INCOME: "Income", REFUND: "Refund" };
 const INCOME_CATEGORIES = ["Salary", "Bonus", "Interest", "Dividends",
@@ -67,6 +67,13 @@ export default function Income() {
   const [dateValue, setDateValue] = useState(today);
   const [saving, setSaving] = useState(false);
 
+  const [dialog, setDialog] = useState(null); // add or edit dialog
+  const [arrivalMonth, setArrivalMonth] = useState(() => todayIso().slice(0, 7));
+  const sources = useLoad(async () => {
+    const [list, household] = await Promise.all([get("/api/recurring-income/"), get("/api/household/")]);
+    return { list, members: household.members ?? [] };
+  });
+
   async function loadRows() {
     const out = [];
     let next = "/api/transactions/";
@@ -104,6 +111,88 @@ export default function Income() {
     () => (rows || []).filter((tx) => tx.date.startsWith(String(year))),
     [rows, year],
   );
+
+  // Ticking a source adds or removes a transaction, so both lists change.
+  const refresh = async () => {
+    await sources.reload();
+    try {
+      setRows(await loadRows());
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const owners = () => [["JOINT", "Joint"],
+    ...(sources.data?.members ?? []).map((m) => [m.display_name, m.display_name]).filter(([v]) => v)];
+  const categories = INCOME_CATEGORIES.map((c) => [c, c]);
+
+  const editSource = (source) => setDialog({
+    title: source ? `Edit ${source.name}` : "New regular income",
+    fields: [
+      { key: "name", label: "Name", required: true, maxLength: 120, placeholder: "Salary" },
+      { key: "amount", label: "Usual amount", type: "amount", required: true, positive: true,
+        prefix: source?.currency || baseCurrency },
+      { key: "category", label: "Category", type: "select", options: withCurrent(categories, source?.category) },
+      { key: "owner", label: "Who receives it", type: "select", options: withCurrent(owners(), source?.owner) },
+      { key: "due_day", label: "Day of the month it arrives (optional)", type: "number" },
+      { key: "start_date", label: "Starts", type: "date", required: true },
+      { key: "end_date", label: "Ends (optional)", type: "date" },
+    ],
+    values: {
+      name: source?.name ?? "", amount: source?.amount ?? "", category: source?.category || "Salary",
+      owner: source?.owner || "JOINT", due_day: source ? source.due_day ?? "" : "1",
+      start_date: source?.start_date ?? todayIso(), end_date: source?.end_date ?? "",
+    },
+    onSubmit: async (v) => {
+      const due = v.due_day === "" ? null : Number(v.due_day);
+      if (due !== null && !(Number.isInteger(due) && due >= 1 && due <= 31)) throw new Error("The day must be between 1 and 31.");
+      const body = { ...v, due_day: due, end_date: v.end_date || null, currency: source?.currency || baseCurrency };
+      if (source) await put(`/api/recurring-income/${source.id}/`, body);
+      else await post("/api/recurring-income/", body);
+      await refresh();
+    },
+  });
+
+  const arrival = { year: Number(arrivalMonth.slice(0, 4)), month: Number(arrivalMonth.slice(5, 7)) };
+
+  const markArrived = (source) => setDialog({
+    title: `${source.name} arrived`,
+    submitLabel: "Mark arrived",
+    fields: [{ key: "amount", label: `Amount received for ${arrivalMonth}`, type: "amount", required: true,
+      positive: true, prefix: source.currency }],
+    values: { amount: source.amount },
+    onSubmit: async (v) => {
+      await post(`/api/recurring-income/${source.id}/received/`, { ...arrival, amount: v.amount });
+      await refresh();
+    },
+  });
+
+  async function sourceAction(question, request) {
+    if (!window.confirm(question)) return;
+    setError("");
+    try {
+      await request();
+      await refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  const editEntry = (tx) => setDialog({
+    title: "Edit money in",
+    fields: [
+      { key: "category", label: "Name", type: "select", options: withCurrent(categories, tx.category) },
+      { key: "amount", label: "Amount", type: "amount", required: true, positive: true, prefix: tx.currency },
+      { key: "kind", label: "Kind", type: "select", options: Object.entries(KIND_LABEL) },
+      { key: "date", label: "Date", type: "date", required: true },
+      { key: "notes", label: "Notes (optional)" },
+    ],
+    values: { category: tx.category, amount: tx.amount, kind: tx.kind, date: tx.date, notes: tx.notes ?? "" },
+    onSubmit: async (v) => {
+      await patch(`/api/transactions/${tx.id}/`, v);
+      await refresh();
+    },
+  });
 
   if (error && !rows) return <p className="text-danger" role="alert">{error}</p>;
   if (!rows) return <p className="text-default-500">Loading money in...</p>;
@@ -148,11 +237,12 @@ export default function Income() {
   }
 
   async function removeEntry(tx) {
-    if (!canWrite) return;
+    if (!canWrite || !window.confirm(`Delete ${tx.category} ${currency(tx.amount, tx.currency)}?`)) return;
     setError("");
     try {
       await api(`/api/transactions/${tx.id}/`, { method: "DELETE" });
-      setRows((cur) => cur.filter((x) => x.id !== tx.id));
+      // A deleted entry may have been a regular source's arrival.
+      await refresh();
     } catch (err) {
       setError(err.message);
     }
@@ -162,7 +252,7 @@ export default function Income() {
     <>
       <PageHead
         title="Money in"
-        sub="Salary, benefits and anything else that arrives. Regular sources repeat once the backend grows a recurring income model; every entry here is income or a refund."
+        sub="Salary, benefits and anything else that arrives. Regular income counts once you mark it as arrived."
       >
         <Button as={Link} to="/transactions" variant="flat" radius="full">See all entries</Button>
       </PageHead>
@@ -179,6 +269,62 @@ export default function Income() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="flex flex-col gap-4 lg:col-span-2">
+          <Card shadow="md" radius="lg">
+            <SectionTitle hint="Tick each one off when the money arrives."
+              action={(
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input size="sm" type="month" aria-label="Month to tick off" className="w-44" value={arrivalMonth}
+                    onValueChange={(v) => /^\d{4}-\d{2}$/.test(v) && setArrivalMonth(v)} />
+                  {canWrite && (
+                    <Button size="sm" color="primary" radius="full" isDisabled={!sources.data}
+                      onPress={() => editSource(null)}>Add regular income</Button>
+                  )}
+                </div>
+              )}>
+              Regular income
+            </SectionTitle>
+            <CardBody className="gap-1 px-3 pb-4">
+              {sources.error && <p className="px-2 text-sm text-danger" role="alert">{sources.error}</p>}
+              {!sources.data && !sources.error && <p className="px-2 text-sm text-default-500">Loading...</p>}
+              {sources.data?.list.length === 0 && (
+                <p className="px-2 text-sm text-default-500">No regular income set up yet.</p>
+              )}
+              {sources.data?.list.map((source) => {
+                const arrived = source.received_months?.includes(arrivalMonth);
+                const active = (!source.start_date || arrivalMonth >= source.start_date.slice(0, 7))
+                  && (!source.end_date || arrivalMonth <= source.end_date.slice(0, 7));
+                return (
+                  <div key={source.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
+                    <div className="min-w-32 flex-1">
+                      <p className="text-sm font-semibold">{source.name}</p>
+                      <p className="text-xs text-default-500">
+                        {source.owner === "JOINT" ? "Joint" : source.owner}{source.due_day ? `, around day ${source.due_day}` : ""}
+                        {source.end_date ? `, ends ${shortDate(source.end_date)}` : ""}
+                      </p>
+                    </div>
+                    <span className="font-bold tabular-nums">{currency(source.amount, source.currency)}</span>
+                    {!arrived && !active && <span className="text-xs text-default-500">Not expected this month</span>}
+                    {canWrite && (arrived || active) && (
+                      <Button size="sm" radius="full" color="success" variant={arrived ? "solid" : "flat"}
+                        onPress={() => (arrived
+                          ? sourceAction(`Undo? This removes the ${source.name} entry for ${arrivalMonth}.`,
+                            () => post(`/api/recurring-income/${source.id}/received/`, arrival))
+                          : markArrived(source))}>
+                        {arrived ? "Arrived (undo)" : "Mark arrived"}
+                      </Button>
+                    )}
+                    {!canWrite && arrived && <span className="text-xs text-success">Arrived</span>}
+                    {canWrite && (
+                      <RowActions label={source.name} onEdit={() => editSource(source)}
+                        onDelete={() => sourceAction(`Delete the regular income "${source.name}"?`,
+                          () => del(`/api/recurring-income/${source.id}/`))} />
+                    )}
+                  </div>
+                );
+              })}
+            </CardBody>
+          </Card>
+
           <Tabs aria-label="View" radius="full" selectedKey={view} onSelectionChange={setView} className="self-start">
             <Tab key="month" title="This month" />
             <Tab key="year" title="Whole year" />
@@ -209,13 +355,10 @@ export default function Income() {
                       {tx.notes ? ` - ${tx.notes}` : ""}
                     </p>
                   </div>
-                  <span className="font-bold tabular-nums text-success">+{currency(tx.amount)}</span>
+                  <span className="font-bold tabular-nums text-success">+{currency(tx.amount, tx.currency)}</span>
                   {canWrite && (
-                    <Button size="sm" variant="flat" color="danger" radius="full"
-                      aria-label={`Delete ${tx.category} ${currency(tx.amount)}`}
-                      onPress={() => removeEntry(tx)}>
-                      Delete
-                    </Button>
+                    <RowActions label={`${tx.category} ${currency(tx.amount)}`} onEdit={() => editEntry(tx)}
+                      onDelete={() => removeEntry(tx)} />
                   )}
                 </div>
               ))}
@@ -246,7 +389,7 @@ export default function Income() {
               label="Amount"
               value={form.amount}
               onValueChange={(amount) => setForm({ ...form, amount })}
-              startContent={<span className="text-default-500">{"\u00a3"}</span>}
+              startContent={<span className="text-sm text-default-500">{baseCurrency}</span>}
               inputMode="decimal"
               isDisabled={!canWrite}
             />
@@ -283,6 +426,7 @@ export default function Income() {
           </CardBody>
         </Card>
       </div>
+      <FormModal form={dialog} onClose={() => setDialog(null)} />
     </>
   );
 }

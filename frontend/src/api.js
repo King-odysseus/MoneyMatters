@@ -93,3 +93,35 @@ const signedMoney = (value, code) => {
 };
 
 export { currency, signedMoney };
+// Some lists are paginated ({results, next}) and some are plain arrays;
+// follow `next` so a screen never silently shows only the first 50 rows.
+export async function getAllPages(path) {
+  const rows = [];
+  let next = path;
+  while (next) {
+    const page = await get(next);
+    if (Array.isArray(page)) return page;
+    rows.push(...page.results);
+    // DRF sends an absolute URL; keep only the part the dev proxy understands.
+    next = page.next ? new URL(page.next).pathname + new URL(page.next).search : null;
+  }
+  return rows;
+}
+
+// Built from the parts so a plain YYYY-MM-DD never shifts a day with the timezone.
+export function formatDate(iso, options = { day: "numeric", month: "short", year: "numeric" }) {
+  if (!iso) return "";
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-GB", options);
+}
+
+export function toIsoDate(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+// Financial year Y starts in `startMonth` of calendar year Y.
+export function currentFinancialYear(startMonth = 1) {
+  const now = new Date();
+  return now.getMonth() + 1 >= startMonth ? now.getFullYear() : now.getFullYear() - 1;
+}

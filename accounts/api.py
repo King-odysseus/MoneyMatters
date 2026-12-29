@@ -3,7 +3,8 @@
 All endpoints live under /api/. Session auth with CSRF: the SPA reads the
 csrftoken cookie and sends it back as X-CSRFToken on every unsafe request.
 """
-from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.contrib.auth import (authenticate, get_user_model, login, logout,
+                                 update_session_auth_hash)
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.db import transaction
@@ -25,6 +26,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from .backups import list_backups
 from .models import Household, Invite, UserProfile
 from .serializers import (
     HouseholdSerializer,
@@ -300,7 +302,6 @@ class HouseholdView(APIView):
             if currency not in CURRENCY_CODES:
                 return Response({"base_currency": ["Choose a supported currency."]},
                                 status=status.HTTP_400_BAD_REQUEST)
-            household.base_currency = currency
         if fiscal is not None:
             try:
                 fiscal = int(fiscal)
@@ -311,7 +312,13 @@ class HouseholdView(APIView):
                 return Response({"fiscal_year_start_month": ["Choose a month 1-12."]},
                                 status=status.HTTP_400_BAD_REQUEST)
             household.fiscal_year_start_month = fiscal
-        household.save()
+        with transaction.atomic():
+            # Restating the rates comes last so a bad field changes nothing.
+            if currency is not None and currency != household.base_currency:
+                from ledger.currency_change import rebase_rates
+                rebase_rates(household, currency)
+                household.base_currency = currency
+            household.save()
         return Response(HouseholdSerializer(household).data)
 
 
@@ -340,6 +347,56 @@ class MemberRoleView(APIView):
         member.permission_role = role
         member.save(update_fields=["permission_role"])
         return Response(MemberSerializer(member).data)
+
+    def delete(self, request, pk):
+        """Remove someone from the household. Their login is switched off but
+        what they recorded stays."""
+        if not IsAdminRole().has_permission(request, self):
+            return Response({"detail": "Only an admin can remove members."},
+                            status=status.HTTP_403_FORBIDDEN)
+        member = UserProfile.objects.filter(
+            pk=pk, household=request.household).select_related("user").first()
+        if member is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        if member.user_id == request.user.pk:
+            return Response({"detail": "You cannot remove yourself."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
+            user = member.user
+            member.delete()
+            Invite.objects.filter(created_by=user).delete()
+            user.is_active = False
+            # Free the address so the person can be added again later.
+            user.username = f"removed-{user.pk}"
+            user.email = ""
+            user.set_unusable_password()
+            user.save()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MyPasswordView(APIView):
+    """Change your own password without being signed out."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        current = request.data.get("current_password")
+        new = request.data.get("new_password")
+        if not isinstance(current, str) or not request.user.check_password(current):
+            return Response({"current_password": ["Your current password is not right."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if not isinstance(new, str) or not new:
+            return Response({"new_password": ["This field is required."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            validate_password(new, request.user)
+        except Exception as exc:  # ValidationError from Django's password rules
+            return Response({"new_password": [str(m) for m in exc.messages]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        request.user.set_password(new)
+        request.user.save()
+        update_session_auth_hash(request, request.user)
+        return Response({"detail": "Password changed."})
 
 
 class MemberCreateView(APIView):
@@ -484,6 +541,15 @@ class DatabaseBackupView(APIView):
             filename="money-matters-backup.sqlite3",
             content_type="application/x-sqlite3",
         )
+
+
+class AutomaticBackupsView(APIView):
+    """Admin only. The daily copies kept on this computer."""
+
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        return Response(list_backups())
 
 
 class DatabaseRestoreView(APIView):

@@ -1,46 +1,84 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useState } from "react";
 import { Button, Card, CardBody, CardHeader, Chip, Progress } from "@heroui/react";
-import { currency, get } from "../api";
+import { currency, del, get, post, put } from "../api";
 import { PageHead, Stat, StatRow } from "../components/ui";
+import {
+  ErrorNote, FormModal, RowActions, ViewerNote, num, useCanWrite, useLoad, withCurrent,
+} from "./features/shared";
 
-// Budgets ride on the household's recurring expenses: each one can carry a
-// monthly limit (RecurringExpense.budget) and /api/dashboard/ already returns
-// this month's spend and the limit per category, so this page reads only and
-// edits happen on the Configuration page. When the backend grows a dedicated
-// budget model the read stays the same; see docs/MOCKUP_PARITY.md.
+const CATEGORIES = ["Housing", "Bills", "Food", "Children", "Transport",
+  "Home", "Health", "Fun", "Car", "Savings", "Other"];
+
 export default function Budgets() {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState("");
+  const canWrite = useCanWrite();
+  const [form, setForm] = useState(null);
+  const { data, error, setError, reload } = useLoad(async () => {
+    const [budgets, dashboard] = await Promise.all([get("/api/budgets/"), get("/api/dashboard/")]);
+    return { budgets, dashboard };
+  });
 
-  useEffect(() => {
-    get("/api/dashboard/")
-      .then(setData)
-      .catch((e) => setError(e.message));
-  }, []);
+  if (!data) {
+    return error
+      ? <ErrorNote message={error} />
+      : <p className="text-default-500">Loading budgets...</p>;
+  }
 
-  if (error) return <p className="text-danger" role="alert">{error}</p>;
-  if (!data) return <p className="text-default-500">Loading budgets...</p>;
+  const { budgets, dashboard } = data;
+  const m = dashboard.month;
+  // The dashboard converts spend and limit to the household currency, so the
+  // comparison uses its figures; the budget row is what gets edited.
+  const rows = budgets.map((b) => {
+    const match = dashboard.categories.find((c) => c.category === b.category);
+    return {
+      ...b,
+      spent: num(match?.total),
+      limit: num(match?.budget ?? b.amount),
+      color: match?.color || "#9aa4b2",
+    };
+  });
+  const budgetTotal = rows.reduce((s, r) => s + r.limit, 0);
+  const spentTotal = rows.reduce((s, r) => s + r.spent, 0);
+  const over = rows.filter((r) => r.spent > r.limit);
+  const free = [...new Set([...CATEGORIES, ...dashboard.categories.map((c) => c.category)])]
+    .filter((c) => !budgets.some((b) => b.category === c));
 
-  const m = data.month;
-  // Only categories that actually carry a limit get a bar; the rest are the
-  // "no budget" plain spend the donut on the dashboard already shows.
-  const budgeted = data.categories.filter((c) => c.budget !== null);
-  const budgetTotal = budgeted.reduce((s, c) => s + Number(c.budget), 0);
-  const spentTotal = budgeted.reduce((s, c) => s + Number(c.total), 0);
-  const over = budgeted.filter((c) => Number(c.total) > Number(c.budget));
-  const nearest = budgeted
-    .filter((c) => Number(c.total) <= Number(c.budget))
-    .sort((a, b) => (Number(b.budget) - Number(b.total)) - (Number(a.budget) - Number(a.total)))[0];
+  const edit = (row) => setForm({
+    title: row ? `Edit ${row.category} budget` : "Add a budget",
+    fields: [
+      { key: "category", label: "Category", type: "select",
+        options: withCurrent(free.map((c) => [c, c]), row?.category) },
+      { key: "amount", label: "Most to spend each month", type: "amount", required: true, positive: true,
+        prefix: row?.currency || dashboard.currency },
+    ],
+    values: { category: row?.category ?? free[0], amount: row?.amount ?? "" },
+    onSubmit: async (v) => {
+      const body = { category: v.category, amount: v.amount, currency: row?.currency || dashboard.currency };
+      if (row) await put(`/api/budgets/${row.id}/`, body);
+      else await post("/api/budgets/", body);
+      await reload();
+    },
+  });
+
+  async function remove(row) {
+    if (!window.confirm(`Remove the ${row.category} budget? Spending records are not affected.`)) return;
+    setError("");
+    try {
+      await del(`/api/budgets/${row.id}/`);
+      await reload();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
 
   return (
     <>
-      <PageHead
-        title="Budgets"
-        sub={`A monthly limit per category, separate from the recurring bills themselves. ${m.name} ${m.year}.`}
-      >
-        <Button as={Link} to="/configuration" color="primary" radius="full">Set limits</Button>
+      <PageHead title="Budgets" sub={`A monthly limit for each category. Showing ${m.name} ${m.year}.`}>
+        {canWrite && (
+          <Button color="primary" radius="full" isDisabled={free.length === 0} onPress={() => edit(null)}>Add budget</Button>
+        )}
       </PageHead>
+      <ViewerNote canWrite={canWrite} />
+      <ErrorNote message={error} />
 
       <StatRow>
         <Stat label="Budgeted this month" value={currency(budgetTotal)} />
@@ -51,59 +89,32 @@ export default function Budgets() {
         <Stat label="Over budget" value={String(over.length)} hint={over.length === 0 ? "All within limits" : undefined} />
       </StatRow>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card shadow="md" radius="lg" className="lg:col-span-2">
-          <CardHeader className="px-5 pt-5">
-            <h2 className="text-lg font-bold">{m.name}</h2>
-          </CardHeader>
-          <CardBody className="gap-4 px-5 pb-5">
-            {budgeted.length === 0 && (
-              <p className="py-4 text-sm text-default-500">
-                No budgets yet. A budget is a monthly limit set on a recurring
-                expense&rsquo;s category, so open Configuration to add one.
-              </p>
-            )}
-            {budgeted.map((c) => {
-              const spent = Number(c.total);
-              const limit = Number(c.budget);
-              const pct = limit > 0 ? Math.min(100, (spent / limit) * 100) : 0;
-              return (
-                <div key={c.category} className="flex min-w-0 items-center gap-3">
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: c.color }} />
-                  <Progress
-                    className="min-w-0 flex-1"
-                    aria-label={c.category}
-                    label={c.category}
-                    showValueLabel
-                    valueLabel={`${currency(spent)} of ${currency(limit)}`}
-                    value={pct}
-                    color={spent > limit ? "danger" : spent / limit > 0.8 ? "warning" : "primary"}
-                  />
-                </div>
-              );
-            })}
-          </CardBody>
-        </Card>
-
-        <Card shadow="md" radius="lg">
-          <CardBody className="flex flex-col items-start gap-2 p-5">
-            <h2 className="text-lg font-bold">Heads up</h2>
-            {over.map((c) => (
-              <Chip key={c.category} color="danger" variant="flat" radius="full">
-                {c.category} is {currency(Number(c.total) - Number(c.budget))} over its limit
-              </Chip>
-            ))}
-            {nearest && (
-              <p className="text-sm text-default-500">
-                {nearest.category} still has {currency(Number(nearest.budget) - Number(nearest.total))} of its limit left.
-              </p>
-            )}
-            {budgeted.length === 0 && (
-              <p className="text-sm text-default-500">Nothing to warn about until a budget exists.</p>
-            )}
-          </CardBody>
-        </Card>
-      </div>
+      <Card shadow="md" radius="lg">
+        <CardHeader className="px-5 pt-5">
+          <h2 className="text-lg font-bold">{m.name}</h2>
+        </CardHeader>
+        <CardBody className="gap-4 px-5 pb-5">
+          {rows.length === 0 && (
+            <p className="py-4 text-sm text-default-500">
+              No budgets yet. A budget is the most you want to spend on a category each month.
+            </p>
+          )}
+          {rows.map((r) => (
+            <div key={r.id} className="flex flex-wrap items-center gap-3">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: r.color }} />
+              <Progress className="min-w-48 flex-1" aria-label={r.category} label={r.category} showValueLabel
+                valueLabel={`${currency(r.spent)} of ${currency(r.limit)}`}
+                value={r.limit > 0 ? Math.min(100, (r.spent / r.limit) * 100) : 0}
+                color={r.spent > r.limit ? "danger" : r.spent > r.limit * 0.8 ? "warning" : "primary"} />
+              {r.spent > r.limit && (
+                <Chip size="sm" color="danger" variant="flat">{currency(r.spent - r.limit)} over</Chip>
+              )}
+              {canWrite && <RowActions label={`${r.category} budget`} onEdit={() => edit(r)} onDelete={() => remove(r)} />}
+            </div>
+          ))}
+        </CardBody>
+      </Card>
+      <FormModal form={form} onClose={() => setForm(null)} />
     </>
   );
 }

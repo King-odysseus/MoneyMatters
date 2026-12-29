@@ -1,13 +1,20 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import api
+from . import api, data_io, history, insights, planning, wealth
 
 router = DefaultRouter()
 router.register("pots", api.PotViewSet, basename="pot")
 router.register("transactions", api.TransactionViewSet, basename="transaction")
 router.register("recurring-expenses", api.RecurringExpenseViewSet, basename="recurring-expense")
 router.register("exchange-rates", api.ExchangeRateViewSet, basename="exchange-rate")
+router.register("budgets", planning.BudgetViewSet, basename="budget")
+router.register("recurring-income", planning.RecurringIncomeViewSet, basename="recurring-income")
+router.register("transfers", wealth.TransferViewSet, basename="transfer")
+router.register("mortgage/rate-changes", wealth.MortgageRateChangeViewSet,
+                basename="mortgage-rate-change")
+router.register("mortgage/payments", wealth.MortgagePaymentViewSet,
+                basename="mortgage-payment")
 
 urlpatterns = [
     path("", include(router.urls)),
@@ -28,4 +35,17 @@ urlpatterns = [
     path("assistant/ask/", api.AssistantAskView.as_view(), name="api-assistant-ask"),
     path("year-end/close/", api.YearEndCloseView.as_view(), name="api-year-end-close"),
     path("year-end/<int:year>/", api.YearEndStatusView.as_view(), name="api-year-end-status"),
+    path("year-end/<int:year>/reopen/", api.YearEndReopenView.as_view(),
+         name="api-year-end-reopen"),
+    path("account-balances/", wealth.AccountBalancesView.as_view(),
+         name="api-account-balances"),
+    path("net-worth/", wealth.NetWorthView.as_view(), name="api-net-worth"),
+    path("calendar/", insights.CalendarView.as_view(), name="api-calendar"),
+    path("reports/", insights.ReportsView.as_view(), name="api-reports"),
+    path("history/", history.HistoryView.as_view(), name="api-history"),
+    path("export/transactions.csv", data_io.TransactionsCsvView.as_view(),
+         name="api-export-transactions"),
+    path("export/ledger.csv", data_io.LedgerCsvView.as_view(), name="api-export-ledger"),
+    path("import/preview/", data_io.ImportPreviewView.as_view(), name="api-import-preview"),
+    path("import/commit/", data_io.ImportCommitView.as_view(), name="api-import-commit"),
 ]

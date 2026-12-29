@@ -9,10 +9,13 @@ import Ledger from "./pages/Ledger";
 import Mortgage from "./pages/Mortgage";
 import Onboarding from "./pages/Onboarding";
 import Budgets from "./pages/Budgets";
-import Configuration from "./pages/Configuration";
+import Calendar from "./pages/Calendar";
+import History from "./pages/History";
+import ImportExport from "./pages/ImportExport";
+import NetWorth from "./pages/NetWorth";
+import Reports from "./pages/Reports";
 import Income from "./pages/Income";
 import Pots from "./pages/Pots";
-import Profile from "./pages/Profile";
 import ResetPassword from "./pages/ResetPassword";
 import Settings from "./pages/Settings";
 import SignIn from "./pages/SignIn";
@@ -75,9 +78,15 @@ export default function App() {
       <Route path="/pots" element={<RequireOnboarded><Pots /></RequireOnboarded>} />
       <Route path="/transactions" element={<RequireOnboarded><Transactions /></RequireOnboarded>} />
       <Route path="/mortgage" element={<RequireOnboarded><Mortgage /></RequireOnboarded>} />
-      <Route path="/configuration" element={<RequireOnboarded><Configuration /></RequireOnboarded>} />
+      <Route path="/calendar" element={<RequireOnboarded><Calendar /></RequireOnboarded>} />
+      <Route path="/reports" element={<RequireOnboarded><Reports /></RequireOnboarded>} />
+      <Route path="/networth" element={<RequireOnboarded><NetWorth /></RequireOnboarded>} />
+      <Route path="/data" element={<RequireOnboarded><ImportExport /></RequireOnboarded>} />
+      <Route path="/history" element={<RequireOnboarded><History /></RequireOnboarded>} />
       <Route path="/settings" element={<RequireOnboarded><Settings /></RequireOnboarded>} />
-      <Route path="/profile" element={<RequireOnboarded><Profile /></RequireOnboarded>} />
+      {/* Old addresses: bookmarks and links from before Settings absorbed these pages. */}
+      <Route path="/configuration" element={<Navigate to="/settings" replace />} />
+      <Route path="/profile" element={<Navigate to="/settings?tab=profile" replace />} />
       <Route path="/assistant" element={<RequireOnboarded><Assistant /></RequireOnboarded>} />
       <Route path="/challenge" element={<RequireOnboarded><Challenge /></RequireOnboarded>} />
       <Route path="/yearend" element={<RequireOnboarded><YearEnd /></RequireOnboarded>} />

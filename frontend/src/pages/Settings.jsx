@@ -1,100 +1,381 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Avatar, Button, Card, CardBody, Chip, Input, Select, SelectItem, Tab, Tabs,
 } from "@heroui/react";
-import { api, get } from "../api";
+import { api, del, formatDate, get, getAllPages, patch, post, put, setBaseCurrency, toIsoDate } from "../api";
 import { useAuth } from "../auth";
-import { PageHead } from "../components/ui";
+import { ErrorNote, Loading, PageHead, useLoad } from "../components/ui";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"];
 const ROLES = [["ADMIN", "Admin"], ["MEMBER", "Member"], ["VIEWER", "Viewer"]];
+const ROLE_COLOR = { ADMIN: "primary", MEMBER: "secondary", VIEWER: "default" };
+const roleLabel = (v) => ROLES.find(([r]) => r === v)?.[1] || v;
+// Mirrors Pot.PALETTE in ledger/models.py.
+const POT_COLORS = ["#3d5a99", "#7c5cc4", "#e08a3c", "#e3c04b", "#d45555", "#6fa8dc"];
 
-export default function Settings() {
-  const { me, refresh } = useAuth();
-  const isAdmin = me.profile.permission_role === "ADMIN";
-  const canWrite = me.profile.permission_role !== "VIEWER";
+function Panel({ title, sub, children }) {
+  return (
+    <Card shadow="md" radius="lg" className="max-w-2xl">
+      <CardBody className="gap-4 p-5">
+        {title && (
+          <div>
+            <h2 className="text-lg font-bold">{title}</h2>
+            {sub && <p className="text-sm text-default-500">{sub}</p>}
+          </div>
+        )}
+        {children}
+      </CardBody>
+    </Card>
+  );
+}
 
-  const [data, setData] = useState(null);
+function Success({ children }) {
+  if (!children) return null;
+  return <p role="status" className="rounded-2xl bg-success/10 px-4 py-3 text-sm text-success">{children}</p>;
+}
+
+// Shared "run one request" state: busy flag, error text and a success message.
+function useAction() {
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [hhForm, setHhForm] = useState({ name: "", fiscal: 1 });
+  const [message, setMessage] = useState("");
+  async function run(action, success = "") {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await action();
+      setMessage(success);
+      return true;
+    } catch (err) {
+      setError(err.message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, error, message, run };
+}
 
-  const [pots, setPots] = useState([]);
-  const [potName, setPotName] = useState("");
+function HouseholdTab({ household, onSaved, isAdmin }) {
+  const [name, setName] = useState(household.name);
+  const [fiscal, setFiscal] = useState(String(household.fiscal_year_start_month));
+  const { busy, error, message, run } = useAction();
 
-  const [invites, setInvites] = useState([]);
-  const [inviteRole, setInviteRole] = useState("MEMBER");
-  const [copiedId, setCopiedId] = useState(null);
+  function save(e) {
+    e.preventDefault();
+    run(async () => {
+      await patch("/api/household/", { name: name.trim(), fiscal_year_start_month: Number(fiscal) });
+      await onSaved();
+    }, "Household saved.");
+  }
+
+  return (
+    <Panel title="Household">
+      <ErrorNote message={error} />
+      <Success>{message}</Success>
+      <form onSubmit={save} className="flex flex-col gap-4">
+        <Input label="Household name" isRequired maxLength={100} value={name} isDisabled={!isAdmin} onValueChange={setName} />
+        <Select label="Financial year starts in" description="Used by the ledger, reports and year close-out."
+          disallowEmptySelection selectedKeys={[fiscal]} isDisabled={!isAdmin}
+          onSelectionChange={(keys) => setFiscal([...keys][0])}>
+          {MONTH_NAMES.map((month, i) => <SelectItem key={String(i + 1)}>{month}</SelectItem>)}
+        </Select>
+        {isAdmin
+          ? <Button type="submit" color="primary" radius="full" className="self-start" isLoading={busy} isDisabled={!name.trim()}>Save</Button>
+          : <p className="text-xs text-default-500">Only an admin can change household details.</p>}
+      </form>
+    </Panel>
+  );
+}
+
+const emptyRate = () => ({ id: null, currency: "", date: toIsoDate(new Date()), rate: "" });
+
+function MoneyTab({ household, onSaved, isAdmin, canWrite }) {
+  const base = household.base_currency;
+  const [currencies, setCurrencies] = useState(null);
+  const [rates, setRates] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [choice, setChoice] = useState(base);
+  const [form, setForm] = useState(emptyRate);
+  const currencyAction = useAction();
+  const rateAction = useAction();
+
+  const loadRates = async () => setRates(await getAllPages("/api/exchange-rates/"));
 
   useEffect(() => {
-    let alive = true;
-    Promise.all([get("/api/household/"), get("/api/pots/")])
-      .then(([hh, potList]) => {
-        if (!alive) return;
-        setData(hh);
-        setHhForm({
-          name: hh.household.name,
-          fiscal: hh.household.fiscal_year_start_month,
-        });
-        setPots(potList.results || potList);
-      })
-      .catch((e) => alive && setError(e.message));
-    if (isAdmin) {
-      get("/api/invites/").then((d) => alive && setInvites(d)).catch(() => {});
-    }
-    return () => { alive = false; };
-  }, [isAdmin]);
+    Promise.all([get("/api/currencies/").then((d) => setCurrencies(d.currencies)), loadRates()])
+      .catch((e) => setLoadError(e.message));
+  }, []);
 
-  async function saveHousehold(e) {
+  function saveCurrency(e) {
     e.preventDefault();
-    setError("");
-    try {
-      await api("/api/household/", {
-        method: "PATCH",
-        body: {
-          name: hhForm.name,
-          fiscal_year_start_month: Number(hhForm.fiscal),
-        },
-      });
-      setData((prev) => ({ ...prev, household: { ...prev.household, name: hhForm.name, fiscal_year_start_month: Number(hhForm.fiscal) } }));
-      refresh();
-    } catch (err) {
-      setError(err.message);
-    }
+    currencyAction.run(async () => {
+      await patch("/api/household/", { base_currency: choice });
+      setBaseCurrency(choice);
+      await Promise.all([loadRates(), onSaved()]);
+    }, "Household currency saved.");
   }
 
-  async function changeRole(member, role) {
-    setError("");
-    try {
-      const updated = await api(`/api/members/${member.id}/`, {
-        method: "PATCH",
-        body: { permission_role: role },
-      });
-      setData((prev) => ({
-        ...prev,
-        members: prev.members.map((m) => (m.id === updated.id ? updated : m)),
-      }));
-      if (updated.user_id === me.profile.user_id) refresh();
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  async function createInvite(e) {
+  async function saveRate(e) {
     e.preventDefault();
-    setError("");
-    try {
-      const invite = await api("/api/invites/", {
-        method: "POST",
-        body: { permission_role: inviteRole },
-      });
-      setInvites((prev) => [invite, ...prev]);
-    } catch (err) {
-      setError(err.message);
+    const body = { currency: form.currency, date: form.date, rate: form.rate.trim() };
+    const ok = await rateAction.run(async () => {
+      if (form.id) await put(`/api/exchange-rates/${form.id}/`, body);
+      else await post("/api/exchange-rates/", body);
+      await loadRates();
+    }, "Exchange rate saved.");
+    if (ok) setForm(emptyRate());
+  }
+
+  function removeRate(row) {
+    if (!window.confirm(`Delete the ${row.currency} rate dated ${formatDate(row.date)}?`)) return;
+    rateAction.run(async () => {
+      await del(`/api/exchange-rates/${row.id}/`);
+      await loadRates();
+    });
+  }
+
+  if (loadError) return <ErrorNote message={loadError} />;
+  if (!currencies || !rates) return <Loading label="Loading money settings..." />;
+
+  const foreign = currencies.filter((c) => c.code !== base);
+  const rateValid = form.currency && form.date && Number(form.rate) > 0;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Panel title="Household currency" sub="Totals, charts and new entries use this currency.">
+        <ErrorNote message={currencyAction.error} />
+        <Success>{currencyAction.message}</Success>
+        <form onSubmit={saveCurrency} className="flex flex-wrap items-end gap-3">
+          <Select label="Currency" className="min-w-0 max-w-sm" disallowEmptySelection selectedKeys={[choice]}
+            isDisabled={!isAdmin} onSelectionChange={(keys) => setChoice([...keys][0])}>
+            {/* One plain string, or HeroUI shows the chosen value as blank. */}
+            {currencies.map((c) => <SelectItem key={c.code} textValue={`${c.code} - ${c.label}`}>{`${c.code} - ${c.label}`}</SelectItem>)}
+          </Select>
+          {isAdmin && (
+            <Button type="submit" color="primary" radius="full" isLoading={currencyAction.busy} isDisabled={choice === base}>
+              Save currency
+            </Button>
+          )}
+        </form>
+        {!isAdmin && <p className="text-xs text-default-500">Only an admin can change the household currency.</p>}
+      </Panel>
+
+      <Panel title="Exchange rates"
+        sub={`Needed before you record money in another currency. Enter what 1 unit is worth in ${base}. The latest rate on or before an entry's date is used.`}>
+        <ErrorNote message={rateAction.error} />
+        <Success>{rateAction.message}</Success>
+        {rates.length === 0 && <p className="text-sm text-default-500">No exchange rates yet.</p>}
+        {rates.map((row) => (
+          <div key={row.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
+            <span className="min-w-0 flex-1">
+              <span className="font-semibold">1 {row.currency} = {Number(row.rate)} {base}</span>
+              <span className="block text-xs text-default-500">from {formatDate(row.date)}</span>
+            </span>
+            {canWrite && (
+              <>
+                <Button size="sm" variant="flat" radius="full"
+                  onPress={() => setForm({ id: row.id, currency: row.currency, date: row.date, rate: String(Number(row.rate)) })}>
+                  Edit
+                </Button>
+                <Button size="sm" variant="flat" color="danger" radius="full" onPress={() => removeRate(row)}>Delete</Button>
+              </>
+            )}
+          </div>
+        ))}
+        {canWrite && (
+          <form onSubmit={saveRate} className="grid gap-3 sm:grid-cols-3">
+            <Select label="Currency" selectedKeys={foreign.some((c) => c.code === form.currency) ? [form.currency] : []}
+              onSelectionChange={(keys) => setForm({ ...form, currency: [...keys][0] || "" })}>
+              {foreign.map((c) => <SelectItem key={c.code} textValue={`${c.code} - ${c.label}`}>{`${c.code} - ${c.label}`}</SelectItem>)}
+            </Select>
+            <Input type="date" label="From date" value={form.date} onValueChange={(date) => setForm({ ...form, date })} />
+            <Input label={`Worth in ${base}`} inputMode="decimal" value={form.rate} onValueChange={(rate) => setForm({ ...form, rate })} />
+            <div className="flex gap-2 sm:col-span-3">
+              <Button type="submit" color="primary" radius="full" isLoading={rateAction.busy} isDisabled={!rateValid}>
+                {form.id ? "Save rate" : "Add rate"}
+              </Button>
+              {form.id && <Button variant="light" radius="full" onPress={() => setForm(emptyRate())}>Cancel</Button>}
+            </div>
+          </form>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function PotRow({ pot, canWrite, onPatch, onDelete }) {
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState(pot.name);
+  const [picking, setPicking] = useState(false);
+
+  async function saveName(e) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    if (await onPatch(pot, { name: name.trim() })) setRenaming(false);
+  }
+
+  return (
+    <div className="rounded-xl px-2 py-2 hover:bg-default-100">
+      <div className="flex flex-wrap items-center gap-3">
+        {canWrite ? (
+          <button type="button" className="h-5 w-5 shrink-0 rounded-full border border-default-300" style={{ background: pot.color }}
+            aria-label={`Change colour of ${pot.name}`} aria-expanded={picking} onClick={() => setPicking((v) => !v)} />
+        ) : (
+          <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{ background: pot.color }} />
+        )}
+        {renaming ? (
+          <form onSubmit={saveName} className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <Input size="sm" aria-label={`New name for ${pot.name}`} autoFocus maxLength={80} className="min-w-0 flex-1"
+              value={name} onValueChange={setName} />
+            <Button size="sm" type="submit" color="primary" radius="full" isDisabled={!name.trim()}>Save</Button>
+            <Button size="sm" variant="light" radius="full" onPress={() => { setRenaming(false); setName(pot.name); }}>Cancel</Button>
+          </form>
+        ) : (
+          <>
+            <span className="min-w-0 flex-1 truncate font-semibold">{pot.name}</span>
+            {canWrite && (
+              <>
+                <Button size="sm" variant="flat" radius="full" onPress={() => setRenaming(true)}>Rename</Button>
+                <Button size="sm" color="danger" variant="flat" radius="full" onPress={() => onDelete(pot)}>Delete</Button>
+              </>
+            )}
+          </>
+        )}
+      </div>
+      {picking && (
+        <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={`Colours for ${pot.name}`}>
+          {POT_COLORS.map((color) => (
+            <button key={color} type="button" aria-label={`Use colour ${color}`} aria-pressed={pot.color.toLowerCase() === color}
+              className={`h-7 w-7 rounded-full ${pot.color.toLowerCase() === color ? "ring-2 ring-foreground ring-offset-2" : ""}`}
+              style={{ background: color }}
+              onClick={async () => { if (await onPatch(pot, { color })) setPicking(false); }} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PotsTab({ canWrite }) {
+  const [pots, setPots] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [name, setName] = useState("");
+  const { busy, error, run } = useAction();
+  const load = async () => setPots(await getAllPages("/api/pots/"));
+  useEffect(() => { load().catch((e) => setLoadError(e.message)); }, []);
+
+  async function addPot(e) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    if (await run(async () => { await post("/api/pots/", { name: name.trim() }); await load(); })) setName("");
+  }
+
+  const patchPot = (pot, body) => run(async () => { await patch(`/api/pots/${pot.id}/`, body); await load(); });
+
+  function deletePot(pot) {
+    if (!window.confirm(`Delete the pot "${pot.name}"? Its transactions stay, but the pot disappears from balances.`)) return;
+    run(async () => { await del(`/api/pots/${pot.id}/`); await load(); });
+  }
+
+  if (loadError) return <ErrorNote message={loadError} />;
+  if (!pots) return <Loading label="Loading pots..." />;
+
+  return (
+    <Panel title="Savings pots" sub="Goals and balances are on the Pots and goals page.">
+      <ErrorNote message={error} />
+      {!canWrite && <p className="text-sm text-default-500">You have view-only access.</p>}
+      {canWrite && (
+        <form onSubmit={addPot} className="flex flex-wrap items-end gap-3">
+          <Input label="New pot name" placeholder="e.g. Holiday" maxLength={80} className="min-w-0 flex-1" value={name} onValueChange={setName} />
+          <Button type="submit" color="primary" radius="full" isLoading={busy} isDisabled={!name.trim()}>Add pot</Button>
+        </form>
+      )}
+      {pots.length === 0 && <p className="text-sm text-default-500">No pots yet.</p>}
+      <div className="flex flex-col gap-1">
+        {pots.map((pot) => <PotRow key={pot.id} pot={pot} canWrite={canWrite} onPatch={patchPot} onDelete={deletePot} />)}
+      </div>
+    </Panel>
+  );
+}
+
+const EMPTY_PERSON = { full_name: "", email: "", password: "", permission_role: "MEMBER" };
+
+function MemberRow({ member, isSelf, isAdmin, busy, onRole, onCredentials, onRemove }) {
+  const [open, setOpen] = useState(false);
+  const [creds, setCreds] = useState({ email: member.email, password: "" });
+
+  async function save(e) {
+    e.preventDefault();
+    const body = {};
+    if (creds.email.trim() && creds.email.trim() !== member.email) body.email = creds.email.trim();
+    if (creds.password) body.password = creds.password;
+    if (await onCredentials(member, body)) {
+      setOpen(false);
+      setCreds((c) => ({ ...c, password: "" }));
     }
   }
 
-  async function copyInvite(invite) {
+  return (
+    <div className="rounded-xl px-2 py-2 hover:bg-default-100">
+      <div className="flex flex-wrap items-center gap-3">
+        <Avatar name={member.initials || member.display_name.slice(0, 2)} color={ROLE_COLOR[member.permission_role] || "default"} />
+        <div className="min-w-0 flex-1">
+          {/* A div, not a p: the Chip renders block elements. */}
+          <div className="truncate font-semibold">
+            {member.display_name}{isSelf && <Chip size="sm" variant="flat" color="primary" className="ml-2">you</Chip>}
+          </div>
+          <p className="truncate text-sm text-default-500">{member.email}</p>
+        </div>
+        {isAdmin && !isSelf ? (
+          <>
+            <Select size="sm" className="w-36" aria-label={`Role for ${member.display_name}`} disallowEmptySelection
+              selectedKeys={[member.permission_role]} onSelectionChange={(keys) => onRole(member, [...keys][0])}>
+              {ROLES.map(([v, label]) => <SelectItem key={v}>{label}</SelectItem>)}
+            </Select>
+            <Button size="sm" variant="flat" radius="full" onPress={() => setOpen((v) => !v)}>
+              {open ? "Cancel" : "Reset sign-in"}
+            </Button>
+            <Button size="sm" variant="flat" color="danger" radius="full" isDisabled={busy} onPress={() => onRemove(member)}>Remove</Button>
+          </>
+        ) : (
+          <Chip size="sm" variant="flat" color={ROLE_COLOR[member.permission_role] || "default"}>{roleLabel(member.permission_role)}</Chip>
+        )}
+      </div>
+      {open && (
+        <form onSubmit={save} className="mt-3 grid gap-3 sm:grid-cols-2">
+          <Input type="email" label="Sign-in email" value={creds.email} onValueChange={(email) => setCreds({ ...creds, email })} />
+          <Input type="password" label="New password" description="Leave blank to keep the current one." autoComplete="new-password"
+            value={creds.password} onValueChange={(password) => setCreds({ ...creds, password })} />
+          <Button type="submit" color="primary" radius="full" className="justify-self-start" isLoading={busy}
+            isDisabled={!creds.password && (!creds.email.trim() || creds.email.trim() === member.email)}>
+            Save
+          </Button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function Invites() {
+  const [invites, setInvites] = useState(null);
+  const [role, setRole] = useState("MEMBER");
+  const [copiedId, setCopiedId] = useState(null);
+  const { busy, error, run } = useAction();
+  useEffect(() => { run(async () => setInvites(await get("/api/invites/"))); }, []);
+
+  function create(e) {
+    e.preventDefault();
+    run(async () => {
+      const invite = await post("/api/invites/", { permission_role: role });
+      setInvites((prev) => [invite, ...(prev || [])]);
+    });
+  }
+
+  async function copy(invite) {
     const link = `${window.location.origin}/invite/${invite.token}`;
     try {
       await navigator.clipboard.writeText(link);
@@ -106,158 +387,264 @@ export default function Settings() {
     }
   }
 
-  async function addPot(e) {
+  return (
+    <Panel title="Invite by link" sub="The person opens the link and chooses their own password.">
+      <ErrorNote message={error} />
+      <form onSubmit={create} className="flex flex-wrap items-end gap-3">
+        <Select label="Role for the new person" className="max-w-56" disallowEmptySelection selectedKeys={[role]}
+          onSelectionChange={(keys) => setRole([...keys][0])}>
+          {ROLES.map(([v, label]) => <SelectItem key={v}>{label}</SelectItem>)}
+        </Select>
+        <Button type="submit" variant="flat" color="primary" radius="full" isLoading={busy}>Create invite link</Button>
+      </form>
+      {invites?.map((invite) => {
+        const expired = new Date(invite.expires_at) < new Date();
+        return (
+          <div key={invite.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
+            <Chip size="sm" variant="flat" color={expired ? "danger" : "primary"}>{roleLabel(invite.permission_role)}</Chip>
+            <span className="flex-1 text-sm text-default-500">
+              {expired ? "expired" : "expires"} {new Date(invite.expires_at).toLocaleDateString("en-GB")}
+            </span>
+            <Button size="sm" variant="flat" radius="full" onPress={() => copy(invite)}>
+              {copiedId === invite.id ? "Copied" : "Copy link"}
+            </Button>
+          </div>
+        );
+      })}
+    </Panel>
+  );
+}
+
+function PeopleTab({ members, reload, isAdmin }) {
+  const { me } = useAuth();
+  const [form, setForm] = useState(EMPTY_PERSON);
+  const { busy, error, message, run } = useAction();
+  const field = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
+
+  async function add(e) {
     e.preventDefault();
-    setError("");
-    try {
-      const pot = await api("/api/pots/", { method: "POST", body: { name: potName } });
-      setPots((prev) => [...prev, pot]);
-      setPotName("");
-    } catch (err) {
-      setError(err.message);
-    }
+    const ok = await run(async () => {
+      await post("/api/members/", { ...form, full_name: form.full_name.trim(), email: form.email.trim() });
+      await reload();
+    }, "Account created. Give them the email and password you chose.");
+    if (ok) setForm(EMPTY_PERSON);
   }
 
-  async function deletePot(id) {
-    if (!window.confirm("Delete this pot? Its transactions stay, but the pot disappears from balances.")) return;
-    setError("");
-    try {
-      await api(`/api/pots/${id}/`, { method: "DELETE" });
-      setPots((prev) => prev.filter((p) => p.id !== id));
-    } catch (err) {
-      setError(err.message);
-    }
+  const changeRole = (member, role) => run(async () => {
+    await patch(`/api/members/${member.id}/`, { permission_role: role });
+    await reload();
+  });
+  const resetCredentials = (member, body) => run(async () => {
+    await patch(`/api/members/${member.id}/credentials/`, body);
+    await reload();
+  }, `Sign-in details for ${member.display_name} saved.`);
+
+  function remove(member) {
+    if (!window.confirm(`Remove ${member.display_name}? They will no longer be able to sign in.`)) return;
+    run(async () => {
+      await del(`/api/members/${member.id}/`);
+      await reload();
+    }, `${member.display_name} has been removed.`);
   }
 
-  if (error && !data) return <p className="text-danger" role="alert">{error}</p>;
-  if (!data) return <p className="text-default-500">Loading settings...</p>;
+  return (
+    <div className="flex flex-col gap-4">
+      <Panel title="People with access">
+        <ErrorNote message={error} />
+        <Success>{message}</Success>
+        {members.map((m) => (
+          <MemberRow key={m.id} member={m} isSelf={m.user_id === me.profile.user_id} isAdmin={isAdmin} busy={busy}
+            onRole={changeRole} onCredentials={resetCredentials} onRemove={remove} />
+        ))}
+        {isAdmin
+          ? <p className="text-xs text-default-500">You cannot change your own role or remove yourself. Change your password under Profile.</p>
+          : <p className="text-xs text-default-500">Only an admin can add or change people.</p>}
+      </Panel>
 
-  const roleLabel = (v) => ROLES.find(([r]) => r === v)?.[1] || v;
-  const roleColor = { ADMIN: "primary", MEMBER: "secondary", VIEWER: "default" };
+      {isAdmin && (
+        <Panel title="Add a person" sub="Choose their sign-in email and first password, then tell them in person.">
+          <form onSubmit={add} className="grid gap-3 sm:grid-cols-2">
+            <Input label="Full name" isRequired maxLength={120} value={form.full_name} onValueChange={field("full_name")} />
+            <Input type="email" label="Sign-in email" isRequired value={form.email} onValueChange={field("email")} />
+            <Input type="password" label="First password" isRequired autoComplete="new-password" value={form.password} onValueChange={field("password")} />
+            <Select label="Role" disallowEmptySelection selectedKeys={[form.permission_role]}
+              onSelectionChange={(keys) => field("permission_role")([...keys][0])}>
+              {ROLES.map(([v, label]) => <SelectItem key={v}>{label}</SelectItem>)}
+            </Select>
+            <Button type="submit" color="primary" radius="full" className="justify-self-start" isLoading={busy}>Create account</Button>
+          </form>
+        </Panel>
+      )}
+      {isAdmin && <Invites />}
+    </div>
+  );
+}
+
+const EMPTY_PASSWORD = { current_password: "", new_password: "", repeat: "" };
+
+function ProfileTab({ onSaved }) {
+  const { me } = useAuth();
+  const profile = me.profile;
+  const [fullName, setFullName] = useState(profile.full_name || "");
+  const [password, setPassword] = useState(EMPTY_PASSWORD);
+  const nameAction = useAction();
+  const passwordAction = useAction();
+  const field = (key) => (value) => setPassword((p) => ({ ...p, [key]: value }));
+  const mismatch = password.repeat !== "" && password.repeat !== password.new_password;
+
+  function saveName(e) {
+    e.preventDefault();
+    nameAction.run(async () => {
+      await patch("/api/me/profile/", { full_name: fullName.trim() });
+      await onSaved();
+    }, "Name saved.");
+  }
+
+  async function savePassword(e) {
+    e.preventDefault();
+    const ok = await passwordAction.run(() => post("/api/me/password/", {
+      current_password: password.current_password,
+      new_password: password.new_password,
+    }), "Password changed.");
+    if (ok) setPassword(EMPTY_PASSWORD);
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Panel title="Your details">
+        <ErrorNote message={nameAction.error} />
+        <Success>{nameAction.message}</Success>
+        <form onSubmit={saveName} className="flex flex-col gap-4">
+          <Input label="Full name" isRequired maxLength={120} value={fullName} onValueChange={setFullName} />
+          <Button type="submit" color="primary" radius="full" className="self-start" isLoading={nameAction.busy}
+            isDisabled={!fullName.trim() || fullName.trim() === profile.full_name}>
+            Save name
+          </Button>
+        </form>
+        <p className="break-words text-sm text-default-500">
+          {profile.email} · {roleLabel(profile.permission_role)} · joined {formatDate(profile.joined)}
+        </p>
+      </Panel>
+
+      <Panel title="Change your password">
+        <ErrorNote message={passwordAction.error} />
+        <Success>{passwordAction.message}</Success>
+        <form onSubmit={savePassword} className="flex flex-col gap-3">
+          <Input type="password" label="Current password" autoComplete="current-password"
+            value={password.current_password} onValueChange={field("current_password")} />
+          <Input type="password" label="New password" autoComplete="new-password"
+            value={password.new_password} onValueChange={field("new_password")} />
+          <Input type="password" label="New password again" autoComplete="new-password"
+            isInvalid={mismatch} errorMessage="The two new passwords do not match."
+            value={password.repeat} onValueChange={field("repeat")} />
+          <Button type="submit" color="primary" radius="full" className="self-start" isLoading={passwordAction.busy}
+            isDisabled={!password.current_password || !password.new_password || password.repeat !== password.new_password}>
+            Change password
+          </Button>
+        </form>
+      </Panel>
+    </div>
+  );
+}
+
+function fileSize(bytes) {
+  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function BackupTab() {
+  const [file, setFile] = useState(null);
+  const inputRef = useRef(null);
+  const { busy, error, message, run } = useAction();
+  const backups = useLoad("/api/sync/backups/");
+
+  async function restore(e) {
+    e.preventDefault();
+    if (!file) return;
+    if (!window.confirm("Replace everything in the app with this backup? Changes made since that backup will be gone.")) return;
+    const ok = await run(async () => {
+      const body = new FormData();
+      body.append("file", file);
+      await api("/api/sync/restore/", { method: "POST", body });
+    }, "Backup restored.");
+    // Every screen holds data from the old database, so start afresh.
+    if (ok) window.location.reload();
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Panel title="Download a backup"
+        sub="One file holds the whole household. Keep a copy somewhere safe, or restore it on another computer.">
+        <Button as="a" download href="/api/sync/backup/" color="primary" variant="flat" radius="full" className="self-start">
+          Download backup
+        </Button>
+      </Panel>
+
+      <Panel title="Restore a backup" sub="A safety copy of the current data is kept before anything is replaced.">
+        <ErrorNote message={error} />
+        <Success>{message}</Success>
+        <form onSubmit={restore} className="flex flex-wrap items-center gap-3">
+          <input ref={inputRef} type="file" accept=".sqlite3,.db,.sqlite" className="hidden" tabIndex={-1} aria-hidden="true"
+            onChange={(e) => setFile(e.target.files[0] || null)} />
+          <Button variant="bordered" radius="full" isDisabled={busy} onPress={() => inputRef.current?.click()}>Choose backup file</Button>
+          {file && <span className="break-all text-sm text-default-500">{file.name}</span>}
+          <Button type="submit" color="danger" variant="flat" radius="full" isLoading={busy} isDisabled={!file}>Restore</Button>
+        </form>
+      </Panel>
+
+      <Panel title="Automatic backups" sub="A copy is made once a day in the backups folder of the app. The last 14 are kept.">
+        <ErrorNote message={backups.error} onRetry={backups.reload} />
+        {!backups.data && !backups.error && <Loading label="Looking for backups..." />}
+        {backups.data?.length === 0 && <p className="text-sm text-default-500">No automatic backups yet.</p>}
+        {backups.data?.map((b) => (
+          <div key={b.name} className="flex flex-wrap justify-between gap-2 rounded-xl px-2 py-1 text-sm hover:bg-default-100">
+            <span className="min-w-0 break-all font-semibold">{b.name}</span>
+            <span className="text-default-500">
+              {new Date(b.created).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} · {fileSize(b.size)}
+            </span>
+          </div>
+        ))}
+      </Panel>
+    </div>
+  );
+}
+
+export default function Settings() {
+  const { me, refresh } = useAuth();
+  const isAdmin = me.profile.permission_role === "ADMIN";
+  const canWrite = me.profile.permission_role !== "VIEWER";
+  // The tab lives in the address so other pages can link straight to one.
+  const [params, setParams] = useSearchParams();
+  const { data, error, reload } = useLoad("/api/household/");
+
+  // Profile edits change both the member list and the signed-in user.
+  const saved = async () => { reload(); await refresh(); };
+
+  const tabs = ["household", "money", "pots", "people", "profile", ...(isAdmin ? ["backup"] : [])];
+  const selected = tabs.includes(params.get("tab")) ? params.get("tab") : "household";
 
   return (
     <>
-      <PageHead title="Settings" sub="Household name, people, invites and savings pots." />
-
-      {error && <p className="mb-4 text-danger" role="alert">{error}</p>}
-
-      <Tabs aria-label="Settings sections" radius="full" className="mb-3 w-full min-w-0 max-w-full"
-        classNames={{ tabList: "flex-nowrap overflow-x-auto", base: "max-w-full" }}>
-        <Tab key="home" title="Household">
-          <Card shadow="md" radius="lg" className="max-w-2xl">
-            <CardBody className="p-5">
-              <form onSubmit={saveHousehold} className="flex flex-col gap-4">
-                <Input label="Household name" isRequired maxLength={100} value={hhForm.name}
-                  isDisabled={!isAdmin} onValueChange={(name) => setHhForm({ ...hhForm, name })} />
-                <Select label="Year starts in" disallowEmptySelection selectedKeys={[String(hhForm.fiscal)]}
-                  isDisabled={!isAdmin} onSelectionChange={(keys) => setHhForm({ ...hhForm, fiscal: [...keys][0] })}>
-                  {MONTH_NAMES.map((name, i) => <SelectItem key={String(i + 1)}>{name}</SelectItem>)}
-                </Select>
-                {isAdmin
-                  ? <Button type="submit" color="primary" radius="full" className="self-start">Save</Button>
-                  : <p className="text-xs text-default-500">Only an admin can change household details.</p>}
-              </form>
-            </CardBody>
-          </Card>
-        </Tab>
-
-        <Tab key="people" title="People">
-          <div className="flex flex-col gap-4">
-            <Card shadow="md" radius="lg" className="max-w-2xl">
-              <CardBody className="gap-2 p-5">
-                {data.members.map((m) => {
-                  const isSelf = m.user_id === me.profile.user_id;
-                  return (
-                    <div key={m.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
-                      <Avatar name={m.initials || m.display_name.slice(0, 2)} color={roleColor[m.permission_role] || "default"} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold">{m.display_name}{isSelf && <Chip size="sm" variant="flat" color="primary" className="ml-2">you</Chip>}</p>
-                        <p className="truncate text-sm text-default-500">{m.email}</p>
-                      </div>
-                      {isAdmin && !isSelf ? (
-                        <Select size="sm" className="w-36" disallowEmptySelection selectedKeys={[m.permission_role]}
-                          onSelectionChange={(keys) => changeRole(m, [...keys][0])}
-                          aria-label={`Role for ${m.display_name}`}>
-                          {ROLES.map(([v, label]) => <SelectItem key={v}>{label}</SelectItem>)}
-                        </Select>
-                      ) : (
-                        <Chip size="sm" variant="flat" color={roleColor[m.permission_role] || "default"}>{roleLabel(m.permission_role)}</Chip>
-                      )}
-                    </div>
-                  );
-                })}
-                {isAdmin && <p className="mt-1 text-xs text-default-500">Admins cannot change their own role, so a household always keeps one.</p>}
-              </CardBody>
-            </Card>
-
-            {isAdmin && (
-              <Card shadow="md" radius="lg" className="max-w-2xl">
-                <CardBody className="gap-4 p-5">
-                  <h2 className="text-lg font-bold">Invite someone</h2>
-                  <form onSubmit={createInvite} className="flex flex-wrap items-end gap-3">
-                    <Select label="Role for the new member" className="max-w-56" disallowEmptySelection
-                      selectedKeys={[inviteRole]} onSelectionChange={(keys) => setInviteRole([...keys][0])}>
-                      <SelectItem key="MEMBER">Member</SelectItem>
-                      <SelectItem key="VIEWER">Viewer</SelectItem>
-                      <SelectItem key="ADMIN">Admin</SelectItem>
-                    </Select>
-                    <Button type="submit" color="primary" radius="full">Create invite link</Button>
-                  </form>
-                  {invites.length === 0 ? (
-                    <p className="text-sm text-default-500">No invites yet. Create a link and share it with the person you want to join.</p>
-                  ) : (
-                    <div className="flex flex-col gap-1">
-                      {invites.map((inv) => {
-                        const expired = new Date(inv.expires_at) < new Date();
-                        return (
-                          <div key={inv.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
-                            <Chip size="sm" variant="flat" color={expired ? "danger" : "primary"}>{roleLabel(inv.permission_role)}</Chip>
-                            <span className="flex-1 text-sm text-default-500">
-                              {expired ? "expired" : "expires"} {new Date(inv.expires_at).toLocaleDateString()}
-                            </span>
-                            <Button size="sm" variant="flat" radius="full" onPress={() => copyInvite(inv)}>
-                              {copiedId === inv.id ? "Copied" : "Copy link"}
-                            </Button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </CardBody>
-              </Card>
-            )}
-          </div>
-        </Tab>
-
-        <Tab key="pots" title="Savings pots">
-          <Card shadow="md" radius="lg" className="max-w-2xl">
-            <CardBody className="gap-4 p-5">
-              {canWrite && (
-                <form onSubmit={addPot} className="flex flex-wrap items-end gap-3">
-                  <Input label="New pot name" placeholder="e.g. Holiday" isRequired maxLength={80}
-                    className="min-w-0 flex-1" value={potName} onValueChange={setPotName} />
-                  <Button type="submit" color="primary" radius="full">Add pot</Button>
-                </form>
-              )}
-              {pots.length === 0 ? (
-                <p className="text-sm text-default-500">No pots yet.</p>
-              ) : (
-                <div className="flex flex-col gap-1">
-                  {pots.map((p) => (
-                    <div key={p.id} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
-                      <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: p.color }} />
-                      <span className="flex-1 font-semibold">{p.name}</span>
-                      {canWrite && (
-                        <Button size="sm" color="danger" variant="flat" radius="full" onPress={() => deletePot(p.id)}>Delete</Button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardBody>
-          </Card>
-        </Tab>
-      </Tabs>
+      <PageHead title="Settings" sub="Your household, money, people and account." />
+      <ErrorNote message={error} onRetry={reload} />
+      {!data && !error && <Loading label="Loading settings..." />}
+      {data && (
+        <Tabs aria-label="Settings sections" radius="full" selectedKey={selected}
+          onSelectionChange={(key) => setParams({ tab: String(key) }, { replace: true })}
+          className="mb-3 w-full min-w-0 max-w-full" classNames={{ tabList: "flex-nowrap overflow-x-auto", base: "max-w-full" }}>
+          <Tab key="household" title="Household">
+            <HouseholdTab household={data.household} onSaved={saved} isAdmin={isAdmin} />
+          </Tab>
+          <Tab key="money" title="Money">
+            <MoneyTab household={data.household} onSaved={saved} isAdmin={isAdmin} canWrite={canWrite} />
+          </Tab>
+          <Tab key="pots" title="Pots"><PotsTab canWrite={canWrite} /></Tab>
+          <Tab key="people" title="People">
+            <PeopleTab members={data.members} reload={reload} isAdmin={isAdmin} />
+          </Tab>
+          <Tab key="profile" title="Profile"><ProfileTab onSaved={saved} /></Tab>
+          {isAdmin && <Tab key="backup" title="Backup"><BackupTab /></Tab>}
+        </Tabs>
+      )}
     </>
   );
 }

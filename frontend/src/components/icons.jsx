@@ -61,15 +61,6 @@ export const IconSettings = ({ className = "icon" }) => (
   </svg>
 );
 
-export const IconConfiguration = ({ className = "icon" }) => (
-  <svg className={className} viewBox="0 0 24 24" {...base}>
-    {/* Classic cog: distinct from the sliders icon Settings uses, so the
-        two bottom nav entries never look like the same destination. */}
-    <circle cx="12" cy="12" r="3" />
-    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-  </svg>
-);
-
 // Money in: an arrow entering a tray, so it reads as "money arriving" and
 // stays distinct from the two-way swap arrows Transactions uses.
 export const IconIncome = ({ className = "icon" }) => (
@@ -163,10 +154,40 @@ export const IconAssistant = ({ className = "icon" }) => (
   </svg>
 );
 
-export const IconProfile = ({ className = "icon" }) => (
+export const IconCalendar = ({ className = "icon" }) => (
   <svg className={className} viewBox="0 0 24 24" {...base}>
-    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-    <circle cx="12" cy="7" r="4" />
+    <rect x="3" y="5" width="18" height="16" rx="2" />
+    <path d="M3 10h18M8 3v4M16 3v4" />
+    <path d="M7 14h2M11 14h2M15 14h2M7 17h2M11 17h2" />
+  </svg>
+);
+
+export const IconReports = ({ className = "icon" }) => (
+  <svg className={className} viewBox="0 0 24 24" {...base}>
+    <path d="M4 20h16" />
+    <path d="M7 20v-7M12 20V5M17 20v-11" />
+  </svg>
+);
+
+// Net worth: a balance scale, what is owned against what is owed.
+export const IconNetWorth = ({ className = "icon" }) => (
+  <svg className={className} viewBox="0 0 24 24" {...base}>
+    <path d="M12 4v16M8 20h8M5 7h14" />
+    <path d="M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z" />
+  </svg>
+);
+
+export const IconHistory = ({ className = "icon" }) => (
+  <svg className={className} viewBox="0 0 24 24" {...base}>
+    <path d="M3 12a9 9 0 1 0 3-6.7" />
+    <path d="M3 4v5h5M12 8v4l3 2" />
+  </svg>
+);
+
+export const IconData = ({ className = "icon" }) => (
+  <svg className={className} viewBox="0 0 24 24" {...base}>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5M12 12v6M9 15l3 3 3-3" />
   </svg>
 );
 
