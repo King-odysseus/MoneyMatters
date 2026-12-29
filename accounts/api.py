@@ -14,6 +14,8 @@ from django.conf import settings
 from django.http import FileResponse
 from django.db import connection
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
+from rest_framework.fields import EmailField
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -174,12 +176,56 @@ class ProfileView(APIView):
     def patch(self, request):
         profile = request.user.profile
         full_name = request.data.get("full_name")
+        if request.data.get("email") is not None:
+            return self._change_email(request, profile)
         if full_name is None:
             return Response({"full_name": ["This field is required."]},
                             status=status.HTTP_400_BAD_REQUEST)
         profile.full_name = str(full_name).strip()[:120]
         profile.save(update_fields=["full_name"])
         return Response(MemberSerializer(profile).data)
+
+
+    @staticmethod
+    def _change_email(request, profile):
+        """Your own sign-in email; the password proves it is really you."""
+        current = request.data.get("current_password")
+        if not isinstance(current, str) or not request.user.check_password(current):
+            return Response({"current_password": ["Your current password is not right."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        field = EmailField()
+        try:
+            email = field.run_validation(request.data.get("email")).lower().strip()
+        except ValidationError as exc:
+            return Response({"email": exc.detail}, status=status.HTTP_400_BAD_REQUEST)
+        if User.objects.filter(email__iexact=email).exclude(pk=request.user.pk).exists():
+            return Response({"email": ["An account with this email already exists."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        request.user.email = email
+        request.user.save(update_fields=["email"])
+        return Response(MemberSerializer(profile).data)
+
+
+class AuthStatusView(APIView):
+    """Public: whether this copy of the app still accepts a first sign-up."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        return Response({"signup_open": not Household.objects.exists()})
+
+
+class InviteDetailView(APIView):
+    """Admin only. Cancel a link before anyone uses it."""
+
+    permission_classes = [IsAdminRole]
+
+    def delete(self, request, pk):
+        deleted, _ = Invite.objects.filter(pk=pk, household=request.household).delete()
+        if not deleted:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class OnboardView(APIView):
@@ -578,11 +624,30 @@ class AutomaticBackupsView(APIView):
 
 class SecondBackupFolderView(APIView):
     """Admin only. Where the second copy goes and whether it can be reached.
-    The folder is chosen on the computer itself, never from the web page."""
+    The folder can only be changed from the computer that runs the app, so
+    nobody on the network can redirect a copy of the books."""
 
     permission_classes = [IsAdminRole]
 
     def get(self, request):
+        return Response(second_copy_status())
+
+    def post(self, request):
+        if not _on_this_computer(request):
+            return _elsewhere_refusal()
+        setting = settings.BACKUP_FOLDER_FILE
+        if setting is None:
+            return Response({"detail": "Backups are switched off."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        folder = str(request.data.get("folder") or "").strip().strip('"')
+        if not folder:
+            Path(setting).unlink(missing_ok=True)
+        else:
+            chosen = Path(folder)
+            if not chosen.is_absolute() or not chosen.is_dir():
+                return Response({"detail": "That folder does not exist. Nothing changed."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            Path(setting).write_text(str(chosen), encoding="utf-8")
         return Response(second_copy_status())
 
 

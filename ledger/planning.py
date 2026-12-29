@@ -1,4 +1,5 @@
 """Budgets and recurring income."""
+import re
 from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
@@ -7,7 +8,9 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from .common import HouseholdScopedViewSetMixin
+from .common import HouseholdScopedViewSetMixin, money
+from .fx import base_converter
+from .insights import _category_totals
 from .models import Budget, RecurringIncome, Transaction, day_in_month, month_key
 from .serializers import BudgetSerializer, RecurringIncomeSerializer
 from .years import ensure_open
@@ -28,6 +31,29 @@ class BaseCurrencyDefaultMixin(HouseholdScopedViewSetMixin):
 class BudgetViewSet(BaseCurrencyDefaultMixin, viewsets.ModelViewSet):
     model = Budget
     serializer_class = BudgetSerializer
+
+    @action(methods=["get"], detail=False)
+    def summary(self, request):
+        """Spend against each limit in any month (?month=YYYY-MM)."""
+        today = timezone.localdate()
+        match = re.fullmatch(r"(19\d\d|20\d\d|2100)-(0[1-9]|1[0-2])",
+                             request.query_params.get("month") or today.strftime("%Y-%m"))
+        if match is None:
+            return _refuse("month must look like 2026-01.")
+        month = (int(match[1]), int(match[2]))
+        household = request.household
+        convert = base_converter(household)
+        spent = _category_totals(household, [month], convert)
+        limits = {b.category: convert(b.amount, b.currency, today)
+                  for b in Budget.objects.filter(household=household)}
+        return Response({
+            "currency": household.base_currency,
+            "categories": [
+                {"category": c, "total": money(spent.get(c, Decimal("0"))),
+                 "budget": money(limits.get(c))}
+                for c in sorted(set(spent) | set(limits),
+                                key=lambda c: (-spent.get(c, 0), c))],
+        })
 
 
 class RecurringIncomeViewSet(BaseCurrencyDefaultMixin, viewsets.ModelViewSet):
@@ -81,6 +107,7 @@ class RecurringIncomeViewSet(BaseCurrencyDefaultMixin, viewsets.ModelViewSet):
                         kind=Transaction.Kind.INCOME, category=source.category,
                         name=source.name, amount=amount, currency=source.currency,
                         created_by=request.user, income_source=source, income_month=key,
+                        account_id=source.account_id,
                     )
             except IntegrityError:
                 return _refuse("That month is already marked as received.")

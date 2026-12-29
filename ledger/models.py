@@ -134,6 +134,14 @@ class Transaction(models.Model):
         related_name="received",
     )
     income_month = models.CharField(max_length=7, blank=True, default="")
+    # The account the money went into or came out of (a FeatureRecord of kind
+    # "account"); empty means no account balance moves.
+    account_id = models.PositiveBigIntegerField(null=True, blank=True)
+    # Set when another page created this entry (a fee payment, a paid stage, a
+    # mortgage payment), so it is changed there and never counted twice.
+    source = models.CharField(max_length=60, blank=True, default="", db_index=True)
+    # Groups the rows of one statement import so it can be undone.
+    import_batch = models.CharField(max_length=32, blank=True, default="")
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
         null=True, blank=True, related_name="+",
@@ -213,6 +221,10 @@ class RecurringExpense(models.Model):
     # {"YYYY-MM": "12.34"}: the usual amount up to and including that month,
     # kept so a price change does not alter months already gone by.
     amount_history = models.JSONField(default=dict, blank=True)
+    # The account this bill is paid from, and {"YYYY-MM": account id} noted as
+    # each month is marked paid, so choosing an account never rewrites the past.
+    account_id = models.PositiveBigIntegerField(null=True, blank=True)
+    paid_from = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ["category", "name"]
@@ -309,6 +321,7 @@ class FeatureRecord(models.Model):
         FEE = "fee", "Fee"
         CHALLENGE = "challenge", "Savings challenge"
         RETURN = "return", "Savings return"
+        CHECKLIST = "checklist", "Year close-out checklist"
 
     KINDS = [choice for choice, _label in Kind.choices]
 
@@ -358,6 +371,7 @@ class RecurringIncome(models.Model):
     due_day = models.PositiveSmallIntegerField(null=True, blank=True)
     start_date = models.DateField(default=timezone.localdate)
     end_date = models.DateField(null=True, blank=True)
+    account_id = models.PositiveBigIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ["name", "id"]
@@ -479,3 +493,32 @@ class ChangeLog(models.Model):
 
     class Meta:
         ordering = ["-at", "-id"]
+
+
+class CategoryList(models.Model):
+    """The household's own additions to, and removals from, the built-in
+    category suggestions: {"expense": [...], "income": [...]}."""
+
+    household = models.OneToOneField(
+        "accounts.Household", on_delete=models.CASCADE, related_name="category_list"
+    )
+    added = models.JSONField(default=dict, blank=True)
+    removed = models.JSONField(default=dict, blank=True)
+
+
+class NetWorthSnapshot(models.Model):
+    """Net worth as last seen in each month, for the chart over time."""
+
+    household = models.ForeignKey(
+        "accounts.Household", on_delete=models.CASCADE, related_name="net_worth_history"
+    )
+    month = models.CharField(max_length=7)
+    assets = models.DecimalField(max_digits=14, decimal_places=2)
+    debts = models.DecimalField(max_digits=14, decimal_places=2)
+
+    class Meta:
+        ordering = ["month"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["household", "month"], name="uniq_net_worth_month"),
+        ]

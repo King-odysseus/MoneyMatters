@@ -8,6 +8,7 @@ from contextvars import ContextVar
 from datetime import date
 from decimal import Decimal
 
+from django.db.models import Q
 from django.db.models.signals import post_delete, post_save, pre_save
 from rest_framework.generics import ListAPIView
 
@@ -147,7 +148,14 @@ class HistoryView(ListAPIView):
     permission_classes = [IsHouseholdMember]
 
     def get_queryset(self):
-        return models.ChangeLog.objects.filter(household=self.request.household)
+        rows = models.ChangeLog.objects.filter(household=self.request.household)
+        params = self.request.query_params
+        if params.get("q"):
+            rows = rows.filter(Q(label__icontains=params["q"]) | Q(who__icontains=params["q"])
+                               | Q(type__icontains=params["q"]))
+        if params.get("action"):
+            rows = rows.filter(action=params["action"])
+        return rows
 
     def list(self, request, *args, **kwargs):
         page = self.paginate_queryset(self.get_queryset())

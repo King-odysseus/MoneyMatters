@@ -465,7 +465,7 @@ class ExportImportTests(Base):
         self.assertEqual(bad.status_code, 400)
         self.assertFalse(Transaction.objects.exists())
         done = self.post("/api/import/commit/", {"rows": [good, good]})
-        self.assertEqual(done.json(), {"created": 2})
+        self.assertEqual(done.json()["created"], 2)
         self.as_viewer()
         self.assertEqual(self.post("/api/import/commit/", {"rows": [good]}).status_code, 403)
         self.assertEqual(self.upload("date,name,amount\n").status_code, 403)
@@ -494,8 +494,8 @@ class InsightTests(Base):
             ("2026-06-01", "bill", "overdue", "100.00"),
             ("2026-06-18", "fee", "due", "60.00"),
         ])
-        self.assertEqual(sorted(events[0]), ["amount", "currency", "date", "link",
-                                             "status", "title", "type"])
+        self.assertEqual(sorted(events[0]), ["amount", "currency", "date", "item_id", "link",
+                                             "month", "status", "title", "type"])
         self.assertEqual(self.client.get("/api/calendar/", {"days": "0"}).status_code, 400)
         self.assertEqual(self.client.get("/api/calendar/", {"from": "x"}).status_code, 400)
         # An old unpaid stage stays in the reminders.
@@ -542,3 +542,111 @@ class InsightTests(Base):
                 ("hello", "I can answer")]:
             answer = self.post("/api/assistant/ask/", {"question": question}).json()
             self.assertIn(expected, answer["answer"], question)
+
+
+class LinkedMoneyTests(Base):
+    """Fees, stages, mortgage payments and account-linked entries."""
+
+    def balance(self):
+        return self.client.get("/api/account-balances/").json()[0]["balance"]
+
+    def fee(self, payments):
+        return self.post("/api/features/fee/", {"payload": {
+            "child": "Sam", "total": 100, "payments": payments}})
+
+    def test_recorded_fee_payment_counts_once_and_follows_edits(self):
+        bank = self.account(500)
+        made = self.fee([{"amount": 40, "date": "2026-06-01", "record": True,
+                          "account_id": bank.id}]).json()
+        url = f"/api/features/fee/{made['id']}/"
+        self.client.patch(url, {"payload": made["payload"]}, format="json")
+        self.assertEqual(Transaction.objects.count(), 1)
+        self.assertEqual(self.balance(), "460.00")
+        made["payload"]["payments"][0]["amount"] = 50
+        self.client.patch(url, {"payload": made["payload"]}, format="json")
+        self.assertEqual(self.balance(), "450.00")
+        self.client.delete(url)
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_unticked_payment_is_not_spending(self):
+        self.fee([{"amount": 40, "date": "2026-06-01"}])
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_linked_entry_is_changed_only_on_its_page(self):
+        self.fee([{"amount": 40, "date": "2026-06-01", "record": True}])
+        tx = Transaction.objects.get()
+        self.assertEqual(self.client.delete(f"/api/transactions/{tx.id}/").status_code, 400)
+
+    def test_closed_year_refuses_and_saves_nothing(self):
+        FeatureRecord.objects.create(household=self.household, kind="year-end",
+                                     year=2025, payload={})
+        response = self.fee([{"amount": 40, "date": "2025-06-01", "record": True}])
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(FeatureRecord.objects.filter(kind="fee").exists())
+
+    def test_mortgage_payment_can_count_as_spending(self):
+        made = self.post("/api/mortgage/payments/",
+                         {"date": "2026-06-01", "amount": "900.00", "record": True}).json()
+        self.assertTrue(made["recorded"])
+        url = f"/api/mortgage/payments/{made['id']}/"
+        self.client.patch(url, {"amount": "950.00"}, format="json")
+        self.assertEqual(Transaction.objects.get().amount, Decimal("950.00"))
+        self.client.delete(url)
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_entries_and_paid_bills_move_their_account(self):
+        bank = self.account(1000)
+        self.post("/api/transactions/", {"date": "2026-06-01", "kind": "INCOME",
+                                         "category": "Salary", "amount": "200",
+                                         "account_id": bank.id})
+        bill = self.bill(account_id=bank.id)
+        self.post(f"/api/recurring-expenses/{bill.id}/paid/", {"year": 2026, "month": 6})
+        self.assertEqual(self.balance(), "1100.00")
+        history = self.client.get(f"/api/account-balances/{bank.id}/history/").json()
+        self.assertEqual(len(history), 2)
+
+    def test_foreign_account_is_refused(self):
+        response = self.post("/api/transactions/", {
+            "date": "2026-06-01", "kind": "INCOME", "category": "Salary",
+            "amount": "1", "account_id": 999})
+        self.assertEqual(response.status_code, 400)
+
+    def test_cashed_t_bill_leaves_net_worth_and_pays_the_account(self):
+        bank = self.account(0)
+        payload = {"name": "Bill", "face": 1000, "profit": 20}
+        made = self.post("/api/features/t-bill/", {"payload": payload}).json()
+        payload.update(cashed_on="2026-06-10", record=True, account_id=bank.id)
+        self.client.patch(f"/api/features/t-bill/{made['id']}/", {"payload": payload},
+                          format="json")
+        self.assertEqual(self.balance(), "1020.00")
+        self.assertEqual(self.client.get("/api/net-worth/").json()["total_assets"], "1020.00")
+
+
+class OnPageActionTests(Base):
+    def test_category_rename_moves_entries_and_budget(self):
+        self.tx()
+        Budget.objects.create(household=self.household, category="Food", amount=Decimal("50"))
+        data = self.post("/api/categories/", {"action": "rename", "group": "expense",
+                                              "name": "Food", "new_name": "Groceries"}).json()
+        self.assertIn("Groceries", data["expense"])
+        self.assertNotIn("Food", data["expense"])
+        self.assertEqual(Transaction.objects.get().category, "Groceries")
+        self.assertEqual(Budget.objects.get().category, "Groceries")
+
+    def test_import_can_be_undone(self):
+        done = self.post("/api/import/commit/", {"rows": [
+            {"date": "2026-06-01", "name": "Shop", "amount": "5", "kind": "EXPENSE"}]}).json()
+        self.assertEqual(self.client.delete(
+            f"/api/import/batches/{done['batch']}/").status_code, 204)
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_changing_own_email_needs_the_password(self):
+        response = self.client.patch("/api/me/profile/", {
+            "email": "new@example.com", "current_password": "wrong"}, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_budget_summary_for_an_earlier_month(self):
+        self.tx(date=date(2026, 5, 2))
+        data = self.client.get("/api/budgets/summary/", {"month": "2026-05"}).json()
+        self.assertEqual(data["categories"][0]["total"], "10.00")
+

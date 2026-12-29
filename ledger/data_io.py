@@ -2,11 +2,13 @@
 import csv
 import io
 import re
+import secrets
 from collections import Counter
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
+from django.db.models import Count, Max, Min
 from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -16,7 +18,7 @@ from rest_framework.views import APIView
 from .common import money
 from .figures import month_totals
 from .insights import requested_year
-from .models import Transaction, day_in_month
+from .models import FeatureRecord, Transaction, day_in_month
 from .permissions import IsHouseholdMember
 from .years import closed_years, ensure_open, fiscal_months, is_closed
 
@@ -270,6 +272,15 @@ class ImportCommitView(APIView):
         if len(rows) > MAX_ROWS:
             return _bad_request(f"Import at most {MAX_ROWS} rows at a time.")
         household = request.household
+        account_id = request.data.get("account_id")
+        if account_id not in (None, ""):
+            if not str(account_id).isdigit() or not FeatureRecord.objects.filter(
+                    household=household, kind="account", pk=int(account_id)).exists():
+                return _bad_request("Choose one of your accounts.")
+            account_id = int(account_id)
+        else:
+            account_id = None
+        batch = secrets.token_hex(8)
         prepared = []
         for number, row in enumerate(rows, start=1):
             if not isinstance(row, dict):
@@ -286,9 +297,44 @@ class ImportCommitView(APIView):
                 amount=amount.quantize(Decimal("0.01")),
                 name=_clean_text(row.get("name"), 80),
                 category=_clean_text(row.get("category"), 40) or "Other",
-                currency=household.base_currency, created_by=request.user))
+                currency=household.base_currency, created_by=request.user,
+                account_id=account_id, import_batch=batch))
         ensure_open(household, *[tx.date for tx in prepared])
         with transaction.atomic():
             for tx in prepared:
                 tx.save()
-        return Response({"created": len(prepared)}, status=status.HTTP_201_CREATED)
+        return Response({"created": len(prepared), "batch": batch},
+                        status=status.HTTP_201_CREATED)
+
+
+class ImportBatchesView(APIView):
+    """Past statement imports that can still be undone."""
+
+    permission_classes = [IsHouseholdMember]
+
+    def get(self, request):
+        rows = (Transaction.objects.filter(household=request.household)
+                .exclude(import_batch="").values("import_batch")
+                .annotate(count=Count("id"), first=Min("date"), last=Max("date"),
+                          newest=Max("id"))
+                .order_by("-newest"))
+        return Response([{"batch": r["import_batch"], "count": r["count"],
+                          "first": r["first"].isoformat(), "last": r["last"].isoformat()}
+                         for r in rows])
+
+
+class ImportBatchView(APIView):
+    """Removes everything one import added, all or nothing."""
+
+    permission_classes = [IsHouseholdMember]
+
+    def delete(self, request, batch):
+        entries = list(Transaction.objects.filter(
+            household=request.household, import_batch=batch))
+        if not batch or not entries:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        ensure_open(request.household, *[tx.date for tx in entries])
+        with transaction.atomic():
+            for tx in entries:
+                tx.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

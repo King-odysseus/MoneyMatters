@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import api, data_io, history, insights, planning, wealth
+from . import api, categories, data_io, history, insights, planning, wealth
 
 router = DefaultRouter()
 router.register("pots", api.PotViewSet, basename="pot")
@@ -39,6 +39,12 @@ urlpatterns = [
          name="api-year-end-reopen"),
     path("account-balances/", wealth.AccountBalancesView.as_view(),
          name="api-account-balances"),
+    path("account-balances/<int:pk>/history/", wealth.AccountHistoryView.as_view(),
+         name="api-account-history"),
+    path("categories/", categories.CategoriesView.as_view(), name="api-categories"),
+    path("import/batches/", data_io.ImportBatchesView.as_view(), name="api-import-batches"),
+    path("import/batches/<slug:batch>/", data_io.ImportBatchView.as_view(),
+         name="api-import-batch"),
     path("net-worth/", wealth.NetWorthView.as_view(), name="api-net-worth"),
     path("calendar/", insights.CalendarView.as_view(), name="api-calendar"),
     path("reports/", insights.ReportsView.as_view(), name="api-reports"),

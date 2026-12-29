@@ -22,6 +22,7 @@ from .common import HouseholdScopedViewSetMixin, display_name, money, payload_nu
 from .figures import (ZERO, account_balances, month_totals, payload_base, pot_balances,
                       savings_before)
 from .fx import CURRENCIES, base_converter
+from . import linked
 from .insights import reminders
 from .models import (Budget, ExchangeRate, FeatureRecord, Mortgage, Pot, RecurringExpense,
                      Transaction, day_in_month, month_key)
@@ -78,13 +79,22 @@ class TransactionViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet):
         ensure_open(self.request.household, serializer.validated_data["date"])
         super().perform_create(serializer)
 
+    @staticmethod
+    def _refuse_linked(instance):
+        if instance.source:
+            raise ValidationError({
+                "detail": f"This entry comes from the {linked.page_name(instance.source)} "
+                          "page. Change it there."})
+
     def perform_update(self, serializer):
+        self._refuse_linked(serializer.instance)
         old = serializer.instance.date
         ensure_open(self.request.household, old,
                     serializer.validated_data.get("date", old))
         serializer.save()
 
     def perform_destroy(self, instance):
+        self._refuse_linked(instance)
         ensure_open(self.request.household, instance.date)
         instance.delete()
 
@@ -113,6 +123,12 @@ class TransactionViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet):
             if not year_param.isdigit():
                 raise ValidationError({"year": "Use the YYYY format."})
             queryset = queryset.filter(date__year=int(year_param))
+
+        pot = params.get("pot")
+        if pot is not None:
+            if not pot.isdigit():
+                raise ValidationError({"pot": "Use a pot id."})
+            queryset = queryset.filter(pot_id=int(pot))
 
         kind = params.get("kind")
         if kind is not None:
@@ -184,8 +200,12 @@ class RecurringExpenseViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet
                             status=status.HTTP_400_BAD_REQUEST)
         ensure_month_open(request.household, key)
         marked = [k for k in expense.paid_months if k != key]
-        expense.paid_months = marked if key in expense.paid_months else marked + [key]
-        expense.save(update_fields=["paid_months"])
+        paying = key not in expense.paid_months
+        expense.paid_months = marked + [key] if paying else marked
+        expense.paid_from = {k: v for k, v in expense.paid_from.items() if k != key}
+        if paying and expense.account_id:
+            expense.paid_from[key] = expense.account_id
+        expense.save(update_fields=["paid_months", "paid_from"])
         return Response(self.get_serializer(expense).data)
 
     @action(methods=["post"], detail=True, url_path="amount")
@@ -253,6 +273,20 @@ class MortgageView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save(household=request.household)
         return Response(serializer.data)
+
+    def delete(self, request):
+        if not IsHouseholdAdmin().has_permission(request, self):
+            return Response({"detail": "Only an admin can remove the mortgage."},
+                            status=status.HTTP_403_FORBIDDEN)
+        household = request.household
+        with transaction.atomic():
+            # Money already recorded as spent stays, as ordinary entries.
+            Transaction.objects.filter(
+                household=household, source__startswith="mortgage:").update(source="")
+            household.mortgage_payments.all().delete()
+            household.mortgage_rate_changes.all().delete()
+            Mortgage.objects.filter(household=household).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class MortgageScheduleView(APIView):
@@ -568,6 +602,8 @@ def validate_feature_payload(kind, payload):
     if kind == "t-bill":
         if not _is_non_negative_number(payload.get("face", 0)):
             return "face must be a non-negative number."
+        if not _is_optional_date(payload.get("cashed_on")):
+            return "The cashed date must look like 2026-01-31."
         if not _is_optional_date(payload.get("maturity")):
             return "maturity must be a date like 2026-01-31."
     if kind == "return":
@@ -596,6 +632,11 @@ def validate_feature_payload(kind, payload):
                 return "Each payment needs a non-negative amount."
             if not _is_optional_date(payment.get("date")):
                 return "A payment date must look like 2026-01-31."
+    if kind == "checklist":
+        year, done = payload.get("year"), payload.get("done")
+        if not isinstance(year, int) or not YEAR_MIN <= year <= YEAR_MAX \
+                or not isinstance(done, list) or not all(isinstance(i, str) for i in done):
+            return "A checklist needs a year and a list of finished items."
     if kind == "challenge":
         unit = payload.get("weekly_unit", 1)
         if isinstance(unit, bool) or not isinstance(unit, int) or unit not in (1, 2, 5, 10, 20):
@@ -674,10 +715,13 @@ class FeatureRecordCollection(APIView):
         error = validate_feature_payload(kind, payload)
         if error:
             return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
-        record = FeatureRecord.objects.create(
-            household=request.household, kind=kind, payload=payload,
-            created_by=request.user,
-        )
+        with transaction.atomic():
+            linked.stamp_ids(kind, payload)
+            record = FeatureRecord.objects.create(
+                household=request.household, kind=kind, payload=payload,
+                created_by=request.user,
+            )
+            linked.sync_record(request.household, request.user, record)
         return Response(FeatureRecordSerializer(record).data,
                         status=status.HTTP_201_CREATED)
 
@@ -721,8 +765,11 @@ class FeatureRecordDetail(APIView):
         error = validate_feature_payload(kind, payload)
         if error:
             return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
-        record.payload = payload
-        record.save(update_fields=["payload", "updated_at"])
+        with transaction.atomic():
+            linked.stamp_ids(kind, payload)
+            record.payload = payload
+            record.save(update_fields=["payload", "updated_at"])
+            linked.sync_record(request.household, request.user, record)
         return Response(FeatureRecordSerializer(record).data)
 
     def delete(self, request, kind, pk):
@@ -733,7 +780,9 @@ class FeatureRecordDetail(APIView):
         if self._is_close(record):
             return Response({"detail": "A year close can only be undone by reopening it."},
                             status=status.HTTP_400_BAD_REQUEST)
-        record.delete()
+        with transaction.atomic():
+            linked.remove_record(request.household, request.user, record)
+            record.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -819,6 +868,12 @@ class AssistantAskView(APIView):
     """
 
     permission_classes = [IsHouseholdMember]
+
+    def delete(self, request):
+        """Clear the conversation; no household records are involved."""
+        FeatureRecord.objects.filter(
+            household=request.household, kind=FeatureRecord.Kind.ASSISTANT).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def post(self, request):
         raw = request.data.get("question") if isinstance(request.data, dict) else None

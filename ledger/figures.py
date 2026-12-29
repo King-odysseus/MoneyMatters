@@ -98,25 +98,58 @@ def payload_base(payload, key, convert, on_date=None):
     return convert(value, currency, on_date or timezone.localdate())
 
 
+def account_movements(household, convert=None):
+    """{account id: [(date, label, amount)]}, the amount being money into (+)
+    or out of (-) that account, in base currency."""
+    convert = convert or base_converter(household)
+    moves = {}
+
+    def add(account_id, day, label, amount):
+        moves.setdefault(account_id, []).append((day, label, amount))
+
+    for transfer in Transfer.objects.filter(household=household):
+        if transfer.from_type == Transfer.Place.ACCOUNT:
+            add(transfer.from_id, transfer.date, f"Moved to {transfer.to_label}",
+                -transfer.amount)
+        if transfer.to_type == Transfer.Place.ACCOUNT:
+            add(transfer.to_id, transfer.date, f"Moved from {transfer.from_label}",
+                transfer.amount)
+    for tx in Transaction.objects.filter(household=household, account_id__isnull=False):
+        amount = convert(tx.amount, tx.currency, tx.date)
+        add(tx.account_id, tx.date, tx.name or tx.category,
+            -amount if tx.is_expense else amount)
+    for bill in RecurringExpense.objects.filter(household=household):
+        for key, account_id in bill.paid_from.items():
+            year, month = (int(part) for part in key.split("-"))
+            if key in bill.paid_months and bill.active_in(year, month):
+                day = bill.occurrences(year, month)[0]
+                add(account_id, day, bill.name,
+                    -convert(bill.amount_in(year, month), bill.currency, day))
+    # A cashed T-bill pays its face value back; the profit is its own entry.
+    for record in FeatureRecord.objects.filter(household=household, kind="t-bill"):
+        payload = record.payload
+        account_id = str(payload.get("account_id") or "")
+        if payload.get("cashed_on") and account_id.isdigit():
+            add(int(account_id), date.fromisoformat(payload["cashed_on"]),
+                f"{payload.get('name', 'T-bill')} cashed",
+                payload_base(payload, "face", convert))
+    return moves
+
+
 def account_balances(household, convert=None):
     """[{id, name, side, opening, balance}] with Decimal amounts.
 
-    Money moved into an account you own raises it; money moved into a debt
-    pays it down, so the sign flips for the "owe" side.
+    Money into an account you own raises it; money into a debt pays it down,
+    so the sign flips for the "owe" side.
     """
     convert = convert or base_converter(household)
-    moved = {}
-    for transfer in Transfer.objects.filter(household=household):
-        if transfer.from_type == Transfer.Place.ACCOUNT:
-            moved[transfer.from_id] = moved.get(transfer.from_id, ZERO) - transfer.amount
-        if transfer.to_type == Transfer.Place.ACCOUNT:
-            moved[transfer.to_id] = moved.get(transfer.to_id, ZERO) + transfer.amount
+    moves = account_movements(household, convert)
     rows = []
     for record in FeatureRecord.objects.filter(
             household=household, kind=FeatureRecord.Kind.ACCOUNT).order_by("id"):
         side = "owe" if record.payload.get("side") == "owe" else "own"
         opening = payload_base(record.payload, "amount", convert)
-        change = moved.get(record.id, ZERO)
+        change = sum((amount for _day, _label, amount in moves.get(record.id, [])), ZERO)
         rows.append({
             "id": record.id, "name": str(record.payload.get("name", "")), "side": side,
             "opening": opening,

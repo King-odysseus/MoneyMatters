@@ -41,10 +41,11 @@ def calendar_events(household, start, end):
     base = household.base_currency
     events = []
 
-    def add(day, kind, title, amount, currency, status, link):
+    def add(day, kind, title, amount, currency, status, link, item_id=None):
         if start <= day <= end:
             events.append({"date": day, "type": kind, "title": title, "amount": amount,
-                           "currency": currency, "status": status, "link": link})
+                           "currency": currency, "status": status, "link": link,
+                           "item_id": item_id, "month": month_key(day.year, day.month)})
 
     months = list(month_range((start.year, start.month), (end.year, end.month)))
 
@@ -56,7 +57,8 @@ def calendar_events(household, start, end):
             for day in days:
                 # A weekly bill's month total is shared over its weeks.
                 add(day, "bill", bill.name, bill.amount_in(year, month) / len(days),
-                    bill.currency, _status(bill.paid_in(year, month), day, today), "/bills")
+                    bill.currency, _status(bill.paid_in(year, month), day, today), "/bills",
+                    bill.id)
 
     for source in (RecurringIncome.objects.filter(household=household)
                    .prefetch_related("received")):
@@ -71,7 +73,7 @@ def calendar_events(household, start, end):
             else:
                 status = "overdue" if day < today else "expected"
             add(day, "income", source.name, tx.amount if tx else source.amount,
-                tx.currency if tx else source.currency, status, "/income")
+                tx.currency if tx else source.currency, status, "/income", source.id)
 
     mortgage = getattr(household, "mortgage", None)
     if mortgage is not None:
@@ -111,7 +113,7 @@ def calendar_events(household, start, end):
                 _status(left == 0, due, today), "/fees")
         elif record.kind == "t-bill":
             maturity = _parse_date(payload.get("maturity"))
-            if maturity is None:
+            if maturity is None or payload.get("cashed_on"):
                 continue
             add(maturity, "t-bill", f"{payload.get('name', 'T-bill')} matures",
                 payload_number(payload, "face") or ZERO, currency,

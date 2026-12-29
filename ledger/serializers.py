@@ -29,6 +29,17 @@ class PotSerializer(serializers.ModelSerializer):
         return value
 
 
+def _validate_account(value, request):
+    """An account id must name one of this household's accounts."""
+    if value is None:
+        return None
+    household = getattr(request, "household", None)
+    if household is None or not FeatureRecord.objects.filter(
+            household=household, kind=FeatureRecord.Kind.ACCOUNT, pk=value).exists():
+        raise serializers.ValidationError("Choose one of your accounts.")
+    return value
+
+
 class TransactionSerializer(serializers.ModelSerializer):
     signed_amount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     pot_name = serializers.CharField(source="pot.name", read_only=True, default=None)
@@ -39,8 +50,12 @@ class TransactionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Transaction
         fields = ["id", "pot", "pot_name", "date", "kind", "category", "name",
-                  "amount", "currency", "notes", "signed_amount", "created_by_name"]
-        read_only_fields = ["id", "created_by_name"]
+                  "amount", "currency", "notes", "signed_amount", "created_by_name",
+                  "account_id", "source", "import_batch"]
+        read_only_fields = ["id", "created_by_name", "source", "import_batch"]
+
+    def validate_account_id(self, value):
+        return _validate_account(value, self.context.get("request"))
 
     def validate_amount(self, value):
         if value <= 0:
@@ -83,10 +98,14 @@ class RecurringExpenseSerializer(serializers.ModelSerializer):
         model = RecurringExpense
         fields = ["id", "name", "amount", "currency", "owner", "category",
                   "budget", "skipped_months", "paid_months", "month_amounts",
-                  "start_date", "end_date", "frequency", "due_day", "amount_history"]
+                  "start_date", "end_date", "frequency", "due_day", "amount_history",
+                  "account_id"]
         # Paid state and per-month amounts change only through the dedicated
         # actions, which validate the month key and the amount.
         read_only_fields = ["id", "paid_months", "month_amounts", "amount_history"]
+
+    def validate_account_id(self, value):
+        return _validate_account(value, self.context.get("request"))
 
     def validate_currency(self, value):
         return _validate_currency(value, self.context.get("request"))
@@ -112,8 +131,11 @@ class RecurringIncomeSerializer(serializers.ModelSerializer):
     class Meta:
         model = RecurringIncome
         fields = ["id", "name", "amount", "currency", "owner", "category", "due_day",
-                  "start_date", "end_date", "received_months"]
+                  "start_date", "end_date", "received_months", "account_id"]
         read_only_fields = ["id"]
+
+    def validate_account_id(self, value):
+        return _validate_account(value, self.context.get("request"))
 
     def get_received_months(self, source):
         return sorted(tx.income_month for tx in source.received.all())
@@ -226,10 +248,26 @@ class MortgageRateChangeSerializer(serializers.ModelSerializer):
 
 
 class MortgagePaymentSerializer(serializers.ModelSerializer):
+    # Whether the payment also counts as spending, and which account paid it.
+    record = serializers.BooleanField(write_only=True, required=False)
+    account_id = serializers.IntegerField(
+        write_only=True, required=False, allow_null=True)
+
     class Meta:
         model = MortgagePayment
-        fields = ["id", "date", "amount", "note"]
+        fields = ["id", "date", "amount", "note", "record", "account_id"]
         read_only_fields = ["id"]
+
+    def validate_account_id(self, value):
+        return _validate_account(value, self.context.get("request"))
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        entry = Transaction.objects.filter(
+            household=instance.household, source=f"mortgage:{instance.pk}").first()
+        data["recorded"] = entry is not None
+        data["account_id"] = entry.account_id if entry else None
+        return data
 
     def validate_amount(self, value):
         return _validate_positive(value)
