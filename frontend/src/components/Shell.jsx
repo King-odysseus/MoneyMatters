@@ -11,6 +11,7 @@ import { useAuth } from "../auth";
 import { IconChevronLeft, IconChevronRight, IconLogo, IconMoon, IconSignOut, IconSun } from "./icons";
 import { ALWAYS_SHOWN, NAV, SECTIONS, visiblePages } from "./nav";
 import SectionTabs from "./SectionTabs";
+import BackLinks from "./BackLinks";
 
 function readList(key) {
   try {
@@ -594,6 +595,7 @@ export default function Shell({ children }) {
           the fixed toggle, and the max-w-7xl wrapper stays centered. */}
       <main className="min-w-0 flex-1 px-4 pb-24 pt-6 md:pl-8 md:pr-20">
         <div className="mx-auto w-full max-w-7xl">
+          <BackLinks />
           <SectionTabs hidden={hidden} />
           {children}
         </div>

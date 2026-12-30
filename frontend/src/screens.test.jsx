@@ -12,6 +12,7 @@ import Settings, { HouseholdAdminPanels } from "./pages/Settings";
 import SignUp from "./pages/SignUp";
 import ForgotPassword from "./pages/ForgotPassword";
 import SectionTabs from "./components/SectionTabs";
+import BackLinks, { rememberReturn } from "./components/BackLinks";
 import { ApiError } from "./api";
 
 // The test browser has no ResizeObserver, which HeroUI's tab bar needs.
@@ -317,5 +318,27 @@ describe("Pages that share a menu link", () => {
   it("draws nothing for a page on its own", () => {
     at("/assistant", []);
     expect(tabs()).toEqual([]);
+  });
+});
+
+describe("Ways back", () => {
+  const at = (path) => render(<MemoryRouter initialEntries={[path]}><BackLinks /></MemoryRouter>);
+  afterEach(() => sessionStorage.clear());
+
+  it("offers the list you came from until you are back on it", () => {
+    rememberReturn("/setup?step=bills", "setup guide");
+    at("/bills");
+    expect(screen.getByText("Back to setup guide").closest("a").getAttribute("href")).toBe("/setup?step=bills");
+    cleanup();
+    at("/setup");
+    expect(screen.queryByText(/^Back to/)).toBeNull();
+    expect(sessionStorage.getItem("mm-return")).toBeNull();
+  });
+
+  it("can be dismissed", async () => {
+    rememberReturn("/yearend", "Year close-out");
+    at("/pots");
+    await press("Dismiss");
+    expect(screen.queryByText(/^Back to/)).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button, Card, CardBody, Checkbox, Chip, Progress } from "@heroui/react";
 import { useAuth } from "../auth";
+import { rememberReturn } from "../components/BackLinks";
 import { PageHead } from "../components/ui";
 import { ErrorNote, ViewerNote, fiscalYearOf, useCanWrite, useFeatureRecords, useLoad } from "./features/shared";
 import { STAGES, STEPS } from "./setupSteps";
@@ -95,7 +96,8 @@ export default function Setup() {
               </p>
             )}
             <div className="flex flex-wrap items-center gap-4">
-              <Button as={Link} to={step.link} color="primary" radius="full">Open</Button>
+              <Button as={Link} to={step.link} color="primary" radius="full"
+                onPress={() => rememberReturn(`/setup?step=${step.key}`, "setup guide")}>Open</Button>
               <Checkbox isSelected={ticked.has(`setup:${step.key}`)} isDisabled={!canWrite || !saved.records}
                 onValueChange={(v) => tick(step.key, v)}>
                 <span className="text-sm font-medium">{step.count ? "I do not need this" : "Done"}</span>
