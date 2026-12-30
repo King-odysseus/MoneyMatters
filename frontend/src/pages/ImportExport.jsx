@@ -81,10 +81,10 @@ function ImportCard() {
       const result = await post("/api/import/commit/", {
         account_id: accountValue(account),
         rows: rows.filter((r) => chosen.has(r.line))
-          .map(({ date, name, amount, kind, category }) => ({ date, name, amount, kind, category })),
+          .map(({ date, name, amount, kind, category, match }) => ({ date, name, amount, kind, category, match })),
       });
       reset();
-      setCreated(result.created);
+      setCreated(result);
       await loadBatches();
     } catch (err) {
       setError(err.message);
@@ -127,7 +127,7 @@ function ImportCard() {
         <ErrorNote message={error} />
         {created !== null && (
           <p role="status" className="rounded-2xl bg-success/10 px-4 py-3 text-sm text-success">
-            {created === 1 ? "1 transaction imported." : `${created} transactions imported.`}{" "}
+            {importedText(created)}{" "}
             <Link to="/transactions" className="font-semibold underline">View transactions</Link>
           </p>
         )}
@@ -197,7 +197,15 @@ function ImportCard() {
                     <TableCell>
                       {r.error
                         ? <span className="text-sm text-danger">Line {r.line}: {r.error}</span>
-                        : r.duplicate && <Chip size="sm" variant="flat" color="warning">Possible duplicate</Chip>}
+                        : r.duplicate ? <Chip size="sm" variant="flat" color="warning">Possible duplicate</Chip>
+                          : r.match && (
+                            // Saving ticks the bill or pay off instead of adding a
+                            // second entry. The cross keeps it as a plain entry.
+                            <Chip size="sm" variant="flat" color="success"
+                              onClose={() => setRows((all) => all.map((x) => (x.line === r.line ? { ...x, match: null } : x)))}>
+                              {r.match.type === "bill" ? `Pays ${r.match.name}` : `${r.match.name} received`}
+                            </Chip>
+                          )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -220,7 +228,11 @@ function ImportCard() {
             <h3 className="font-semibold">Past imports</h3>
             {batches.slice(0, 5).map((b) => (
               <div key={b.batch} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span>{b.count} entries, {formatDate(b.first)} to {formatDate(b.last)}</span>
+                <span>
+                  {[b.count > 0 && `${b.count} ${b.count === 1 ? "entry" : "entries"}`,
+                    b.bills > 0 && `${b.bills} ${b.bills === 1 ? "bill" : "bills"} marked paid`].filter(Boolean).join(", ")}
+                  , {formatDate(b.first)} to {formatDate(b.last)}
+                </span>
                 <Button size="sm" variant="light" color="danger" radius="full" onPress={() => undo(b)}>Undo</Button>
               </div>
             ))}
@@ -229,6 +241,15 @@ function ImportCard() {
       </CardBody>
     </Card>
   );
+}
+
+// What one import did, in words: new entries, bills ticked off, pay received.
+function importedText(result) {
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const parts = [plural(result.created, "entry added", "entries added")];
+  if (result.bills_paid) parts.push(plural(result.bills_paid, "bill marked paid", "bills marked paid"));
+  if (result.income_received) parts.push(plural(result.income_received, "income marked received", "incomes marked received"));
+  return `${parts.join(", ")}.`;
 }
 
 // Words to categories, so imported lines can be filed without touching each one.
