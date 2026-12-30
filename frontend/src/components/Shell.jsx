@@ -6,6 +6,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Avatar, Button, Checkbox, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Tooltip,
 } from "@heroui/react";
+import { currency, get, toIsoDate } from "../api";
 import { useAuth } from "../auth";
 import {
   IconAccounts,
@@ -546,7 +547,64 @@ function MobileNav({ menu }) {
   );
 }
 
+// A pop-up for each unpaid bill due today or tomorrow, once per bill and date.
+// Only where the system already allows it: the installed app does, while a
+// browser is never asked, so the web app on a phone stays quiet.
+const ALERTED_KEY = "mm-bill-alerts";
+const ALERT_EVERY_MS = 60 * 60 * 1000;
+
+function useBillAlerts() {
+  useEffect(() => {
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return undefined;
+    let stopped = false;
+    async function check() {
+      const now = new Date();
+      const today = toIsoDate(now);
+      const tomorrow = toIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+      let events;
+      try {
+        ({ events } = await get(`/api/calendar/?from=${today}&days=2`));
+      } catch (err) {
+        // Signed out or the server is restarting: the next hourly check retries.
+        console.warn("Bill reminders could not be checked:", err.message);
+        return;
+      }
+      if (stopped) return;
+      let seen = {};
+      try {
+        seen = JSON.parse(localStorage.getItem(ALERTED_KEY) || "{}");
+      } catch {
+        seen = {};
+      }
+      // Keep only today's and tomorrow's marks so the list never grows.
+      seen = Object.fromEntries(Object.entries(seen).filter(([, day]) => day >= today));
+      for (const e of events) {
+        const key = `${e.item_id}:${e.date}`;
+        if (e.type !== "bill" || e.status === "paid" || seen[key]) continue;
+        // eslint-disable-next-line no-new
+        new Notification(`${e.title} is due ${e.date === tomorrow ? "tomorrow" : "today"}`, {
+          body: `${currency(e.amount, e.currency)}. Open MoneyMatters to mark it paid.`,
+          tag: key,
+        });
+        seen[key] = e.date;
+      }
+      try {
+        localStorage.setItem(ALERTED_KEY, JSON.stringify(seen));
+      } catch {
+        /* storage unavailable: a pop-up may repeat next hour, nothing worse */
+      }
+    }
+    check();
+    const timer = setInterval(check, ALERT_EVERY_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, []);
+}
+
 export default function Shell({ children }) {
+  useBillAlerts();
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem("mm-sidebar") === "collapsed",
   );

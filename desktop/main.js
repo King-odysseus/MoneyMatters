@@ -185,6 +185,9 @@ function spawnServer() {
 
 app.whenReady().then(() => {
   if (!app.hasSingleInstanceLock()) return; // the first copy is handling it
+  // Windows only shows a pop-up from an app with this id (the installer's id),
+  // so bill reminders appear as MoneyMatters notifications.
+  if (process.platform === "win32") app.setAppUserModelId("local.moneymatters.desktop");
   if (!fs.existsSync(PYTHON)) {
     dialog.showErrorBox(
       "MoneyMatters",
