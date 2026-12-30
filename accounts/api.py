@@ -29,7 +29,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from .backups import list_backups, second_copy_status
+from .backups import list_backups, safety_copy, second_copy_status
 from .models import Household, Invite, UserProfile
 from .serializers import (
     HouseholdSerializer,
@@ -649,6 +649,47 @@ class SecondBackupFolderView(APIView):
                                 status=status.HTTP_400_BAD_REQUEST)
             Path(setting).write_text(str(chosen), encoding="utf-8")
         return Response(second_copy_status())
+
+
+class HouseholdResetView(APIView):
+    """Admin only. Clears every figure the household has recorded so it can
+    start again. The household, its settings, its people and their sign-ins
+    stay. A copy of the whole database is made first; without it nothing is
+    deleted."""
+
+    permission_classes = [IsAdminRole]
+
+    def post(self, request):
+        household = request.household
+        current = request.data.get("current_password")
+        if not isinstance(current, str) or not request.user.check_password(current):
+            return Response({"current_password": ["Your current password is not right."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        typed = request.data.get("confirm_name")
+        if not isinstance(typed, str) or typed.strip().lower() != household.name.strip().lower():
+            return Response({"confirm_name": ["Type the household name exactly to confirm."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            backup = safety_copy("before-reset")
+        except (OSError, sqlite3.Error):
+            logger.exception("The copy before a household reset failed.")
+            return Response({"detail": "A safety copy could not be made, so nothing was "
+                                       "deleted. Check there is free disk space."},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        with transaction.atomic():
+            # Entries first: they point at pots, incomes and accounts.
+            for related in ("transactions", "mortgage_payments", "mortgage_rate_changes",
+                            "transfers", "recurring_expenses", "recurring_incomes",
+                            "budgets", "pots", "feature_records", "exchange_rates",
+                            "net_worth_history"):
+                getattr(household, related).all().delete()
+            from ledger.models import CategoryList, ChangeLog, Mortgage
+            Mortgage.objects.filter(household=household).delete()
+            CategoryList.objects.filter(household=household).delete()
+            # The deletions above were logged one by one; a fresh start begins
+            # with an empty history.
+            ChangeLog.objects.filter(household=household).delete()
+        return Response({"backup": backup})
 
 
 class PhoneAccessView(APIView):

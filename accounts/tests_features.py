@@ -186,3 +186,54 @@ class PhoneAccessTests(APITestCase):
                                     REMOTE_ADDR="192.168.1.20")
         self.assertEqual(response.status_code, 403)
         self.assertFalse(self.flag.is_file())
+
+
+class HouseholdResetTests(APITestCase):
+    def setUp(self):
+        from datetime import date
+        from decimal import Decimal
+        from ledger.models import Pot, RecurringExpense, Transaction
+        self.admin, self.household, self.profile = make_household(username="admin")
+        self.other, other_household, _profile = make_household(username="neighbour")
+        self.member = User.objects.create_user("helper", "helper@example.test", PASSWORD)
+        UserProfile.objects.create(user=self.member, household=self.household,
+                                   permission_role=UserProfile.Permission.MEMBER)
+        for household in (self.household, other_household):
+            pot = Pot.objects.create(household=household, name="Holiday")
+            Transaction.objects.create(household=household, date=date(2026, 6, 1), kind="POT_REFUND",
+                                       category="Savings", amount=Decimal("10"), pot=pot)
+            RecurringExpense.objects.create(household=household, name="Rent", category="Housing",
+                                            amount=Decimal("100"))
+        self.other_household = other_household
+        self.client.force_login(self.admin)
+
+    def reset(self, **body):
+        data = {"current_password": PASSWORD, "confirm_name": self.household.name, **body}
+        return self.client.post("/api/household/reset/", data, format="json")
+
+    def test_clears_only_this_households_figures_and_keeps_its_people(self):
+        from ledger.models import Pot, RecurringExpense, Transaction
+        self.assertEqual(self.reset().status_code, 200)
+        for model in (Pot, RecurringExpense, Transaction):
+            self.assertFalse(model.objects.filter(household=self.household).exists())
+            self.assertTrue(model.objects.filter(household=self.other_household).exists())
+        self.assertEqual(self.household.members.count(), 2)
+        self.assertTrue(self.client.get("/api/me/").json()["onboarded"])
+
+    def test_needs_the_password_and_the_household_name(self):
+        from ledger.models import Pot
+        self.assertEqual(self.reset(current_password="wrong").status_code, 400)
+        self.assertEqual(self.reset(confirm_name="Something else").status_code, 400)
+        self.assertTrue(Pot.objects.filter(household=self.household).exists())
+
+    def test_only_an_admin_can_reset(self):
+        from ledger.models import Pot
+        self.client.force_login(self.member)
+        self.assertEqual(self.reset().status_code, 403)
+        self.assertTrue(Pot.objects.filter(household=self.household).exists())
+
+    def test_nothing_is_deleted_when_the_safety_copy_fails(self):
+        from ledger.models import Pot
+        with mock.patch("accounts.api.safety_copy", side_effect=OSError("disk full")):
+            self.assertEqual(self.reset().status_code, 503)
+        self.assertTrue(Pot.objects.filter(household=self.household).exists())

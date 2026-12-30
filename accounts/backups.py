@@ -53,6 +53,21 @@ def _write_copy(source_path, target):
     _prune(folder)
 
 
+def safety_copy(reason):
+    """A dated copy of the whole database, kept apart from the daily ones, made
+    before something that cannot be undone. Returns its file name, or None
+    when backups are switched off (as under tests)."""
+    database = settings.DATABASES["default"]
+    if not settings.BACKUPS_ENABLED or database["ENGINE"] != "django.db.backends.sqlite3":
+        return None
+    stamp = timezone.localtime().strftime("%Y-%m-%d-%H%M%S")
+    target = Path(settings.BACKUP_DIR) / f"{reason}-{stamp}.sqlite3"
+    # The daily-copy writer is reused for its consistent copy and atomic rename;
+    # its pruning only touches the daily files, so this copy is kept.
+    _write_copy(Path(database["NAME"]), target)
+    return target.name
+
+
 def _prune(folder):
     for old in sorted(folder.glob(PATTERN))[:-KEEP]:
         old.unlink()

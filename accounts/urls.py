@@ -20,6 +20,7 @@ urlpatterns = [
     path("invites/lookup/", api.InviteLookupView.as_view(), name="api-invite-lookup"),
     path("invites/accept/", api.InviteAcceptView.as_view(), name="api-invite-accept"),
     path("household/", api.HouseholdView.as_view(), name="api-household"),
+    path("household/reset/", api.HouseholdResetView.as_view(), name="api-household-reset"),
     path("members/", api.MemberCreateView.as_view(), name="api-member-create"),
     path("members/<int:pk>/", api.MemberRoleView.as_view(), name="api-member-role"),
     path("members/<int:pk>/credentials/", api.MemberCredentialsView.as_view(),
