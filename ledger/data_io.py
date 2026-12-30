@@ -238,7 +238,19 @@ class ImportPreviewView(APIView):
             payee = _payee_key(tx.name)
             if payee and tx.category != "Other":
                 learned.setdefault((payee, tx.kind), tx.category)
+        # A rule the household wrote beats a category the file or history suggests.
+        rules = [(record.payload["match"].strip().lower(), record.payload["category"].strip())
+                 for record in FeatureRecord.objects.filter(
+                     household=household, kind=FeatureRecord.Kind.IMPORT_RULE).order_by("id")]
+        # The longest match is the most specific one.
+        rules.sort(key=lambda rule: -len(rule[0]))
         for row in parsed:
+            ruled = next((category for match, category in rules
+                          if match in row["name"].lower()), None)
+            if ruled:
+                row["category"] = ruled
+                row["remembered"] = True
+                continue
             if not row["category"]:
                 known = learned.get((_payee_key(row["name"]), row["kind"]))
                 row["category"] = known or "Other"

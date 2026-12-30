@@ -6,7 +6,7 @@ another household's object id 404s instead of leaking data. Writes follow
 the permission roles: VIEWERs are read-only, admin-only actions say so.
 """
 import re
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
@@ -438,6 +438,9 @@ class DashboardView(APIView):
                 "safe_to_spend": money(safe_to_spend(household, (year, month), convert))
                 if current else None,
             },
+            "imported_recently": Transaction.objects.filter(
+                household=household, date__gte=today - timedelta(days=31))
+                .exclude(import_batch="").exists(),
             "standing": {"owned": money(owned), "owed": money(owed),
                          "net": money(owned - owed)},
             "joint_account": joint,
@@ -655,6 +658,12 @@ def validate_feature_payload(kind, payload):
                 return "Each payment needs a non-negative amount."
             if not _is_optional_date(payment.get("date")):
                 return "A payment date must look like 2026-01-31."
+    if kind == "import-rule":
+        match, category = payload.get("match"), payload.get("category")
+        if not isinstance(match, str) or not 2 <= len(match.strip()) <= 80:
+            return "Give at least two letters to look for."
+        if not isinstance(category, str) or not 0 < len(category.strip()) <= 40:
+            return "Choose a category."
     if kind == "checklist":
         year, done = payload.get("year"), payload.get("done")
         if not isinstance(year, int) or not YEAR_MIN <= year <= YEAR_MAX \

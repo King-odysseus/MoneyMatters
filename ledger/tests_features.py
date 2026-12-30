@@ -721,3 +721,18 @@ class PotMoneyAndJointAccountTests(Base):
         self.bill(start_date=date(TODAY.year, TODAY.month, 1).replace(month=1))
         overdue = [r for r in self.dashboard()["reminders"] if r["status"] == "overdue"]
         self.assertEqual(overdue[0]["month"], f"{TODAY.year}-01")
+
+
+class ImportRuleTests(Base):
+    def test_a_rule_sets_the_category_and_the_longest_match_wins(self):
+        for match, category in (("tesco", "Food"), ("tesco petrol", "Car")):
+            response = self.post("/api/features/import-rule/",
+                                 {"payload": {"match": match, "category": category}})
+            self.assertEqual(response.status_code, 201, response.data)
+        upload = SimpleUploadedFile("bank.csv", (
+            b"Date,Description,Amount\n2026-06-01,TESCO STORES 12,-5\n"
+            b"2026-06-02,Tesco Petrol,-40\n"))
+        rows = self.client.post("/api/import/preview/", {"file": upload},
+                                format="multipart").json()["rows"]
+        self.assertEqual([r["category"] for r in rows], ["Food", "Car"])
+        self.assertFalse(self.client.get("/api/dashboard/").json()["imported_recently"])

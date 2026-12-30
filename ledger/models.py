@@ -325,6 +325,7 @@ class FeatureRecord(models.Model):
         CHALLENGE = "challenge", "Savings challenge"
         RETURN = "return", "Savings return"
         CHECKLIST = "checklist", "Year close-out checklist"
+        IMPORT_RULE = "import-rule", "Bank import rule"
 
     KINDS = [choice for choice, _label in Kind.choices]
 
