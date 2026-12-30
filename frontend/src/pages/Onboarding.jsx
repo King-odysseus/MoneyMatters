@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { Button, Card, CardBody, Chip, Input, Progress, Select, SelectItem } from "@heroui/react";
-import { Navigate, useNavigate } from "react-router-dom";
-import { post, put, toIsoDate } from "../api";
+import { useEffect, useState } from "react";
+import { Button, Card, CardBody, Chip, Input, Link, Progress, Select, SelectItem } from "@heroui/react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { getAllPages, get, patch, post, put, toIsoDate } from "../api";
 import { useAuth } from "../auth";
 import { IconChevronRight, IconLogo } from "../components/icons";
 import { ErrorNote } from "../components/ui";
@@ -158,12 +158,14 @@ function RowsForm({ step, rows, onChange, currency }) {
 }
 
 export default function Onboarding() {
-  const { me, setMe } = useAuth();
+  const { me, setMe, refresh } = useAuth();
   const navigate = useNavigate();
+  // Set when Settings has just cleared the household.
+  const notice = useLocation().state?.notice;
   const [index, setIndex] = useState(0);
   const [form, setForm] = useState({
     full_name: me?.profile?.full_name || "",
-    household_name: "",
+    household_name: me?.household?.name || "",
   });
   const [pots, setPots] = useState(["", "", ""]);
   const [error, setError] = useState("");
@@ -175,15 +177,51 @@ export default function Onboarding() {
     accounts: [blank("accounts")], income: [blank("income")], bills: [blank("bills")],
   }));
   const [mortgage, setMortgage] = useState(EMPTY_MORTGAGE);
+  // "Again" mode only: pot names that already exist (shown read-only) and
+  // whether the household already has a mortgage.
+  const [existingPots, setExistingPots] = useState([]);
+  const [mortgageExists, setMortgageExists] = useState(false);
 
-  // Already set up? Go home. Signed out? Go sign in.
-  if (me && me.onboarded) return <Navigate to="/" replace />;
+  // "Again" mode pulls the pot names that already exist and checks whether
+  // the household already has a mortgage. This effect sits above the guards
+  // below because this route renders before /api/me/ resolves, and skipping
+  // a hook on any render would break the rules of hooks.
+  const again = Boolean(me && me.onboarded && me.profile?.permission_role === "ADMIN");
+  useEffect(() => {
+    if (!again) return;
+    let alive = true;
+    getAllPages("/api/pots/")
+      .then((rows) => alive && setExistingPots(rows.map((r) => r.name)))
+      .catch(() => alive && setExistingPots([]));
+    get("/api/mortgage/")
+      .then(() => alive && setMortgageExists(true))
+      .catch(() => alive && setMortgageExists(false));
+    return () => { alive = false; };
+  }, [again]);
+
+  // The route mounts before /api/me/ resolves, so the form's initial state
+  // above was baked with me = null. Once me arrives, fill the blanks in again
+  // mode; editing clears nothing because these only run for empty fields.
+  useEffect(() => {
+    if (!again) return;
+    setForm((f) => ({
+      full_name: f.full_name || me?.profile?.full_name || "",
+      household_name: f.household_name || me?.household?.name || "",
+    }));
+  }, [again, me]);
+
+  // An onboarded admin may run the wizard again to add pots, accounts, income,
+  // bills or a mortgage; every other onboarded user goes home. The wizard body
+  // stays hidden while me is still loading, so the initialise-if-needed state
+  // above never bakes the pre-fetch values in.
+  if (me && me.onboarded && !again) return <Navigate to="/" replace />;
   if (me === false) return <Navigate to="/signin" replace />;
+  if (!me) return null;
 
   const [key, title] = STEPS[index];
   const last = index === STEPS.length - 1;
   const optional = index > CREATE_INDEX && !last;
-  const currency = created?.household?.base_currency || "GBP";
+  const currency = created?.household?.base_currency || me?.household?.base_currency || "GBP";
   const pct = ((index + 1) / STEPS.length) * 100;
 
   const householdValid = form.full_name.trim() !== "" && form.household_name.trim() !== "";
@@ -213,13 +251,47 @@ export default function Onboarding() {
   }
 
   function finish() {
+    if (again) {
+      // The wizard ran against an existing household, so re-read /api/me/
+      // rather than trusting any stale copy.
+      refresh().then(() => navigate("/", { replace: true }));
+      return;
+    }
     setMe(created);
     navigate("/", { replace: true });
+  }
+
+  // "Again" mode review step: update the household name and your own name,
+  // then create only the pots that are new. Never calls /api/onboard/.
+  async function saveAgain() {
+    if (!householdValid) return;
+    setBusy(true);
+    setError("");
+    const taken = new Set(existingPots.map((n) => n.trim().toLowerCase()));
+    try {
+      await patch("/api/household/", { name: form.household_name.trim() });
+      await patch("/api/me/profile/", { full_name: form.full_name.trim() });
+      for (const name of potNames) {
+        if (taken.has(name.toLowerCase())) continue;
+        taken.add(name.toLowerCase());
+        await post("/api/pots/", { name });
+      }
+      next();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function saveStep() {
     setError("");
     if (key === "mortgage") {
+      // An existing mortgage is changed on its own page, so this step only moves on.
+      if (again && mortgageExists) {
+        next();
+        return;
+      }
       if (!mortgageValid(mortgage)) {
         setError("Fill in every mortgage box, or press Skip.");
         return;
@@ -318,6 +390,16 @@ export default function Onboarding() {
           a few now; you can set goal amounts and dates later on the Pots and
           goals page.
         </p>
+        {again && existingPots.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <p className="text-sm text-default-500">Already set up</p>
+            <div className="flex flex-wrap gap-2">
+              {existingPots.map((name, i) => (
+                <Chip key={`${name}-${i}`} size="sm" variant="flat">{name}</Chip>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="flex flex-col gap-2">
           {pots.map((pot, i) => (
             <div className="flex items-center gap-2" key={i}>
@@ -350,10 +432,17 @@ export default function Onboarding() {
         {summaryRow("Household", form.household_name.trim() || "My household")}
         {summaryRow("Person", form.full_name.trim() || "You")}
         {summaryRow("Pots", potNames.length === 0 ? "None yet" : potNames.join(", "))}
-        <p className="text-sm text-default-500">
-          Your household is created when you press Create household. Everything
-          can be changed later in Settings.
-        </p>
+        {again ? (
+          <p className="text-sm text-default-500">
+            Saving keeps everything you already have: it updates your name and
+            the household name, and adds any pots above that are new.
+          </p>
+        ) : (
+          <p className="text-sm text-default-500">
+            Your household is created when you press Create household. Everything
+            can be changed later in Settings.
+          </p>
+        )}
       </div>
     ),
     accounts: rowsForm("accounts"),
@@ -361,18 +450,27 @@ export default function Onboarding() {
     bills: rowsForm("bills"),
     mortgage: (
       <div className="flex flex-col gap-4">
-        <p className="text-sm text-default-500">Only if you have one. Your latest mortgage statement has these figures.</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {MORTGAGE_FIELDS.map(([name, label, type]) => (
-            <Input key={name} label={label} type={type || "text"} inputMode={type ? undefined : "decimal"}
-              value={mortgage[name]} onValueChange={(v) => setMortgage((m) => ({ ...m, [name]: v }))} />
-          ))}
-        </div>
+        {again && mortgageExists ? (
+          // The Mortgage page owns edits, so this step only offers a way past.
+          <p className="text-sm text-default-500">A mortgage is already set up. Change it on the Mortgage page.</p>
+        ) : (
+          <>
+            <p className="text-sm text-default-500">Only if you have one. Your latest mortgage statement has these figures.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {MORTGAGE_FIELDS.map(([name, label, type]) => (
+                <Input key={name} label={label} type={type || "text"} inputMode={type ? undefined : "decimal"}
+                  value={mortgage[name]} onValueChange={(v) => setMortgage((m) => ({ ...m, [name]: v }))} />
+              ))}
+            </div>
+          </>
+        )}
       </div>
     ),
     done: (
       <p className="text-sm text-default-500">
-        {form.household_name.trim()} is ready. You can add or change anything from the menu at any time.
+        {again
+          ? `Your setup is updated. ${form.household_name.trim()} is ready. You can add or change anything from the menu at any time.`
+          : `${form.household_name.trim()} is ready. You can add or change anything from the menu at any time.`}
       </p>
     ),
   }[key];
@@ -397,19 +495,24 @@ export default function Onboarding() {
               Step {index + 1} of {STEPS.length}
             </Chip>
             <h1 className="mt-2 text-2xl font-bold tracking-tight">
-              {last ? "You are ready to go" : title}
+              {again ? (last ? "You are ready to go" : "Set up your household again") : last ? "You are ready to go" : title}
             </h1>
           </div>
           <Progress aria-label="Setup progress" size="sm" value={pct} color="primary" />
           <ErrorNote message={error} />
+          {notice && index === 0 && <p className="text-sm text-success" role="status">{notice}</p>}
           <div className="min-h-[16rem]">{body}</div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {/* No way back past creation: the household already exists. */}
-            {index > CREATE_INDEX ? <span /> : (
+            {/* No way back past creation: the household already exists. In
+                "again" mode there is no creation, so Back is free to run. */}
+            {again || index <= CREATE_INDEX ? (
               <Button radius="full" variant="flat" isDisabled={index === 0 || busy}
                 onPress={() => setIndex(index - 1)}>
                 Back
               </Button>
+            ) : <span />}
+            {again && (
+              <Link size="sm" href="/" className="self-center text-default-500">Leave setup</Link>
             )}
             <div className="flex gap-2">
               {optional && (
@@ -417,9 +520,11 @@ export default function Onboarding() {
               )}
               <Button radius="full" color="primary" isLoading={busy}
                 isDisabled={(key === "household" || key === "review") && !householdValid}
-                onPress={last ? finish : key === "review" ? createHousehold : optional ? saveStep : next}
+                onPress={last ? finish : key === "review" ? (again ? saveAgain : createHousehold) : optional ? saveStep : next}
                 endContent={<IconChevronRight className="h-4 w-4" />}>
-                {last ? "Go to Home" : key === "review" ? "Create household" : optional ? "Save and continue" : "Continue"}
+                {last ? "Go to Home"
+                  : key === "review" ? (again ? "Save and continue" : "Create household")
+                  : optional ? "Save and continue" : "Continue"}
               </Button>
             </div>
           </div>

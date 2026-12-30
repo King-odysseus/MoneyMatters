@@ -210,6 +210,16 @@ const IconMore = ({ className = "icon" }) => (
   </svg>
 );
 
+// Inline padlock for the "Change password" shortcut in the sidebar footer:
+// icons.jsx is out of scope for this change, same as IconMore above.
+const IconLock = ({ className = "icon" }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+    strokeLinejoin="round" className={className} aria-hidden="true">
+    <rect x="4" y="11" width="16" height="10" rx="2" />
+    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+  </svg>
+);
+
 function currentTheme() {
   return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
 }
@@ -322,6 +332,21 @@ function Sidebar({ collapsed, onToggle, narrow, menu }) {
             </div>
           )}
         </div>
+        {/* The password panel lives on the Settings Profile tab, so the link
+            carries both the tab and the #password anchor. */}
+        <Tooltip content="Change password" placement="left">
+          <Button
+            as="a"
+            href="/settings?tab=profile#password"
+            isIconOnly
+            size="sm"
+            variant="flat"
+            radius="full"
+            aria-label="Change password"
+          >
+            <IconLock className="h-4 w-4" />
+          </Button>
+        </Tooltip>
         <Tooltip content="Sign out" placement="left">
           <Button
             isIconOnly
@@ -496,6 +521,13 @@ function MobileNav({ menu }) {
                 Customise menu
               </Button>
             </nav>
+            <a
+              href="/settings?tab=profile#password"
+              className="mm-nav-link flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-default-500 hover:bg-default-100"
+            >
+              <IconLock className="h-5 w-5 shrink-0" />
+              Change password
+            </a>
             <Button
               className="w-full shrink-0"
               variant="flat"

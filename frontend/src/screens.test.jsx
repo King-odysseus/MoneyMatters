@@ -8,12 +8,17 @@ import { Accounts } from "./pages/features/Accounts";
 import { QuickAddModal } from "./pages/Transactions";
 import Setup from "./pages/Setup";
 import CheckUp from "./pages/CheckUp";
+import { HouseholdAdminPanels } from "./pages/Settings";
+import { ApiError } from "./api";
 
-const server = vi.hoisted(() => ({ reads: {}, writes: [] }));
+const server = vi.hoisted(() => ({ reads: {}, writes: [], refuse: [] }));
 
 vi.mock("./api", async (original) => {
   const write = (method) => async (path, body) => {
     server.writes.push({ method, path, body });
+    // A queued refusal makes the next write fail the way the server would.
+    const refusal = server.refuse.shift();
+    if (refusal) throw refusal;
     return {};
   };
   const read = async (path) => {
@@ -48,6 +53,7 @@ const BANK = { id: 7, payload: { name: "Bank", side: "own", amount: 100, adjust:
 
 beforeEach(() => {
   server.writes = [];
+  server.refuse = [];
   server.reads = {
     "/api/account-balances/": [{ id: 7, name: "Bank", side: "own", balance: "80.00" }],
     "/api/features/account/": [BANK],
@@ -155,5 +161,28 @@ describe("Monthly check-up", () => {
     fireEvent.click(box);
     const sent = await lastWrite();
     expect(sent.body.payload.done).toEqual(["Review unpaid bills", "month:2027-02"]);
+  });
+});
+
+describe("Resetting the household", () => {
+  it("needs the name and a password, and can be tried again after a wrong password", async () => {
+    server.refuse.push(new ApiError(400, { current_password: ["Your current password is not right."] }));
+    show(<HouseholdAdminPanels householdName="Sample Home" />);
+    await press("Reset household...");
+    const dialog = await screen.findByRole("dialog");
+    const remove = within(dialog).getByRole("button", { name: "Delete everything" });
+    expect(remove.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText(/household name/i), { target: { value: "sample home" } });
+    const password = within(dialog).getByLabelText(/your password/i);
+    fireEvent.change(password, { target: { value: "wrong" } });
+    await waitFor(() => expect(remove.disabled).toBe(false));
+    fireEvent.click(remove);
+    expect((await within(dialog).findAllByText("Your current password is not right.")).length).toBeGreaterThan(0);
+    fireEvent.change(password, { target: { value: "right" } });
+    await waitFor(() => expect(remove.disabled).toBe(false));
+    fireEvent.click(remove);
+    await waitFor(() => expect(server.writes.length).toBe(2));
+    expect(server.writes[1]).toEqual({ method: "POST", path: "/api/household/reset/",
+      body: { confirm_name: "Sample Home", current_password: "right" } });
   });
 });

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Avatar, Button, Card, CardBody, Chip, Input, Select, SelectItem, Switch, Tab, Tabs,
+  Avatar, Button, Card, CardBody, Chip, Input, Modal, ModalBody, ModalContent,
+  ModalHeader, Select, SelectItem, Switch, Tab, Tabs,
 } from "@heroui/react";
 import { api, del, formatDate, get, getAllPages, patch, post, put, setBaseCurrency, toIsoDate } from "../api";
 import { useAuth } from "../auth";
@@ -61,6 +62,143 @@ function useAction() {
   return { busy, error, message, run };
 }
 
+// Links like /settings?tab=profile#password point at a panel by hash. The tab
+// only renders once its panel mounts, so the scroll waits (briefly) for the
+// element to exist instead of racing the tab render.
+function useHashScroll() {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (!hash) return undefined;
+    let el = null;
+    let tries = 0;
+    const timer = setInterval(() => {
+      if (!el) el = document.getElementById(hash.slice(1));
+      if (el) {
+        clearInterval(timer);
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else if (++tries > 20) {
+        clearInterval(timer);
+      }
+    }, 50);
+    return () => clearInterval(timer);
+  }, [hash]);
+}
+
+// Admins only: two doors to the same setup wizard. "Set up again" runs the
+// wizard over an existing household; "Start again from nothing" wipes every
+// entry first (the back end saves a backup copy before deleting) and then
+// hands over to the wizard.
+// The form reads both lists on every render, so they always exist.
+const NO_FIELD_ERRORS = { confirm_name: [], current_password: [] };
+
+export function HouseholdAdminPanels({ householdName }) {
+  const navigate = useNavigate();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmName, setConfirmName] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [detail, setDetail] = useState("");
+  const [fieldErrors, setFieldErrors] = useState(NO_FIELD_ERRORS);
+
+  const nameMatches = confirmName.trim().toLowerCase() === householdName.trim().toLowerCase();
+  const canDelete = nameMatches && password !== "";
+
+  function openConfirm() {
+    setConfirmName("");
+    setPassword("");
+    setDetail("");
+    setFieldErrors(NO_FIELD_ERRORS);
+    setConfirmOpen(true);
+  }
+
+  async function reset(e) {
+    e.preventDefault();
+    if (!canDelete || busy) return;
+    setBusy(true);
+    setDetail("");
+    setFieldErrors(NO_FIELD_ERRORS);
+    try {
+      const answer = await post("/api/household/reset/", {
+        confirm_name: householdName.trim(),
+        current_password: password,
+      });
+      // Everything on this page came from the old database, so head straight
+      // for the wizard rather than showing stale screens.
+      setConfirmOpen(false);
+      // This tab unmounts on the way out, so the setup page shows the message.
+      navigate("/onboarding", { state: { notice: answer?.backup
+        ? `Household cleared. A copy was saved in the backups folder as ${answer.backup}.`
+        : "Household cleared." } });
+    } catch (err) {
+      // DRF answers {field: [messages]} or {detail}; keep both apart so each
+      // error shows under its own input.
+      const body = err.body && typeof err.body === "object" ? err.body : {};
+      setFieldErrors({
+        confirm_name: body.confirm_name || [],
+        current_password: body.current_password || [],
+      });
+      setDetail(typeof body.detail === "string" ? body.detail : err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex max-w-2xl flex-col gap-4">
+      <Panel title="Set up again"
+        sub="Walk through the setup steps again to add pots, accounts, income, bills or a mortgage. Nothing you already have is removed.">
+        <Button color="primary" radius="full" className="self-start" onPress={() => navigate("/onboarding")}>
+          Open setup
+        </Button>
+      </Panel>
+
+      <Panel title="Start again from nothing"
+        sub="Deletes every entry, bill, income, pot, budget, account, mortgage, record and the change history. The household name, settings, people and their passwords stay. A copy of everything is saved first in the backups folder, so it can be restored.">
+        <Button color="danger" variant="flat" radius="full" className="self-start" onPress={openConfirm}>
+          Reset household...
+        </Button>
+      </Panel>
+
+      <Modal isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} placement="center" backdrop="blur">
+        <ModalContent>
+          <ModalHeader>Start again from nothing</ModalHeader>
+          <ModalBody>
+            <form onSubmit={reset} className="flex flex-col gap-3">
+              <ErrorNote message={detail} />
+              <Input label="Type the household name to confirm" placeholder={householdName}
+                validationBehavior="aria"
+                value={confirmName} onValueChange={setConfirmName}
+                isInvalid={confirmName.trim() !== "" && !nameMatches}
+                errorMessage={confirmName.trim() !== "" && !nameMatches ? "The name does not match." : undefined} />
+              {fieldErrors.confirm_name.length > 0 && (
+                <p className="text-xs text-danger">{fieldErrors.confirm_name[0]}</p>
+              )}
+              <Input type="password" label="Your password" autoComplete="current-password"
+                validationBehavior="aria"
+                value={password}
+                onValueChange={(value) => {
+                  setPassword(value);
+                  setFieldErrors((old) => ({ ...old, current_password: [] }));
+                }}
+                isInvalid={fieldErrors.current_password.length > 0}
+                errorMessage={fieldErrors.current_password[0]} />
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="submit" color="danger" radius="full" isLoading={busy} isDisabled={!canDelete}>
+                  Delete everything
+                </Button>
+                <Button type="button" variant="light" radius="full" isDisabled={busy}
+                  onPress={() => setConfirmOpen(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </ModalBody>
+        </ModalContent>
+      </Modal>
+    </div>
+  );
+}
+
 function HouseholdTab({ household, onSaved, isAdmin }) {
   const [name, setName] = useState(household.name);
   const [fiscal, setFiscal] = useState(String(household.fiscal_year_start_month));
@@ -75,21 +213,24 @@ function HouseholdTab({ household, onSaved, isAdmin }) {
   }
 
   return (
-    <Panel title="Household">
-      <ErrorNote message={error} />
-      <Success>{message}</Success>
-      <form onSubmit={save} className="flex flex-col gap-4">
-        <Input label="Household name" isRequired maxLength={100} value={name} isDisabled={!isAdmin} onValueChange={setName} />
-        <Select label="Financial year starts in" description="Used by the ledger, reports and year close-out."
-          disallowEmptySelection selectedKeys={[fiscal]} isDisabled={!isAdmin}
-          onSelectionChange={(keys) => setFiscal([...keys][0])}>
-          {MONTH_NAMES.map((month, i) => <SelectItem key={String(i + 1)}>{month}</SelectItem>)}
-        </Select>
-        {isAdmin
-          ? <Button type="submit" color="primary" radius="full" className="self-start" isLoading={busy} isDisabled={!name.trim()}>Save</Button>
-          : <p className="text-xs text-default-500">Only an admin can change household details.</p>}
-      </form>
-    </Panel>
+    <div className="flex flex-col gap-4">
+      <Panel title="Household">
+        <ErrorNote message={error} />
+        <Success>{message}</Success>
+        <form onSubmit={save} className="flex flex-col gap-4">
+          <Input label="Household name" isRequired maxLength={100} value={name} isDisabled={!isAdmin} onValueChange={setName} />
+          <Select label="Financial year starts in" description="Used by the ledger, reports and year close-out."
+            disallowEmptySelection selectedKeys={[fiscal]} isDisabled={!isAdmin}
+            onSelectionChange={(keys) => setFiscal([...keys][0])}>
+            {MONTH_NAMES.map((month, i) => <SelectItem key={String(i + 1)}>{month}</SelectItem>)}
+          </Select>
+          {isAdmin
+            ? <Button type="submit" color="primary" radius="full" className="self-start" isLoading={busy} isDisabled={!name.trim()}>Save</Button>
+            : <p className="text-xs text-default-500">Only an admin can change household details.</p>}
+        </form>
+      </Panel>
+      {isAdmin && <HouseholdAdminPanels householdName={household.name} />}
+    </div>
   );
 }
 
@@ -580,6 +721,7 @@ function PhoneAccessPanel() {
 
 function ProfileTab({ onSaved, isAdmin }) {
   const { me } = useAuth();
+  useHashScroll();
   const profile = me.profile;
   const [fullName, setFullName] = useState(profile.full_name || "");
   const [password, setPassword] = useState(EMPTY_PASSWORD);
@@ -648,23 +790,26 @@ function ProfileTab({ onSaved, isAdmin }) {
         </form>
       </Panel>
 
-      <Panel title="Change your password">
-        <ErrorNote message={passwordAction.error} />
-        <Success>{passwordAction.message}</Success>
-        <form onSubmit={savePassword} className="flex flex-col gap-3">
-          <Input type="password" label="Current password" autoComplete="current-password"
-            value={password.current_password} onValueChange={field("current_password")} />
-          <Input type="password" label="New password" autoComplete="new-password"
-            value={password.new_password} onValueChange={field("new_password")} />
-          <Input type="password" label="New password again" autoComplete="new-password"
-            isInvalid={mismatch} errorMessage="The two new passwords do not match."
-            value={password.repeat} onValueChange={field("repeat")} />
-          <Button type="submit" color="primary" radius="full" className="self-start" isLoading={passwordAction.busy}
-            isDisabled={!password.current_password || !password.new_password || password.repeat !== password.new_password}>
-            Change password
-          </Button>
-        </form>
-      </Panel>
+      {/* #password is the anchor the sidebar and phone drawer link to. */}
+      <div id="password">
+        <Panel title="Change your password">
+          <ErrorNote message={passwordAction.error} />
+          <Success>{passwordAction.message}</Success>
+          <form onSubmit={savePassword} className="flex flex-col gap-3">
+            <Input type="password" label="Current password" autoComplete="current-password"
+              value={password.current_password} onValueChange={field("current_password")} />
+            <Input type="password" label="New password" autoComplete="new-password"
+              value={password.new_password} onValueChange={field("new_password")} />
+            <Input type="password" label="New password again" autoComplete="new-password"
+              isInvalid={mismatch} errorMessage="The two new passwords do not match."
+              value={password.repeat} onValueChange={field("repeat")} />
+            <Button type="submit" color="primary" radius="full" className="self-start" isLoading={passwordAction.busy}
+              isDisabled={!password.current_password || !password.new_password || password.repeat !== password.new_password}>
+              Change password
+            </Button>
+          </form>
+        </Panel>
+      </div>
 
       <TextSizePanel />
       {isAdmin && <PhoneAccessPanel />}
