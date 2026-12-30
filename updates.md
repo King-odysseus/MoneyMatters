@@ -1,5 +1,16 @@
 # Updates
 
+## 2026-12-30 - Import ticks off bills and pay, budget warnings, payday on Home, who owes whom, receipts, bill pop-ups (Windows)
+
+- Added: a bank import spots lines that pay a bill (same amount, matching name or within 5 days of the due date) or are regular pay (within 10%, name or date). Saving marks the bill paid instead of adding an entry, and saves pay as that month's received income. Undoing the import un-marks them. A re-imported statement flags those lines as duplicates.
+- Added: nearly used (80%) and over budgets in Reminders on Home; the until-payday figure on Home.
+- Added: Who owes whom page (/shared, GET /api/shared/). Spending can record who paid it personally (`paid_by`); costs split equally; settling up saves a `settlement` record.
+- Added: receipts on entries (GET/POST/DELETE /api/transactions/<id>/receipt/, JPG, PNG, WebP or PDF up to 5 MB). Files live in DATA_DIR/media/receipts and are not inside the database backups.
+- Added: the desktop app shows a pop-up for unpaid bills due today or tomorrow (checked hourly while open).
+- Key files: ledger/data_io.py, ledger/insights.py, ledger/figures.py, ledger/receipts.py, ledger/api.py, ledger/serializers.py, config/settings.py (MEDIA_ROOT), desktop/main.js, frontend/src/pages/SharedCosts.jsx, Transactions.jsx, ImportExport.jsx, Dashboard.jsx, components/Shell.jsx.
+- Other OS: copy db.sqlite3 first, run `python manage.py migrate` (ledger 0015 and 0016), `python manage.py test ledger accounts config`, then `npm test` and `npm run build` in frontend. No new packages.
+- Windows: 200 back end tests and 9 screen tests pass; import matching, budget warning, payday on Home, who owes whom, receipts and the bill pop-up checked in a browser on a throwaway database.
+
 ## 2026-12-30 - Until payday, last month on Home, joint account default, safer restore (Windows)
 
 - Added: Until payday page (/payday, GET /api/payday/): money left until the next pay day, using the joint account less its pots (or this month's income less spending when no joint account), minus unpaid bills due before pay day. Needs a pay day set on a regular income.
