@@ -1,5 +1,13 @@
 # Updates
 
+## 2026-12-30 - Set up again, reset household, change password link (Windows)
+
+- Added: admins can open setup again from Settings (Household tab); it keeps what exists and only adds new pots. Admins can also reset the household: it needs the household name and their password, saves a copy as backups/before-reset-<time>.sqlite3, then deletes all figures but keeps the household, settings and people.
+- Added: a Change password link in the sidebar and the phone More menu, which opens Settings at the password panel.
+- Key files: accounts/api.py (HouseholdResetView, POST /api/household/reset/), accounts/backups.py (safety_copy), frontend/src/pages/Settings.jsx, Onboarding.jsx, components/Shell.jsx.
+- Other OS: no migrations. Run `python manage.py test ledger accounts config`, then `npm test` and `npm run build` in frontend.
+- Windows: 173 back end tests and 7 screen tests pass; setup again, reset and the password link checked in a browser on a throwaway database.
+
 ## 2026-12-30 - Joint account split, money fixes and phone access (Windows)
 
 - Home shows total standing and the joint account separately. Pots can record which account holds them; one account can be marked joint.
