@@ -1,17 +1,29 @@
 // The desktop window: starts the local Django server through start.py and
-// shows the app inside it. Nothing is bundled; everything runs from the
-// project folder with the existing virtual environment.
+// shows the app inside it. Unpackaged, everything runs from the project
+// folder with the existing virtual environment. Packaged, the server and a
+// small Python live next to the app and data goes into the user data folder.
 const { app, BrowserWindow, dialog, shell } = require("electron");
 const { spawn, spawnSync } = require("child_process");
 const net = require("net");
 const path = require("path");
+const fs = require("fs");
 
-const ROOT = path.join(__dirname, "..");
-const PYTHON =
-  process.platform === "win32"
+const PACKAGED = app.isPackaged;
+// The installer ships the server under resources/server and the Python it
+// uses under resources/python; unpackaged they sit in the project folder.
+const ROOT = PACKAGED ? path.join(process.resourcesPath, "server") : path.join(__dirname, "..");
+const PYTHON = PACKAGED
+  ? path.join(process.resourcesPath, "python", "python.exe")
+  : process.platform === "win32"
     ? path.join(ROOT, ".venv", "Scripts", "python.exe")
     : path.join(ROOT, ".venv", "bin", "python");
-const PORT = Number(process.env.MONEYMATTERS_PORT || 8000);
+// A different port when packaged so the app never attaches to a developer
+// copy of the server running on 8000.
+const PORT = Number(process.env.MONEYMATTERS_PORT || (PACKAGED ? 8123 : 8000));
+// A caller-set data dir (used for testing) must not be overridden.
+const DATA_DIR = PACKAGED
+  ? process.env.MONEYMATTERS_DATA_DIR || path.join(app.getPath("userData"), "data")
+  : null;
 const APP_URL = `http://127.0.0.1:${PORT}/`;
 
 // The first start can build the frontend, which takes a while.
@@ -62,7 +74,9 @@ function createWindow() {
     height: 850,
     title: "MoneyMatters",
     autoHideMenuBar: true,
-    icon: path.join(ROOT, "frontend", "public", "icon-512.png"),
+    icon: PACKAGED
+      ? path.join(ROOT, "frontend", "dist", "icon-512.png")
+      : path.join(ROOT, "frontend", "public", "icon-512.png"),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -118,15 +132,7 @@ async function startServer() {
     return;
   }
 
-  child = spawn(
-    PYTHON,
-    ["-u", "start.py", "desktop"],
-    {
-      cwd: ROOT,
-      windowsHide: true,
-      detached: process.platform !== "win32",
-    }
-  );
+  child = spawnServer();
 
   // Both streams must be read: Django logs to stderr, and an unread pipe stalls it.
   const keepTail = (chunk) => {
@@ -158,17 +164,37 @@ async function startServer() {
   if (win) fail("The server did not start within three minutes.");
 }
 
+function spawnServer() {
+  const env = { ...process.env, MONEYMATTERS_PORT: String(PORT) };
+  if (PACKAGED) {
+    // Keep the installed app from picking up a developer's settings, and from
+    // writing byte-code into the read-only install. A caller-set data dir is
+    // left alone so tests can point it somewhere else.
+    if (!process.env.MONEYMATTERS_DATA_DIR) env.MONEYMATTERS_DATA_DIR = DATA_DIR;
+    env.PYTHONDONTWRITEBYTECODE = "1";
+    delete env.MONEYMATTERS_DEBUG;
+    delete env.DJANGO_SETTINGS_MODULE;
+  }
+  return spawn(PYTHON, ["-u", "start.py", "desktop"], {
+    cwd: ROOT,
+    windowsHide: true,
+    detached: process.platform !== "win32",
+    env,
+  });
+}
+
 app.whenReady().then(() => {
   if (!app.hasSingleInstanceLock()) return; // the first copy is handling it
-  if (!require("fs").existsSync(PYTHON)) {
+  if (!fs.existsSync(PYTHON)) {
     dialog.showErrorBox(
       "MoneyMatters",
-      "The Python environment is missing from the project folder.\n" +
+      "The Python environment is missing.\n" +
         `Expected it at:\n${PYTHON}`
     );
     app.quit();
     return;
   }
+  if (DATA_DIR) fs.mkdirSync(DATA_DIR, { recursive: true });
   startServer();
 });
 

@@ -20,6 +20,9 @@ backups/
 frontend/node_modules/
 desktop/node_modules/
 frontend/dist/
+# Built by desktop/build.py: staged server and Python, then the installer.
+desktop/build/
+desktop/release/
 
 # IDE
 .vscode/

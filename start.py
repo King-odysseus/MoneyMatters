@@ -20,6 +20,9 @@ ROOT = Path(__file__).resolve().parent
 FRONTEND = ROOT / "frontend"
 PORT = int(os.environ.get("MONEYMATTERS_PORT") or 8000)
 URL = f"http://127.0.0.1:{PORT}/"
+# Same folder config/settings.py uses: the installed app keeps its writable
+# files there, the project folder otherwise.
+DATA_DIR = Path(os.environ.get("MONEYMATTERS_DATA_DIR") or ROOT)
 
 
 def manage(*args):
@@ -36,6 +39,10 @@ def needs_build():
     built = FRONTEND / "dist" / "index.html"
     if not built.exists():
         return True
+    # An installed copy ships only the built screens: without the sources
+    # there is nothing to build and nothing to compare against.
+    if not (FRONTEND / "src").exists():
+        return False
     sources = [FRONTEND / "index.html", FRONTEND / "package.json", FRONTEND / "vite.config.js",
                *(FRONTEND / "src").rglob("*")]
     return max(p.stat().st_mtime for p in sources if p.is_file()) > built.stat().st_mtime
@@ -98,7 +105,7 @@ def serve(phone=False, open_browser=True):
 
 
 def choose_backup_folder():
-    setting = ROOT / "backup_folder.txt"
+    setting = DATA_DIR / "backup_folder.txt"
     if setting.exists():
         print(f"Second copies now go to: {setting.read_text(encoding='utf-8').strip()}")
     print("Type a folder on a USB drive or in a cloud-synced folder, such as E:\\ .")

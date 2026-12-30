@@ -18,6 +18,11 @@ from pathlib import Path
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# The installed desktop app ships read-only code and keeps the database and
+# backups in a data folder it points at via the environment. Unset means the
+# project folder, so development and tests see exactly the old paths.
+DATA_DIR = Path(os.environ.get('MONEYMATTERS_DATA_DIR') or BASE_DIR)
+
 
 def _secret_key():
     """This install's own signing key, made on first run and never committed."""
@@ -112,17 +117,17 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': DATA_DIR / 'db.sqlite3',
     }
 }
 
 
 # A copy of the database is kept once a day (see accounts/backups.py). Off
 # under tests so a test run never writes into the real backups folder.
-BACKUP_DIR = BASE_DIR / 'backups'
+BACKUP_DIR = DATA_DIR / 'backups'
 BACKUPS_ENABLED = sys.argv[1:2] != ['test'] and 'pytest' not in sys.modules
 # Names the folder for a second copy, such as on a USB drive (see start.py).
-BACKUP_FOLDER_FILE = BASE_DIR / 'backup_folder.txt' if BACKUPS_ENABLED else None
+BACKUP_FOLDER_FILE = DATA_DIR / 'backup_folder.txt' if BACKUPS_ENABLED else None
 
 
 # Password validation

@@ -1,13 +1,43 @@
 {
   "name": "moneymatters-desktop",
+  "productName": "MoneyMatters",
   "version": "1.0.0",
   "private": true,
   "description": "Desktop window around the local MoneyMatters server",
   "main": "main.js",
+  "author": "MoneyMatters",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
   },
   "devDependencies": {
-    "electron": "^44.13.3"
+    "electron": "^44.13.3",
+    "electron-builder": "^26"
+  },
+  "build": {
+    "appId": "local.moneymatters.desktop",
+    "npmRebuild": false,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "build/server", "to": "server" },
+      { "from": "build/python", "to": "python" }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "artifactName": "MoneyMatters-Setup-${version}.exe"
+    }
   }
 }

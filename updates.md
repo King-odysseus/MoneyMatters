@@ -1,5 +1,13 @@
 # Updates
 
+## 2026-12-30 - Windows setup file (Windows)
+
+- Added: `python desktop/build.py` builds desktop/release/MoneyMatters-Setup-1.0.0.exe, with its own Python inside. The installed app keeps its database and backups in %APPDATA%\MoneyMatters\data and uses port 8123.
+- Changed: `MONEYMATTERS_DATA_DIR` moves the database and backups; unset, nothing changes. Fixed first-time setup in `Start desktop app.cmd`.
+- Key files: desktop/build.py, desktop/main.js, desktop/package.json, config/settings.py, start.py.
+- Other OS: run `python manage.py test`. The setup file is Windows only; `npm install` inside desktop/ for the new electron-builder package.
+- Windows: tests pass; the packed app started and stopped cleanly on an empty data folder.
+
 ## 2026-12-29 - Desktop window (Windows)
 
 - Added: an Electron window that starts the server, shows the app and stops the server on close. Double-click `Start desktop app.cmd`. It is not an installer: it runs from the project folder with `.venv`.
