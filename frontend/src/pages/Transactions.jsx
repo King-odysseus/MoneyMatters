@@ -31,7 +31,6 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, currentFinancialYear, get, getAllPages, signedMoney } from "../api";
 import { useAuth } from "../auth";
 import { ErrorNote, PageHead } from "../components/ui";
-import MoneyTabs from "../components/MoneyTabs";
 import { ManageCategories, useCategories } from "./features/categories";
 import { AccountSelect, accountValue, cleanAmount, sourceLabel } from "./features/shared";
 
@@ -517,7 +516,6 @@ export default function Transactions() {
       </PageHead>
 
       {/* One tab bar shared by the three money pages; the routes stay. */}
-      <MoneyTabs />
 
       {error && <p className="mb-4 text-danger" role="alert">{error}</p>}
       {!canWrite && (
@@ -883,7 +881,6 @@ export function LiveExpenses() {
       </PageHead>
 
       {/* One tab bar shared by the three money pages; the routes stay. */}
-      <MoneyTabs />
 
       {error && <p className="mb-4 text-danger" role="alert">{error}</p>}
       {!canWrite && (

@@ -2,102 +2,15 @@
 // mockup (frontend/src/mockup/main.jsx) to the real react-router routes.
 // No assistant panel here yet; that arrives in a later phase.
 import { Fragment, useEffect, useState } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Avatar, Button, Checkbox, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Tooltip,
 } from "@heroui/react";
 import { currency, get, toIsoDate } from "../api";
 import { useAuth } from "../auth";
-import {
-  IconAccounts,
-  IconAssistant,
-  IconBills,
-  IconBudgets,
-  IconCalendar,
-  IconChallenge,
-  IconChevronLeft,
-  IconChevronRight,
-  IconDashboard,
-  IconData,
-  IconFees,
-  IconHistory,
-  IconInvestments,
-  IconLedger,
-  IconLogo,
-  IconMoon,
-  IconMortgage,
-  IconNetWorth,
-  IconPots,
-  IconProjects,
-  IconReports,
-  IconSettings,
-  IconSignOut,
-  IconSun,
-  IconTransactions,
-  IconTBills,
-  IconYearEnd,
-} from "./icons";
-
-// Keep the live menu grouped like the reference so the sidebar remains a
-// mental map of the product, while still exposing only real application routes.
-const NAV = [
-  [
-    "Overview",
-    [
-      { to: "/", label: "Home", Icon: IconDashboard, end: true },
-      { to: "/payday", label: "Until payday", Icon: IconCalendar },
-      // One Money item stands in for the old Transactions, Money in and
-      // Expenses entries; `match` keeps it highlighted on all three routes.
-      { to: "/transactions", label: "Money", Icon: IconTransactions,
-        match: ["/transactions", "/income", "/expenses"] },
-      { to: "/bills", label: "Recurring bills", Icon: IconBills },
-      { to: "/calendar", label: "Calendar", Icon: IconCalendar },
-      { to: "/checkup", label: "Monthly check-up", Icon: IconCalendar },
-      { to: "/assistant", label: "Assistant", Icon: IconAssistant },
-    ],
-  ],
-  [
-    "Plan",
-    [
-      { to: "/budgets", label: "Budgets", Icon: IconBudgets },
-      { to: "/shared", label: "Who owes whom", Icon: IconBudgets },
-      { to: "/pots", label: "Pots and goals", Icon: IconPots },
-      { to: "/challenge", label: "Savings challenge", Icon: IconChallenge },
-    ],
-  ],
-  [
-    "Year",
-    [
-      { to: "/setup", label: "Set up your year", Icon: IconSettings },
-      { to: "/ledger", label: "Year ledger", Icon: IconLedger },
-      { to: "/reports", label: "Reports", Icon: IconReports },
-      { to: "/yearend", label: "Year close-out", Icon: IconYearEnd },
-    ],
-  ],
-  [
-    "Wealth",
-    [
-      { to: "/networth", label: "Net worth", Icon: IconNetWorth },
-      { to: "/accounts", label: "Accounts", Icon: IconAccounts },
-      { to: "/mortgage", label: "Mortgage", Icon: IconMortgage },
-      { to: "/tbills", label: "T-Bills", Icon: IconTBills },
-      { to: "/investments", label: "Investments", Icon: IconInvestments },
-      { to: "/projects", label: "Property and projects", Icon: IconProjects },
-      { to: "/fees", label: "Fees", Icon: IconFees },
-    ],
-  ],
-  [
-    "Manage",
-    [
-      { to: "/data", label: "Import and export", Icon: IconData },
-      { to: "/history", label: "Change history", Icon: IconHistory },
-      { to: "/settings", label: "Settings", Icon: IconSettings },
-    ],
-  ],
-];
-
-// Home and Settings cannot be hidden: without them there is no way back.
-const ALWAYS_SHOWN = ["/", "/settings"];
+import { IconChevronLeft, IconChevronRight, IconLogo, IconMoon, IconSignOut, IconSun } from "./icons";
+import { ALWAYS_SHOWN, NAV, SECTIONS, visiblePages } from "./nav";
+import SectionTabs from "./SectionTabs";
 
 function readList(key) {
   try {
@@ -139,11 +52,14 @@ function GroupToggle({ group, closed, onToggle }) {
   );
 }
 
-// Which links of a group to draw. A folded group still shows the page you are
-// on, so the menu never loses your place.
+const onSection = (item, pathname) => item.pages.some((p) => p.to === pathname);
+
+// Which links of a group to draw. A section points at its first page still
+// shown, and a folded group keeps the one you are on so you never lose your place.
 function visibleItems(items, { hidden, closed, pathname }) {
-  const on = (item) => (item.match ?? [item.to]).includes(pathname);
-  return items.filter((item) => !hidden.includes(item.to) && (!closed || on(item)));
+  return items
+    .map((item) => ({ ...item, to: visiblePages(item, hidden)[0]?.to }))
+    .filter((item) => item.to && (!closed || onSection(item, pathname)));
 }
 
 function CustomiseMenu({ isOpen, onClose, hidden, onToggle, onShowAll }) {
@@ -153,14 +69,14 @@ function CustomiseMenu({ isOpen, onClose, hidden, onToggle, onShowAll }) {
         <ModalHeader className="flex flex-col gap-1">
           Customise menu
           <span className="text-xs font-normal text-default-500">
-            Untick the sections you do not use. Nothing is deleted, and you can tick them again at any time.
+            Untick the pages you do not use. Nothing is deleted, and you can tick them again at any time.
           </span>
         </ModalHeader>
         <ModalBody>
           {NAV.map(([group, items]) => (
             <fieldset key={group} className="flex flex-col gap-1">
               <legend className="pb-1 text-[11px] font-bold uppercase tracking-widest text-default-400">{group}</legend>
-              {items.map(({ to, label }) => (
+              {items.flatMap((item) => item.pages).map(({ to, label }) => (
                 <Checkbox key={to} isSelected={!hidden.includes(to)} isDisabled={ALWAYS_SHOWN.includes(to)}
                   onValueChange={() => onToggle(to)}>
                   {label}
@@ -196,12 +112,9 @@ export function SizeControl({ size, onChange, className = "" }) {
   );
 }
 
-// The four items pinned to the mobile bottom bar. These are the first four
-// entries in NAV order; the bar is built by filtering NAV on these labels, so
-// it stays in sync if the desktop menu is ever reordered. The raised "More"
-// button is inserted after the second one, giving Home, Money, More, Recurring
-// bills, Pots and goals.
-const PINNED_LABELS = ["Home", "Money", "Recurring bills", "Pots and goals"];
+// The four sections pinned to the phone's bottom bar, with a shorter name where
+// the full one would not fit. The raised "More" button sits after the second.
+const PINNED = { Home: "Home", Money: "Money", "Budgets and pots": "Budgets", "Net worth": "Net worth" };
 
 // Small inline icon for the raised "More" button: the icon set has no
 // menu/dots glyph and icons.jsx is out of scope for this change.
@@ -258,7 +171,7 @@ function Sidebar({ collapsed, onToggle, narrow, menu }) {
           // only applies to the wide sidebar.
           const closed = !collapsed && menu.closed.includes(group);
           const shown = visibleItems(items, { hidden: menu.hidden, closed, pathname });
-          if (items.every((item) => menu.hidden.includes(item.to))) return null;
+          if (items.every((item) => visiblePages(item, menu.hidden).length === 0)) return null;
           return (
           <div key={group} className="flex flex-col gap-0.5">
             {collapsed ? (
@@ -266,42 +179,32 @@ function Sidebar({ collapsed, onToggle, narrow, menu }) {
             ) : (
               <GroupToggle group={group} closed={closed} onToggle={menu.toggleGroup} />
             )}
-            {shown.map(({ to, label, Icon, end, match }) => {
+            {shown.map((item) => {
+              const { to, label, Icon } = item;
+              const active = onSection(item, pathname);
               const link = (
-                <NavLink
+                <Link
                   to={to}
-                  end={end}
                   aria-label={label}
+                  aria-current={active ? "page" : undefined}
                   title={collapsed ? label : undefined}
-                  className={({ isActive }) => {
-                    // Items with a `match` list (like Money) highlight on any
-                    // of their routes; everything else uses NavLink's own match.
-                    const active = match ? match.includes(pathname) : isActive;
-                    // mm-nav-link is a stable CSS hook (tokens.css) that keeps
-                    // the browser underline off these links in every state.
-                    return `mm-nav-link relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary ${collapsed ? "justify-center" : ""} ${active ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100 hover:text-foreground"}`;
-                  }}
+                  // mm-nav-link is a stable CSS hook (tokens.css) that keeps
+                  // the browser underline off these links in every state.
+                  className={`mm-nav-link relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary ${collapsed ? "justify-center" : ""} ${active ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100 hover:text-foreground"}`}
                 >
-                  {({ isActive }) => {
-                    const active = match ? match.includes(pathname) : isActive;
-                    return (
-                    <>
-                      {active && (
-                        <span className="absolute -left-3 top-1/4 h-1/2 w-1 rounded-r bg-primary" />
-                      )}
-                      <Icon className="h-5 w-5 shrink-0" />
-                      {!collapsed && label}
-                    </>
-                    );
-                  }}
-                </NavLink>
+                  {active && (
+                    <span className="absolute -left-3 top-1/4 h-1/2 w-1 rounded-r bg-primary" />
+                  )}
+                  <Icon className="h-5 w-5 shrink-0" />
+                  {!collapsed && label}
+                </Link>
               );
               return collapsed ? (
-                <Tooltip key={to} content={label} placement="right" delay={150}>
+                <Tooltip key={label} content={label} placement="right" delay={150}>
                   {link}
                 </Tooltip>
               ) : (
-                <div key={to}>{link}</div>
+                <div key={label}>{link}</div>
               );
             })}
           </div>
@@ -415,26 +318,22 @@ function MobileNav({ menu }) {
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const pinned = NAV.flatMap(([, items]) => items).filter((item) =>
-    PINNED_LABELS.includes(item.label),
-  );
-  // The drawer lists every page, including the pinned four. Pages the user has
-  // hidden sit in their own folded list, so everything stays reachable.
-  const hiddenItems = NAV.flatMap(([, items]) => items).filter((item) => menu.hidden.includes(item.to));
+  const pinned = visibleItems(SECTIONS.filter((item) => item.label in PINNED),
+    { hidden: menu.hidden, closed: false, pathname: location.pathname });
+  // Hidden pages sit in their own folded list, so everything stays reachable.
+  const hiddenPages = SECTIONS.flatMap((item) => item.pages.map((p) => ({ ...p, Icon: item.Icon })))
+    .filter((p) => menu.hidden.includes(p.to) && !ALWAYS_SHOWN.includes(p.to));
   const [showHidden, setShowHidden] = useState(false);
-  const drawerLink = ({ to, label, Icon, end, match }) => (
-    <NavLink
+  const drawerLink = ({ to, label, Icon }, active) => (
+    <Link
       key={to}
       to={to}
-      end={end}
-      className={({ isActive }) => {
-        const active = match ? match.includes(location.pathname) : isActive;
-        return `flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium ${active ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100"}`;
-      }}
+      aria-current={active ? "page" : undefined}
+      className={`mm-nav-link flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium ${active ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100"}`}
     >
       <Icon className="h-5 w-5 shrink-0" />
       {label}
-    </NavLink>
+    </Link>
   );
 
   // Raised centre button, deliberately not one of the bar's flat slots: it
@@ -457,22 +356,18 @@ function MobileNav({ menu }) {
   return (
     <>
       <nav className="mm-bottom-nav" aria-label="Main">
-        {pinned.map(({ to, label, Icon, end, match }, i) => (
-          <Fragment key={to}>
-            <NavLink
-              to={to}
-              end={end}
-              className={({ isActive }) => {
-                const active = match ? match.includes(location.pathname) : isActive;
-                return `mm-bottom-item${active ? " active" : ""}`;
-              }}
+        {pinned.map((item, i) => (
+          <Fragment key={item.label}>
+            <Link
+              to={item.to}
+              className={`mm-bottom-item${onSection(item, location.pathname) ? " active" : ""}`}
             >
-              <Icon className="h-5 w-5" />
-              <span>{label}</span>
-            </NavLink>
+              <item.Icon className="h-5 w-5" />
+              <span>{PINNED[item.label]}</span>
+            </Link>
             {/* Centre slot: four pinned links plus More make five controls,
                 so inserting after the second one (Money) puts More in the
-                middle, between Money and Recurring bills. */}
+                middle, between Money and Budgets. */}
             {i === 1 && moreButton}
           </Fragment>
         ))}
@@ -504,19 +399,20 @@ function MobileNav({ menu }) {
               aria-label="All pages"
             >
               {NAV.map(([group, items]) => {
-                if (items.every((item) => menu.hidden.includes(item.to))) return null;
+                if (items.every((item) => visiblePages(item, menu.hidden).length === 0)) return null;
                 const closed = menu.closed.includes(group);
                 return (
                   <div key={group} className="flex shrink-0 flex-col gap-0.5">
                     <GroupToggle group={group} closed={closed} onToggle={menu.toggleGroup} />
-                    {visibleItems(items, { hidden: menu.hidden, closed, pathname: location.pathname }).map(drawerLink)}
+                    {visibleItems(items, { hidden: menu.hidden, closed, pathname: location.pathname })
+                      .map((item) => drawerLink(item, onSection(item, location.pathname)))}
                   </div>
                 );
               })}
-              {hiddenItems.length > 0 && (
+              {hiddenPages.length > 0 && (
                 <div className="flex shrink-0 flex-col gap-0.5">
                   <GroupToggle group="Hidden pages" closed={!showHidden} onToggle={() => setShowHidden((v) => !v)} />
-                  {showHidden && hiddenItems.map(drawerLink)}
+                  {showHidden && hiddenPages.map((p) => drawerLink(p, p.to === location.pathname))}
                 </div>
               )}
               <Button size="sm" variant="light" radius="full" className="shrink-0 text-default-500"
@@ -697,7 +593,10 @@ export default function Shell({ children }) {
           16px on each side; from md up the wider pl/pr clear the sidebar and
           the fixed toggle, and the max-w-7xl wrapper stays centered. */}
       <main className="min-w-0 flex-1 px-4 pb-24 pt-6 md:pl-8 md:pr-20">
-        <div className="mx-auto w-full max-w-7xl">{children}</div>
+        <div className="mx-auto w-full max-w-7xl">
+          <SectionTabs hidden={hidden} />
+          {children}
+        </div>
       </main>
     </div>
   );

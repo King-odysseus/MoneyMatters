@@ -11,6 +11,7 @@ import CheckUp from "./pages/CheckUp";
 import Settings, { HouseholdAdminPanels } from "./pages/Settings";
 import SignUp from "./pages/SignUp";
 import ForgotPassword from "./pages/ForgotPassword";
+import SectionTabs from "./components/SectionTabs";
 import { ApiError } from "./api";
 
 // The test browser has no ResizeObserver, which HeroUI's tab bar needs.
@@ -277,5 +278,21 @@ describe("Sign up", () => {
     expect(await screen.findByText("The passwords do not match.")).toBeTruthy();
     await press("Create account");
     expect(server.writes.length).toBe(0);
+  });
+});
+
+describe("Pages that share a menu link", () => {
+  const at = (path, hidden) => render(
+    <MemoryRouter initialEntries={[path]}><SectionTabs hidden={hidden} /></MemoryRouter>);
+  const tabs = () => screen.queryAllByRole("tab").map((tab) => tab.textContent);
+
+  it("shows the section's pages as tabs, leaving out hidden ones", () => {
+    at("/bills", ["/shared"]);
+    expect(tabs()).toEqual(["All entries", "Income", "One-off spending", "Recurring bills"]);
+  });
+
+  it("draws nothing for a page on its own", () => {
+    at("/assistant", []);
+    expect(tabs()).toEqual([]);
   });
 });

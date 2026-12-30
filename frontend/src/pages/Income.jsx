@@ -20,7 +20,6 @@ import { CalendarDate } from "@internationalized/date";
 import { api, currency, del, get, getAllPages, patch, post, put } from "../api";
 import { useAuth } from "../auth";
 import { PageHead, Stat, StatRow } from "../components/ui";
-import MoneyTabs from "../components/MoneyTabs";
 import {
   AccountSelect, FormModal, RowActions, SectionTitle, accountFields, accountValue, cleanAmount, fiscalMonths,
   fiscalYearOf, monthKey, shortDate, sourceLabel, todayIso, useAccounts, useLoad, withCurrent, yearLabel,
@@ -265,7 +264,6 @@ export default function Income() {
       </PageHead>
 
       {/* One tab bar shared by the three money pages; the routes stay. */}
-      <MoneyTabs />
 
       <StatRow>
         <Stat label="Money in for the month" value={currency(monthTotal)} tone="good"
