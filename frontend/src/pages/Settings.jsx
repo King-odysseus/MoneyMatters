@@ -84,6 +84,74 @@ function useHashScroll() {
   }, [hash]);
 }
 
+// One password prompt for anything destructive. The caller passes an
+// onConfirm(password) that throws on failure; a current_password error lands
+// under the input, anything else goes to the top note.
+export function PasswordConfirmModal({ isOpen, title, text, confirmLabel, onConfirm, onClose }) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+  const [detail, setDetail] = useState("");
+
+  // Every open starts clean: no leftover password or error from a past try.
+  useEffect(() => {
+    if (isOpen) {
+      setPassword("");
+      setPasswordError("");
+      setDetail("");
+      setBusy(false);
+    }
+  }, [isOpen]);
+
+  async function submit(e) {
+    e.preventDefault();
+    if (busy || password === "") return;
+    setBusy(true);
+    setPasswordError("");
+    setDetail("");
+    try {
+      await onConfirm(password);
+    } catch (err) {
+      const body = err?.body && typeof err.body === "object" ? err.body : {};
+      if (body.current_password?.length) setPasswordError(body.current_password[0]);
+      else setDetail(body.name?.[0] || body.detail || err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} placement="center" backdrop="blur">
+      <ModalContent>
+        <ModalHeader>{title}</ModalHeader>
+        <ModalBody>
+          <form onSubmit={submit} className="flex flex-col gap-3">
+            <ErrorNote message={detail} />
+            <p className="text-sm text-default-500">{text}</p>
+            <Input type="password" label="Your password" autoComplete="current-password"
+              validationBehavior="aria"
+              value={password}
+              onValueChange={(value) => {
+                setPassword(value);
+                setPasswordError("");
+              }}
+              isInvalid={passwordError !== ""}
+              errorMessage={passwordError || undefined} />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="submit" color="danger" radius="full" isLoading={busy} isDisabled={password === ""}>
+                {confirmLabel}
+              </Button>
+              <Button type="button" variant="light" radius="full" isDisabled={busy} onPress={onClose}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        </ModalBody>
+      </ModalContent>
+    </Modal>
+  );
+}
+
 // Admins only: two doors to the same setup wizard. "Set up again" runs the
 // wizard over an existing household; "Start again from nothing" wipes every
 // entry first (the back end saves a backup copy before deleting) and then
@@ -128,7 +196,7 @@ export function HouseholdAdminPanels({ householdName }) {
       // This tab unmounts on the way out, so the setup page shows the message.
       navigate("/onboarding", { state: { notice: answer?.backup
         ? `Household cleared. A copy was saved in the backups folder as ${answer.backup}.`
-        : "Household cleared." } });
+        : "Household cleared.", backup: answer?.backup || null } });
     } catch (err) {
       // DRF answers {field: [messages]} or {detail}; keep both apart so each
       // error shows under its own input.
@@ -824,11 +892,14 @@ function fileSize(bytes) {
 function BackupTab() {
   const [file, setFile] = useState(null);
   const inputRef = useRef(null);
-  const { busy, error, message, run } = useAction();
   const backups = useLoad("/api/sync/backups/");
   const second = useLoad("/api/sync/backup-folder/");
   const [folder, setFolder] = useState("");
   const folderAction = useAction();
+  // Both restore flows share the one modal: uploadRestoreOpen for the chosen
+  // file, savedRestoreName (or null) for a row in the saved list.
+  const [uploadRestoreOpen, setUploadRestoreOpen] = useState(false);
+  const [savedRestoreName, setSavedRestoreName] = useState(null);
 
   function saveFolder(value) {
     folderAction.run(async () => {
@@ -841,14 +912,22 @@ function BackupTab() {
   async function restore(e) {
     e.preventDefault();
     if (!file) return;
-    if (!window.confirm("Replace everything in the app with this backup? Changes made since that backup will be gone.")) return;
-    const ok = await run(async () => {
-      const body = new FormData();
-      body.append("file", file);
-      await api("/api/sync/restore/", { method: "POST", body });
-    }, "Backup restored.");
-    // Every screen holds data from the old database, so start afresh.
-    if (ok) window.location.reload();
+    setUploadRestoreOpen(true);
+  }
+
+  async function confirmUploadRestore(password) {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("current_password", password);
+    await api("/api/sync/restore/", { method: "POST", body });
+    // Every screen holds data from the old database, so start afresh. The
+    // reload wins over any modal close, so no cleanup is needed here.
+    window.location.reload();
+  }
+
+  async function confirmSavedRestore(password) {
+    await post("/api/sync/restore-saved/", { name: savedRestoreName, current_password: password });
+    window.location.reload();
   }
 
   return (
@@ -861,26 +940,33 @@ function BackupTab() {
       </Panel>
 
       <Panel title="Restore a backup" sub="A safety copy of the current data is kept before anything is replaced.">
-        <ErrorNote message={error} />
-        <Success>{message}</Success>
         <form onSubmit={restore} className="flex flex-wrap items-center gap-3">
           <input ref={inputRef} type="file" accept=".sqlite3,.db,.sqlite" className="hidden" tabIndex={-1} aria-hidden="true"
             onChange={(e) => setFile(e.target.files[0] || null)} />
-          <Button variant="bordered" radius="full" isDisabled={busy} onPress={() => inputRef.current?.click()}>Choose backup file</Button>
+          <Button variant="bordered" radius="full" onPress={() => inputRef.current?.click()}>Choose backup file</Button>
           {file && <span className="break-all text-sm text-default-500">{file.name}</span>}
-          <Button type="submit" color="danger" variant="flat" radius="full" isLoading={busy} isDisabled={!file}>Restore</Button>
+          <Button type="submit" color="danger" variant="flat" radius="full" isDisabled={!file}>Restore</Button>
         </form>
       </Panel>
 
-      <Panel title="Automatic backups" sub="A copy is made once a day in the backups folder of the app. The last 14 are kept.">
+      <Panel title="Saved backups" sub="A copy is made once a day, and before a reset. The last 14 daily copies are kept.">
         <ErrorNote message={backups.error} onRetry={backups.reload} />
         {!backups.data && !backups.error && <Loading label="Looking for backups..." />}
-        {backups.data?.length === 0 && <p className="text-sm text-default-500">No automatic backups yet.</p>}
+        {backups.data?.length === 0 && <p className="text-sm text-default-500">No saved backups yet.</p>}
         {backups.data?.map((b) => (
           <div key={b.name} className="flex flex-wrap justify-between gap-2 rounded-xl px-2 py-1 text-sm hover:bg-default-100">
-            <span className="min-w-0 break-all font-semibold">{b.name}</span>
-            <span className="text-default-500">
-              {new Date(b.created).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} · {fileSize(b.size)}
+            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              <span className="min-w-0 break-all font-semibold">{b.name}</span>
+              {b.name.startsWith("before-reset") && <Chip size="sm" variant="flat">Before reset</Chip>}
+            </span>
+            <span className="flex items-center gap-2">
+              <span className="text-default-500">
+                {new Date(b.created).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} · {fileSize(b.size)}
+              </span>
+              <Button size="sm" variant="flat" color="danger" radius="full"
+                onPress={() => setSavedRestoreName(b.name)}>
+                Restore
+              </Button>
             </span>
           </div>
         ))}
@@ -915,6 +1001,15 @@ function BackupTab() {
           )}
         </form>
       </Panel>
+
+      <PasswordConfirmModal isOpen={uploadRestoreOpen} onClose={() => setUploadRestoreOpen(false)}
+        title="Restore this backup"
+        text="Everything in the app is replaced with this backup. Changes made since it was taken will be gone."
+        confirmLabel="Restore" onConfirm={confirmUploadRestore} />
+      <PasswordConfirmModal isOpen={savedRestoreName !== null} onClose={() => setSavedRestoreName(null)}
+        title="Put back this copy"
+        text={`Everything in the app is replaced with the copy ${savedRestoreName ?? ""}.`}
+        confirmLabel="Put it back" onConfirm={confirmSavedRestore} />
     </div>
   );
 }

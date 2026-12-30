@@ -5,6 +5,7 @@ import { getAllPages, get, patch, post, put, toIsoDate } from "../api";
 import { useAuth } from "../auth";
 import { IconChevronRight, IconLogo } from "../components/icons";
 import { ErrorNote } from "../components/ui";
+import { PasswordConfirmModal } from "./Settings";
 
 // Household setup: a step list on the left and the wizard on the right. The
 // household is created at the "Check and create" step, because everything after
@@ -160,8 +161,10 @@ function RowsForm({ step, rows, onChange, currency }) {
 export default function Onboarding() {
   const { me, setMe, refresh } = useAuth();
   const navigate = useNavigate();
-  // Set when Settings has just cleared the household.
-  const notice = useLocation().state?.notice;
+  // Set when Settings has just cleared the household. `backup` names the
+  // safety copy the reset saved, when the answer included one.
+  const { notice, backup } = useLocation().state || {};
+  const [undoOpen, setUndoOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const [form, setForm] = useState({
     full_name: me?.profile?.full_name || "",
@@ -501,6 +504,12 @@ export default function Onboarding() {
           <Progress aria-label="Setup progress" size="sm" value={pct} color="primary" />
           <ErrorNote message={error} />
           {notice && index === 0 && <p className="text-sm text-success" role="status">{notice}</p>}
+          {backup && index === 0 && (
+            <Button size="sm" variant="flat" color="danger" radius="full" className="self-start"
+              onPress={() => setUndoOpen(true)}>
+              Undo the reset
+            </Button>
+          )}
           <div className="min-h-[16rem]">{body}</div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             {/* No way back past creation: the household already exists. In
@@ -530,6 +539,17 @@ export default function Onboarding() {
           </div>
         </CardBody>
       </Card>
+
+      {backup && (
+        <PasswordConfirmModal isOpen={undoOpen} onClose={() => setUndoOpen(false)}
+          title="Undo the reset"
+          text="Everything is put back as it was just before the reset."
+          confirmLabel="Undo reset"
+          onConfirm={async (password) => {
+            await post("/api/sync/restore-saved/", { name: backup, current_password: password });
+            window.location.assign("/");
+          }} />
+      )}
     </div>
   );
 }
