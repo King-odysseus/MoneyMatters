@@ -51,8 +51,9 @@ export default function SignUp() {
   }
 
   const footer = (
-    <div className="mt-4 text-sm text-(--muted)">
-      <Link to="/signin" className="text-primary">Already have an account? Sign in</Link>
+    <div className="mt-6 text-center text-sm text-(--muted)">
+      Already have an account?{" "}
+      <Link to="/signin" className="font-medium text-primary">Sign in</Link>
     </div>
   );
 
@@ -81,14 +82,10 @@ export default function SignUp() {
     >
       {error && <div className="auth-error" role="alert">{error}</div>}
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
-        <div>
-          <Input id="full_name" label="Full name" value={form.full_name} onValueChange={set("full_name")}
-                 autoComplete="name" required variant="bordered" />
-        </div>
-        <div>
-          <Input id="email" label="Email" type="email" value={form.email} onValueChange={set("email")}
-                 autoComplete="email" required variant="bordered" />
-        </div>
+        <Input id="full_name" label="Full name" value={form.full_name} onValueChange={set("full_name")}
+               autoComplete="name" required variant="faded" />
+        <Input id="email" label="Email" type="email" value={form.email} onValueChange={set("email")}
+               autoComplete="email" required variant="faded" />
         <div>
           <PasswordInput id="password" value={form.password} onValueChange={set("password")}
                          autoComplete="new-password" />

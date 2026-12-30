@@ -40,21 +40,22 @@ export default function SignIn() {
       title="Welcome back"
       subtitle="Sign in to your household."
       footer={signupOpen && (
-        <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-(--muted)">
-          <Link to="/signup" className="text-primary">Create an account</Link>
+        <div className="mt-6 text-center text-sm text-(--muted)">
+          <Link to="/signup" className="font-medium text-primary">Create an account</Link>
         </div>
       )}
     >
       {error && <div className="auth-error" role="alert">{error}</div>}
-      <form onSubmit={onSubmit} className="flex flex-col gap-4">
+      <form onSubmit={onSubmit} className="flex flex-col gap-5">
+        <Input id="email" label="Email" type="email" value={email} autoComplete="email"
+               onValueChange={setEmail} required variant="faded" />
         <div>
-          <Input id="email" label="Email" type="email" value={email} autoComplete="email"
-                 onValueChange={setEmail} required variant="bordered" />
-        </div>
-        <PasswordInput id="password" value={password} onValueChange={setPassword}
-                       autoComplete="current-password" />
-        <div className="flex justify-end">
-          <Link to="/forgot-password" className="text-sm text-primary">Forgot password?</Link>
+          <PasswordInput id="password" value={password} onValueChange={setPassword}
+                         autoComplete="current-password" />
+          {/* The recovery link stays tight under the field it relates to. */}
+          <div className="mt-1.5 flex justify-end">
+            <Link to="/forgot-password" className="text-sm font-medium text-primary">Forgot password?</Link>
+          </div>
         </div>
         <Button className="w-full" size="lg" color="primary" radius="full" type="submit" isLoading={busy}>
           {busy ? "Signing in..." : "Sign in"}

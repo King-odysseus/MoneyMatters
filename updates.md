@@ -5,6 +5,7 @@
 - Added: Forgot password now sets a new password on the computer running the app (GET/POST /api/auth/local-reset/). Other devices are refused and CSRF is enforced.
 - Removed: the emailed-link reset (/api/auth/password-reset/, /reset/:uid/:token).
 - Changed: sign-in, sign-up, invite and forgot-password share components/AuthLayout.jsx, with Show password and Confirm password.
+- Changed: second design pass on those screens (one card size, inset blue panel with a sample payday card, eye icon on passwords).
 - Fixed: the money bag logo disappeared when two copies were on one page.
 - Other OS: no migrations, no new packages. Run `python manage.py test`, then `npm test` and `npm run build` in frontend.
 - Windows: 204 back end tests and 11 screen tests pass; reset and sign-in checked in a browser on a throwaway database.

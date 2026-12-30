@@ -51,8 +51,8 @@ export default function ForgotPassword() {
   }
 
   const footer = (
-    <div className="mt-4 text-sm text-(--muted)">
-      <Link to="/signin" className="text-primary">Back to sign in</Link>
+    <div className="mt-6 text-center text-sm text-(--muted)">
+      <Link to="/signin" className="font-medium text-primary">Back to sign in</Link>
     </div>
   );
 
@@ -85,16 +85,27 @@ export default function ForgotPassword() {
     body = (
       <>
         {error && <div className="auth-error" role="alert">{error}</div>}
-        <form onSubmit={onSubmit} className="flex flex-col gap-4">
+        <form onSubmit={onSubmit} className="flex flex-col gap-5">
           <RadioGroup
             label="Account"
-            orientation="horizontal"
             value={email}
             onValueChange={setEmail}
             errorMessage={email ? "" : "Choose the account to reset."}
+            className="w-full gap-3"
           >
+            {/* Each account is a selectable rounded row: soft grey fill,
+                blue tint when picked, long emails wrap instead of clipping.
+                The base label ships max-w-fit p-2 -m-2, so the row resets
+                the fit cap and the negative margin to become a true row. */}
             {status.accounts.map((account) => (
-              <Radio key={account} value={account}>{account}</Radio>
+              <Radio
+                key={account}
+                value={account}
+                className="m-0 w-full max-w-full items-center gap-3 rounded-2xl bg-(--surface-2) px-4 py-3 text-sm font-medium text-(--text) transition-colors data-[selected=true]:bg-primary/10"
+                classNames={{ wrapper: "border-(--muted) group-data-[selected=true]:border-primary" }}
+              >
+                <span className="min-w-0 break-all text-left">{account}</span>
+              </Radio>
             ))}
           </RadioGroup>
           <div>

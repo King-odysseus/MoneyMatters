@@ -258,3 +258,21 @@ export const IconSignOut = ({ className = "icon" }) => (
     <line x1="21" y1="12" x2="9" y2="12" />
   </svg>
 );
+
+// Password visibility toggles: standard eye / eye-off outlines, same stroke
+// language as the rest of the set so they sit naturally in field end slots.
+export const IconEye = ({ className = "icon" }) => (
+  <svg className={className} viewBox="0 0 24 24" {...base}>
+    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+
+export const IconEyeOff = ({ className = "icon" }) => (
+  <svg className={className} viewBox="0 0 24 24" {...base}>
+    <path d="M17.94 17.94A10.5 10.5 0 0 1 12 19c-7 0-11-7-11-7a20.3 20.3 0 0 1 5.06-5.94" />
+    <path d="M9.9 4.24A9.9 9.9 0 0 1 12 4c7 0 11 8 11 8a20.4 20.4 0 0 1-3.22 4.19" />
+    <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+    <path d="M1 1l22 22" />
+  </svg>
+);

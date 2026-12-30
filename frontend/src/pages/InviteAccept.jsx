@@ -52,8 +52,8 @@ export default function InviteAccept() {
         ? `You have been invited to join ${invite.household_name} as ${invite.permission_role.toLowerCase()}.`
         : "That invite did not work out."}
       footer={!invite || !invite.valid ? (
-        <div className="mt-4 text-sm text-(--muted)">
-          <Link to="/signin" className="text-primary">Go to sign in</Link>
+        <div className="mt-6 text-center text-sm text-(--muted)">
+          <Link to="/signin" className="font-medium text-primary">Go to sign in</Link>
         </div>
       ) : null}
     >
@@ -65,12 +65,8 @@ export default function InviteAccept() {
         <>
           {error && <div className="auth-error" role="alert">{error}</div>}
           <form onSubmit={onSubmit} className="flex flex-col gap-4">
-            <div>
-              <Input id="full_name" label="Full name" value={form.full_name} onValueChange={set("full_name")} required variant="bordered" />
-            </div>
-            <div>
-              <Input id="email" label="Email" type="email" value={form.email} onValueChange={set("email")} required variant="bordered" />
-            </div>
+            <Input id="full_name" label="Full name" value={form.full_name} onValueChange={set("full_name")} required variant="faded" />
+            <Input id="email" label="Email" type="email" value={form.email} onValueChange={set("email")} required variant="faded" />
             <div>
               <PasswordInput id="password" value={form.password} onValueChange={set("password")}
                              autoComplete="new-password" />
