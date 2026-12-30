@@ -122,6 +122,23 @@ export default function Dashboard() {
       </PageHead>
       <QuickAddModal isOpen={adding} onClose={() => setAdding(false)} onSaved={refresh} />
 
+      {data.payday && (
+        <Card shadow="md" radius="lg" className="mb-4">
+          <CardBody className="flex flex-wrap items-center gap-x-4 gap-y-1 p-4">
+            <div>
+              <p className="text-xs text-default-500">Left until payday</p>
+              <p className={`text-2xl font-bold tabular-nums ${Number(data.payday.left) < 0 ? "text-danger" : ""}`}>
+                {signedMoney(data.payday.left)}
+              </p>
+            </div>
+            <p className="text-sm text-default-500">
+              About {currency(data.payday.per_day)} a day for {data.payday.days} {data.payday.days === 1 ? "day" : "days"}
+            </p>
+            <Link className="text-sm text-primary" to="/payday">See how</Link>
+          </CardBody>
+        </Card>
+      )}
+
       <RemindersCard reminders={reminders} onDone={refresh} onError={setPayError} error={payError} />
 
       {data.imported_recently === false && canWrite && (
