@@ -6,8 +6,9 @@ import { currency, del, get, patch, post } from "../api";
 import { useAuth } from "../auth";
 import { PageHead, Stat, StatRow } from "../components/ui";
 import {
-  ErrorNote, FormModal, MONTH_SHORT, RowActions, ViewerNote, accountFields, accountValue, fetchAll, fiscalMonths,
-  fiscalYearOf, monthKey, num, shortDate, todayIso, useAccounts, useCanWrite, useLoad, withCurrent, yearLabel,
+  ErrorNote, FormModal, MONTH_LONG, MONTH_SHORT, RowActions, ViewerNote, accountFields, accountValue, fetchAll,
+  fiscalMonths, fiscalYearOf, monthKey, num, shortDate, todayIso, useAccounts, useCanWrite, useLoad, withCurrent,
+  yearLabel,
 } from "./features/shared";
 import { ManageCategories, useCategories } from "./features/categories";
 
@@ -206,6 +207,68 @@ export default function Expenses() {
         <Stat label="Still to pay" value={currency(yearCost - yearPaid)} hint={`In ${label}`} />
       </StatRow>
 
+      {/* Phones cannot show the year grid, so each bill gets one card for the
+          current month with the same month actions the grid cells offer. */}
+      <div className="mb-4 flex flex-col gap-3 md:hidden">
+        <p className="px-1 text-sm text-default-500">Bills for {MONTH_LONG[now.month - 1]} {now.year}.</p>
+        {bills.length === 0 && (
+          <Card shadow="md" radius="lg">
+            <CardBody className="p-5 text-center text-sm text-default-500">No recurring bills yet.</CardBody>
+          </Card>
+        )}
+        {bills.map((bill) => {
+          const info = monthInfo(bill, now);
+          const [chipColor, status] = !info.applies ? ["default", "Not due"]
+            : !info.included ? ["default", "Skipped"]
+            : info.paid ? ["success", "Paid"]
+            : ["warning", "Not paid"];
+          return (
+            <Card key={bill.id} shadow="md" radius="lg">
+              <CardBody className="gap-3 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold">{bill.name}</p>
+                    <p className="text-xs text-default-500">
+                      {bill.category}
+                      {bill.due_day && bill.frequency !== "weekly" ? `, due day ${bill.due_day}` : ""}
+                    </p>
+                  </div>
+                  <Chip size="sm" variant="flat" color={chipColor}>{status}</Chip>
+                </div>
+                {info.applies && (
+                  <p className="text-lg font-bold tabular-nums">
+                    {currency(info.amount, bill.currency)}{info.changed ? "*" : ""}
+                  </p>
+                )}
+                {canWrite && info.applies && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" radius="full" variant={info.paid ? "flat" : "solid"}
+                      color={info.paid ? "success" : "primary"}
+                      onPress={() => monthAction(bill, "paid", { year: now.year, month: now.month })}>
+                      {info.paid ? "Mark unpaid" : "Mark paid"}
+                    </Button>
+                    <Button size="sm" radius="full" variant="flat" onPress={() => editMonth(bill, now)}>
+                      Change amount
+                    </Button>
+                    <Button size="sm" radius="full" variant="bordered"
+                      onPress={() => monthAction(bill, "toggle", { year: now.year, month: now.month })}>
+                      {info.included ? "Skip" : "Include"}
+                    </Button>
+                  </div>
+                )}
+                {canWrite && (
+                  <RowActions label={bill.name} onEdit={() => editBill(bill)} onDelete={() => removeBill(bill)} />
+                )}
+              </CardBody>
+            </Card>
+          );
+        })}
+        {bills.some((bill) => monthInfo(bill, now).changed) && (
+          <p className="px-1 text-xs text-default-500">* amount changed for that month only.</p>
+        )}
+      </div>
+
+      <div className="hidden md:block">
       <Card shadow="md" radius="lg">
         <CardBody className="p-4">
           <p className="mb-3 px-1 text-sm text-default-500">
@@ -287,6 +350,7 @@ export default function Expenses() {
           <p className="mt-2 px-1 text-xs text-default-500">* amount changed for that month only.</p>
         </CardBody>
       </Card>
+      </div>
       <FormModal form={form} onClose={() => setForm(null)} />
     </>
   );

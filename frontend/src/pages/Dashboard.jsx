@@ -36,14 +36,24 @@ export default function Dashboard() {
   const [range, setRange] = useState("12");
   const [payError, setPayError] = useState("");
   const [adding, setAdding] = useState(false);
+  // Admin-only backup check; stays null until answered, so a failure warns nothing.
+  const [backup, setBackup] = useState(null);
   const refresh = async () => setData(await get("/api/dashboard/"));
   const canWrite = me.profile.permission_role !== "VIEWER";
+  const isAdmin = me.profile.permission_role === "ADMIN";
 
   useEffect(() => {
     get("/api/dashboard/")
       .then(setData)
       .catch((e) => setError(e.message));
   }, []);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    get("/api/sync/backup-folder/")
+      .then(setBackup)
+      .catch(() => {});
+  }, [isAdmin]);
 
   async function markPaid(bill) {
     setPayError("");
@@ -98,6 +108,31 @@ export default function Dashboard() {
 
       <RemindersCard reminders={reminders} onDone={refresh} onError={setPayError} error={payError} />
 
+      {data.imported_recently === false && canWrite && (
+        <Card shadow="md" radius="lg" className="mb-4">
+          <CardBody className="flex flex-wrap items-center gap-x-3 gap-y-1 p-4">
+            <p className="text-sm">No bank statement imported in the last month.</p>
+            <Link className="text-sm text-primary" to="/data">Import one now</Link>
+          </CardBody>
+        </Card>
+      )}
+      {backup && !backup.folder && (
+        <Card shadow="md" radius="lg" className="mb-4 bg-warning/10">
+          <CardBody className="flex flex-wrap items-center gap-x-3 gap-y-1 p-4">
+            <p className="text-sm">Your backups are only on this computer. Choose a second folder, such as a USB drive or cloud folder.</p>
+            <Link className="text-sm text-primary" to="/settings?tab=backup">Choose a folder</Link>
+          </CardBody>
+        </Card>
+      )}
+      {backup?.folder && !backup.connected && (
+        <Card shadow="md" radius="lg" className="mb-4 bg-warning/10">
+          <CardBody className="flex flex-wrap items-center gap-x-3 gap-y-1 p-4">
+            <p className="text-sm">Your second backup folder cannot be reached.</p>
+            <Link className="text-sm text-primary" to="/settings?tab=backup">Open backup settings</Link>
+          </CardBody>
+        </Card>
+      )}
+
       <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card shadow="md" radius="lg">
           <CardBody className="p-5">
@@ -143,7 +178,7 @@ export default function Dashboard() {
                   <span className="font-semibold tabular-nums">{currency(joint.in_pots)}</span>
                 </p>
                 <p className="text-sm">
-                  <span className="text-default-500">Bills not paid yet</span>{" "}
+                  <span className="text-default-500">Unpaid bills, including earlier months</span>{" "}
                   <span className="font-semibold tabular-nums">{currency(joint.unpaid_bills)}</span>
                 </p>
                 <p className="mt-2 text-xs text-default-500">
@@ -170,7 +205,7 @@ export default function Dashboard() {
               <span className="text-4xl font-bold tabular-nums">{hasMonth ? currency(safe) : "--"}</span>
               <span className="max-w-xs text-xs text-primary-foreground/80">
                 {hasMonth
-                  ? `${currency(income)} came in. ${currency(spent)} is already spent or set aside for bills${
+                  ? `${currency(income)} came in. ${currency(income - safe)} is spent, set aside for bills or put into pots${
                     unpaid > 0 ? `, including ${currency(unpaid)} of bills not paid yet` : ""}.${
                     safe < 0 ? " You are spending more than has come in." : ""}`
                   : "Record your first transaction and this month's figures appear here."}

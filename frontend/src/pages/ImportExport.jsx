@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Button, Card, CardBody, Checkbox, Chip, Select, SelectItem,
+  Button, Card, CardBody, Checkbox, Chip, Input, Select, SelectItem,
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/react";
 import { api, currency, currentFinancialYear, del, formatDate, get, post } from "../api";
 import { useAuth } from "../auth";
 import { ErrorNote, Loading, PageHead } from "../components/ui";
 import { useCategories } from "./features/categories";
-import { AccountSelect, accountValue } from "./features/shared";
+import { AccountSelect, accountValue, useFeatureRecords } from "./features/shared";
 
 const YEARS_OFFERED = 8;
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -231,6 +231,94 @@ function ImportCard() {
   );
 }
 
+// Words to categories, so imported lines can be filed without touching each one.
+function RulesCard({ canWrite }) {
+  const { records, error, setError, save, remove } = useFeatureRecords("import-rule");
+  const [categories] = useCategories();
+  const [match, setMatch] = useState("");
+  const [category, setCategory] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [addFailed, setAddFailed] = useState(false);
+
+  // One list for both kinds: a rule says "these words, this category".
+  const options = [...new Set([...(categories.expense ?? []), ...(categories.income ?? [])])];
+  // The first saved category stays chosen when the name is gone, so a rule is
+  // not silently rewritten to a different one.
+  const chosen = options.includes(category) ? category : options[0] ?? "";
+
+  async function add(e) {
+    e.preventDefault();
+    const words = match.trim();
+    if (!words || !chosen) return;
+    setBusy(true);
+    setAddFailed(false);
+    try {
+      await save(null, { match: words, category: chosen });
+      setMatch("");
+    } catch (err) {
+      setError(err.message);
+      setAddFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const rules = records ?? [];
+
+  return (
+    <Card shadow="md" radius="lg" className="mb-4">
+      <CardBody className="gap-4 p-5">
+        <div>
+          <h2 className="text-lg font-bold">Category rules</h2>
+          <p className="text-sm text-default-500">
+            If the description contains these words, use this category. Example: tesco means Food.
+          </p>
+        </div>
+        {!canWrite && (
+          <p className="text-sm text-default-500">You have view-only access, so rules cannot be changed.</p>
+        )}
+        {canWrite && (
+          <form className="flex flex-wrap items-end gap-3" onSubmit={add} noValidate>
+            <Input aria-label="Words to match" placeholder="Words to match, e.g. tesco" className="max-w-64"
+              value={match} onValueChange={setMatch} maxLength={120} />
+            <Select aria-label="Category" className="max-w-48" disallowEmptySelection
+              selectedKeys={[chosen || "none"]} onSelectionChange={(keys) => setCategory([...keys][0] === "none" ? "" : [...keys][0])}
+              isDisabled={options.length === 0}>
+              {options.length === 0 ? (
+                <SelectItem key="none">No categories yet</SelectItem>
+              ) : options.map((c) => <SelectItem key={c}>{c}</SelectItem>)}
+            </Select>
+            <Button type="submit" color="primary" radius="full" isLoading={busy} isDisabled={!match.trim() || !chosen}>
+              Add rule
+            </Button>
+          </form>
+        )}
+        <ErrorNote message={error} className="mb-0" />
+        {rules.length === 0 && (
+          <p className="text-sm text-default-500">
+            {records === null ? (addFailed ? "Rules could not be loaded." : "Loading rules...") : "No rules yet."}
+          </p>
+        )}
+        {rules.map((rule) => (
+          <div key={rule.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span>
+              <span className="font-semibold">{rule.payload.match}</span>
+              <span className="text-default-500"> means {rule.payload.category}</span>
+            </span>
+            {canWrite && (
+              <Button size="sm" variant="light" color="danger" radius="full"
+                aria-label={`Delete rule for ${rule.payload.match}`}
+                onPress={() => remove(rule, `Delete the rule for "${rule.payload.match}"?`)}>
+                Delete
+              </Button>
+            )}
+          </div>
+        ))}
+      </CardBody>
+    </Card>
+  );
+}
+
 export default function ImportExport() {
   const { me } = useAuth();
   const canWrite = me.profile.permission_role !== "VIEWER";
@@ -245,6 +333,8 @@ export default function ImportExport() {
       {canWrite ? <ImportCard /> : (
         <p className="mb-4 text-sm text-default-500">You have view-only access, so you cannot import. Downloads still work.</p>
       )}
+
+      <RulesCard canWrite={canWrite} />
 
       <Card shadow="md" radius="lg">
         <CardBody className="gap-4 p-5">

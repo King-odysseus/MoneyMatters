@@ -1,6 +1,7 @@
 // What needs attention, shown at the top of Home as soon as the app opens.
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Card, CardBody, Chip } from "@heroui/react";
+import { Button, Card, CardBody, Chip } from "@heroui/react";
 import { currency } from "../../api";
 import { EventAction } from "./eventActions";
 import { shortDate } from "./shared";
@@ -13,11 +14,14 @@ const isLateIncome = (r) => r.type === "income" && r.status === "overdue";
 const URGENCY = { overdue: 0, due: 1, expected: 2 };
 
 export function RemindersCard({ reminders, onDone, onError, error }) {
+  // Home opens on these, so only the first few show until asked for more.
+  const [showAll, setShowAll] = useState(false);
   const sorted = [...reminders].sort((a, b) =>
     (URGENCY[a.status] ?? 3) - (URGENCY[b.status] ?? 3) || a.date.localeCompare(b.date));
   const overdue = reminders.filter((r) => r.status === "overdue" && !isLateIncome(r)).length;
   const dueSoon = reminders.filter((r) => r.status === "due").length;
   const notArrived = reminders.filter(isLateIncome).length;
+  const visible = showAll ? sorted : sorted.slice(0, 5);
 
   return (
     <Card shadow="md" radius="lg" className="mb-4">
@@ -31,7 +35,7 @@ export function RemindersCard({ reminders, onDone, onError, error }) {
         {sorted.length === 0 && (
           <p className="text-sm text-default-500">Nothing overdue or due in the next 7 days.</p>
         )}
-        {sorted.map((r, i) => {
+        {visible.map((r, i) => {
           const [color, label] = STATUS_CHIP[r.status] || ["default", r.status];
           return (
             <div key={`${r.type}-${r.date}-${i}`} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
@@ -45,6 +49,12 @@ export function RemindersCard({ reminders, onDone, onError, error }) {
             </div>
           );
         })}
+        {sorted.length > 5 && (
+          <Button size="sm" variant="light" radius="full" className="self-start"
+            onPress={() => setShowAll((v) => !v)}>
+            {showAll ? "Show fewer" : `Show all (${sorted.length})`}
+          </Button>
+        )}
         {error && <p className="text-sm text-danger" role="alert">{error}</p>}
       </CardBody>
     </Card>
