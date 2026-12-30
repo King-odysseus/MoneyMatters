@@ -6,10 +6,11 @@ csrftoken cookie and sends it back as X-CSRFToken on every unsafe request.
 from django.contrib.auth import (authenticate, get_user_model, login, logout,
                                  update_session_auth_hash)
 from django.contrib.auth.password_validation import validate_password
-from django.contrib.auth.tokens import default_token_generator
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.utils.encoding import force_bytes, force_str
-from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+from django.middleware.csrf import get_token
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect
 from django.conf import settings
 from django.http import FileResponse
 from django.db import connection
@@ -37,9 +38,8 @@ from .serializers import (
     InviteSerializer,
     MeSerializer,
     MemberSerializer,
+    LocalPasswordResetSerializer,
     OnboardSerializer,
-    PasswordResetConfirmSerializer,
-    PasswordResetRequestSerializer,
     SigninSerializer,
     SignupSerializer,
 )
@@ -836,49 +836,55 @@ class SavedBackupRestoreView(APIView):
         return Response(RESTORED)
 
 
-class PasswordResetRequestView(APIView):
-    """Starts a password reset. Emails are not sent in this build: in DEBUG
-    the reset link is written to the server log only. The response is always
-    the same generic message so it cannot reveal which emails have accounts."""
+@method_decorator(csrf_protect, name="dispatch")
+class LocalPasswordResetView(APIView):
+    """Recovers an account without email, on the computer running the app only.
+
+    Sitting at that computer is the proof of ownership: the same person could
+    already use the Start menu reset tool or copy the database file. Phones and
+    other devices are refused. CSRF is enforced although nobody is signed in,
+    otherwise any web page open in this computer's browser could post here.
+    """
 
     permission_classes = [AllowAny]
     authentication_classes = []
-    serializer_class = PasswordResetRequestSerializer
+    serializer_class = LocalPasswordResetSerializer
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "signin"
+
+    def get(self, request):
+        if not _on_this_computer(request):
+            return Response({"allowed": False, "accounts": []})
+        get_token(request)  # plants the cookie the POST must send back
+        return Response({"allowed": True,
+                         "accounts": [user.email for user in _recoverable_users()]})
 
     def post(self, request):
-        serializer = PasswordResetRequestSerializer(data=request.data)
+        if not _on_this_computer(request):
+            return _elsewhere_refusal()
+        serializer = LocalPasswordResetSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = User.objects.filter(email__iexact=serializer.validated_data["email"]).first()
-        payload = {"detail": "If that email has an account, a reset link has been sent."}
-        if user is not None and settings.DEBUG:
-            # Never put the link in the response: anyone who knows an email
-            # could take over that account. The server console stands in for
-            # the email until sending is built.
-            logger.warning(
-                "Password reset link for %s: /reset/%s/%s/", user.get_username(),
-                urlsafe_base64_encode(force_bytes(user.pk)),
-                default_token_generator.make_token(user),
-            )
-        return Response(payload)
-
-
-class PasswordResetConfirmView(APIView):
-    permission_classes = [AllowAny]
-    authentication_classes = []
-    serializer_class = PasswordResetConfirmSerializer
-
-    def post(self, request):
-        serializer = PasswordResetConfirmSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+        user = _recoverable_users().filter(email__iexact=email).first()
+        if user is None:
+            return Response({"email": ["No account here uses that email."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        password = serializer.validated_data["new_password"]
         try:
-            uid = force_str(urlsafe_base64_decode(serializer.validated_data["uid"]))
-            user = User.objects.get(pk=uid)
-        except (TypeError, ValueError, OverflowError, User.DoesNotExist):
-            return Response({"detail": "This reset link is invalid."},
+            validate_password(password, user=user)
+        except DjangoValidationError as exc:
+            return Response({"new_password": exc.messages},
                             status=status.HTTP_400_BAD_REQUEST)
-        if not default_token_generator.check_token(user, serializer.validated_data["token"]):
-            return Response({"detail": "This reset link is invalid or has expired."},
-                            status=status.HTTP_400_BAD_REQUEST)
-        user.set_password(serializer.validated_data["new_password"])
-        user.save()
-        return Response({"detail": "Password updated. You can sign in now."})
+        user.set_password(password)
+        user.save(update_fields=["password"])
+        login(request, user)
+        return Response(_me_payload(request))
+
+
+def _recoverable_users():
+    """Accounts worth recovering. Once a household exists, a sign-up that never
+    joined it (a mistyped email, say) leads nowhere, so it is left out."""
+    users = User.objects.filter(is_active=True).exclude(email="").order_by("email")
+    if Household.objects.exists():
+        users = users.filter(profile__isnull=False)
+    return users

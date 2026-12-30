@@ -3,8 +3,9 @@ members). They run through the real URL table with the SPA's auth class, so
 the status codes here are the ones the frontend sees.
 """
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 import sqlite3
 
@@ -502,19 +503,59 @@ class DatabaseSyncTests(APITestCase):
             self.assertEqual(response.status_code, 400)
             self.assertEqual(db_file.read_bytes(), b"live data")
 
-    def test_password_reset_never_returns_the_link(self):
-        make_household(username="resetme", email="resetme@example.com")
-
-        with self.settings(DEBUG=True):
-            response = self.client.post("/api/auth/password-reset/",
-                                        {"email": "resetme@example.com"})
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(list(response.json()), ["detail"])
-
     def test_restore_requires_a_file(self):
         _admin, _hh, profile = make_household()
         self.client.force_login(profile.user)
         response = self.client.post("/api/sync/restore/", {})
 
         self.assertEqual(response.status_code, 400)
+
+
+class LocalPasswordResetTests(APITestCase):
+    URL = "/api/auth/local-reset/"
+    NEW = "a-fresh-pass-77"
+
+    def setUp(self):
+        cache.clear()  # the sign-in throttle is shared and counts across tests
+        make_household(username="owner", email="owner@example.com")
+        User.objects.create_user(username="typo", email="ownr@example.com", password="x")
+        self.client = APIClient(enforce_csrf_checks=True)
+
+    def reset(self, email="owner@example.com", password=NEW, **extra):
+        self.client.get(self.URL, **extra)
+        token = self.client.cookies.get("csrftoken")
+        return self.client.post(
+            self.URL, {"email": email, "new_password": password}, format="json",
+            HTTP_X_CSRFTOKEN=token.value if token else "", **extra)
+
+    def test_lists_only_accounts_that_belong_to_the_household(self):
+        self.assertEqual(self.client.get(self.URL).json(),
+                         {"allowed": True, "accounts": ["owner@example.com"]})
+
+    def test_sets_the_password_and_signs_in(self):
+        response = self.reset(email="OWNER@example.com")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["onboarded"])
+        self.assertTrue(User.objects.get(username="owner").check_password(self.NEW))
+        self.assertEqual(self.client.get("/api/me/").status_code, 200)
+
+    def test_another_device_gets_no_list_and_cannot_reset(self):
+        lan = {"REMOTE_ADDR": "192.168.1.20"}
+        self.assertEqual(self.client.get(self.URL, **lan).json(),
+                         {"allowed": False, "accounts": []})
+
+        self.assertEqual(self.reset(**lan).status_code, 403)
+        self.assertFalse(User.objects.get(username="owner").check_password(self.NEW))
+
+    def test_a_post_without_the_csrf_token_is_refused(self):
+        # What a hostile web page open on this computer would be able to send.
+        response = self.client.post(
+            self.URL, {"email": "owner@example.com", "new_password": self.NEW})
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(User.objects.get(username="owner").check_password(self.NEW))
+
+    def test_weak_password_and_unknown_email_are_explained(self):
+        self.assertIn("new_password", self.reset(password="123").json())
+        self.assertIn("email", self.reset(email="ownr@example.com").json())

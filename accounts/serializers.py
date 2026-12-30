@@ -122,15 +122,7 @@ class InviteAcceptSerializer(serializers.Serializer):
         return attrs
 
 
-class PasswordResetRequestSerializer(serializers.Serializer):
+class LocalPasswordResetSerializer(serializers.Serializer):
     email = serializers.EmailField()
-
-
-class PasswordResetConfirmSerializer(serializers.Serializer):
-    uid = serializers.CharField()
-    token = serializers.CharField()
-    new_password = serializers.CharField(write_only=True)
-
-    def validate_new_password(self, value):
-        validate_password(value)
-        return value
+    # Strength is checked in the view, which knows whose password it is.
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
