@@ -1,5 +1,13 @@
 # Updates
 
+## 2026-12-30 - Shorter menu, setup guide and ways back (Windows)
+
+- Changed: the sidebar has 10 links; related pages are tabs inside them (components/nav.js, SectionTabs.jsx). All page addresses and hidden-page choices are unchanged.
+- Changed: /setup is now a step by step guide to the whole app (pages/Setup.jsx, setupSteps.js), offered after sign-up with "Show me around".
+- Added: a Back button, and "Back to setup guide" / "Back to Year close-out" after opening a page from those lists (components/BackLinks.jsx).
+- Other OS: no migrations, no new packages. Run `npm test` and `npm run build` in frontend. The installed desktop app needs rebuilding to show this.
+- Windows: 16 screen tests pass and the build succeeds; menu, guide and ways back checked in a browser on a throwaway database at desktop and phone widths.
+
 ## 2026-12-30 - Recover a password without email, new sign-in screens (Windows)
 
 - Added: Forgot password now sets a new password on the computer running the app (GET/POST /api/auth/local-reset/). Other devices are refused and CSRF is enforced.
