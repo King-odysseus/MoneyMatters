@@ -160,3 +160,29 @@ class BackupListTests(APITestCase):
             username="member", role=UserProfile.Permission.MEMBER)
         self.client.force_login(member)
         self.assertEqual(self.client.get("/api/sync/backups/").status_code, 403)
+
+
+class PhoneAccessTests(APITestCase):
+    def setUp(self):
+        import tempfile
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.flag = Path(folder.name) / "phone_access.txt"
+        override = self.settings(PHONE_ACCESS_FILE=self.flag)
+        override.enable()
+        self.addCleanup(override.disable)
+        self.admin, _household, _profile = make_household(username="admin")
+        self.client.force_login(self.admin)
+
+    def test_admin_on_this_computer_can_switch_it_on_and_off(self):
+        response = self.client.post("/api/phone-access/", {"enabled": True}, format="json")
+        self.assertEqual((response.status_code, response.data["enabled"]), (200, True))
+        self.assertTrue(self.flag.is_file())
+        self.client.post("/api/phone-access/", {"enabled": False}, format="json")
+        self.assertFalse(self.flag.is_file())
+
+    def test_it_cannot_be_changed_from_another_device(self):
+        response = self.client.post("/api/phone-access/", {"enabled": True}, format="json",
+                                    REMOTE_ADDR="192.168.1.20")
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.flag.is_file())

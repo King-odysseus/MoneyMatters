@@ -86,15 +86,26 @@ def serve(phone=False, open_browser=True):
             else:
                 webbrowser.open(URL)
         return
+    asked_in_settings = (DATA_DIR / "phone_access.txt").is_file()
     if needs_build():
         build()
     manage("migrate", "--noinput", "--verbosity", "0")
 
     bind = "127.0.0.1"
-    if phone:
-        address = network_address()
+    os.environ.pop("MONEYMATTERS_PHONE_URL", None)
+    address = None
+    if phone or asked_in_settings:
+        try:
+            address = network_address()
+        except SystemExit as problem:
+            # Being offline must not stop the app opening on this computer.
+            if phone:
+                raise
+            print(problem)
+    if address:
         bind = "0.0.0.0"
         os.environ["MONEYMATTERS_ALLOWED_HOSTS"] = address
+        os.environ["MONEYMATTERS_PHONE_URL"] = f"http://{address}:{PORT}/"
         print(f"\nOn your phone, join the same Wi-Fi and open: http://{address}:{PORT}/")
         print("The connection is not encrypted, so use this on your home network only.\n")
 

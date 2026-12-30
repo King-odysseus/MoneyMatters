@@ -128,6 +128,8 @@ BACKUP_DIR = DATA_DIR / 'backups'
 BACKUPS_ENABLED = sys.argv[1:2] != ['test'] and 'pytest' not in sys.modules
 # Names the folder for a second copy, such as on a USB drive (see start.py).
 BACKUP_FOLDER_FILE = DATA_DIR / 'backup_folder.txt' if BACKUPS_ENABLED else None
+# Its presence asks start.py to let phones on the home network connect.
+PHONE_ACCESS_FILE = DATA_DIR / 'phone_access.txt'
 
 
 # Password validation

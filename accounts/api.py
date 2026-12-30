@@ -651,6 +651,31 @@ class SecondBackupFolderView(APIView):
         return Response(second_copy_status())
 
 
+class PhoneAccessView(APIView):
+    """Admin only. Whether phones on the home network may connect. It can only
+    be changed on the computer that runs the app, and applies at the next start."""
+
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        url = os.environ.get("MONEYMATTERS_PHONE_URL") or None
+        return Response({"enabled": Path(settings.PHONE_ACCESS_FILE).is_file(),
+                         "url": url, "can_change": _on_this_computer(request)})
+
+    def post(self, request):
+        if not _on_this_computer(request):
+            return _elsewhere_refusal()
+        enabled = request.data.get("enabled")
+        if not isinstance(enabled, bool):
+            return Response({"enabled": ["Send true or false."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if enabled:
+            Path(settings.PHONE_ACCESS_FILE).write_text("on", encoding="utf-8")
+        else:
+            Path(settings.PHONE_ACCESS_FILE).unlink(missing_ok=True)
+        return self.get(request)
+
+
 class DatabaseRestoreView(APIView):
     """Admin only. Replaces the local database with an uploaded backup file.
 
