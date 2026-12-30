@@ -253,15 +253,15 @@ export default function Onboarding() {
     }
   }
 
-  function finish() {
+  function finish(to = "/") {
     if (again) {
       // The wizard ran against an existing household, so re-read /api/me/
       // rather than trusting any stale copy.
-      refresh().then(() => navigate("/", { replace: true }));
+      refresh().then(() => navigate(to, { replace: true }));
       return;
     }
     setMe(created);
-    navigate("/", { replace: true });
+    navigate(to, { replace: true });
   }
 
   // "Again" mode review step: update the household name and your own name,
@@ -524,12 +524,17 @@ export default function Onboarding() {
               <Link size="sm" href="/" className="self-center text-default-500">Leave setup</Link>
             )}
             <div className="flex gap-2">
+              {last && (
+                <Button radius="full" variant="flat" color="primary" onPress={() => finish("/setup")}>
+                  Show me around
+                </Button>
+              )}
               {optional && (
                 <Button radius="full" variant="light" isDisabled={busy} onPress={next}>Skip</Button>
               )}
               <Button radius="full" color="primary" isLoading={busy}
                 isDisabled={(key === "household" || key === "review") && !householdValid}
-                onPress={last ? finish : key === "review" ? (again ? saveAgain : createHousehold) : optional ? saveStep : next}
+                onPress={last ? () => finish() : key === "review" ? (again ? saveAgain : createHousehold) : optional ? saveStep : next}
                 endContent={<IconChevronRight className="h-4 w-4" />}>
                 {last ? "Go to Home"
                   : key === "review" ? (again ? "Save and continue" : "Create household")

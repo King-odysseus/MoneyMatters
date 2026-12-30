@@ -213,11 +213,16 @@ export function HouseholdAdminPanels({ householdName }) {
 
   return (
     <div className="flex max-w-2xl flex-col gap-4">
-      <Panel title="Set up again"
-        sub="Walk through the setup steps again to add pots, accounts, income, bills or a mortgage. Nothing you already have is removed.">
-        <Button color="primary" radius="full" className="self-start" onPress={() => navigate("/onboarding")}>
-          Open setup
-        </Button>
+      <Panel title="Quick setup"
+        sub="Add several pots, accounts, incomes, bills or a mortgage in one go. Nothing you already have is removed. To learn how each part works, use the setup guide.">
+        <div className="flex flex-wrap gap-2">
+          <Button color="primary" radius="full" onPress={() => navigate("/onboarding")}>
+            Open quick setup
+          </Button>
+          <Button variant="flat" radius="full" onPress={() => navigate("/setup")}>
+            Open setup guide
+          </Button>
+        </div>
       </Panel>
 
       <Panel title="Start again from nothing"

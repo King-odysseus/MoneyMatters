@@ -148,18 +148,41 @@ describe("Set balance", () => {
   });
 });
 
-describe("Set up your year", () => {
+describe("Setup guide", () => {
+  const guide = (step) => {
+    Object.assign(server.reads, {
+      "/api/transactions/": { count: 0, results: [] }, "/api/pots/": [], "/api/mortgage/": null,
+      "/api/features/challenge/": [], "/api/features/investment/": [], "/api/features/t-bill/": [],
+      "/api/features/project/": [], "/api/features/fee/": [],
+    });
+    render(<MemoryRouter initialEntries={[`/setup?step=${step}`]}><Setup /></MemoryRouter>);
+  };
+  const box = async (name) => {
+    const found = await screen.findByRole("checkbox", { name });
+    await waitFor(() => expect(found.disabled).toBe(false));
+    return found;
+  };
+
   it("counts what exists and keeps other ticks when one is added", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 11, 29));
-    show(<Setup />);
+    guide("bills");
     expect(await screen.findByText("2 added")).toBeTruthy();
-    expect(screen.getByText("2 of 6 done")).toBeTruthy();
-    const backup = screen.getAllByRole("checkbox", { name: "Done" }).at(-1);
-    await waitFor(() => expect(backup.disabled).toBe(false));
-    fireEvent.click(backup);
+    expect(screen.getByText("2 of 21 done")).toBeTruthy();
+    fireEvent.click(await box("I do not need this"));
     const sent = await lastWrite();
-    expect(sent.body.payload).toEqual({ year: 2027, done: ["Review unpaid bills", "setup:backup"] });
+    expect(sent.body.payload).toEqual({ year: 2027, done: ["Review unpaid bills", "setup:bills"] });
+  });
+
+  it("still counts last year's tick, and can take it back", async () => {
+    server.reads["/api/features/checklist/"] = [{ id: 2, payload: { year: 2025, done: ["setup:backup", "x"] } }];
+    guide("backup");
+    const done = await box("Done");
+    expect(done.checked).toBe(true);
+    fireEvent.click(done);
+    const sent = await lastWrite();
+    expect(sent).toEqual({ method: "PATCH", path: "/api/features/checklist/2/",
+      body: { payload: { year: 2025, done: ["x"] } } });
   });
 });
 
@@ -215,7 +238,7 @@ describe("Settings", () => {
     server.reads["/api/household/"] = HOUSEHOLD;
     show(<Settings />);
     expect(await screen.findByRole("button", { name: "Reset household..." })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Open setup" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open quick setup" })).toBeTruthy();
   });
 
   it("asks for the password before putting back a saved copy", async () => {

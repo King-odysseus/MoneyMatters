@@ -1,51 +1,15 @@
-// A guided start for the coming financial year: six steps, each either
-// satisfied by data on the page or ticked by hand. The ticks live in the same
-// per-year checklist record as the Year close-out page, kept side by side.
+// The setup guide: one step at a time through every part of the app. The step is
+// kept in the address, so coming back from a page lands where you left. Ticks
+// share the per-year checklist record with the Year close-out page.
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { Card, CardBody, Checkbox, Progress } from "@heroui/react";
-import { get } from "../api";
+import { Link, useSearchParams } from "react-router-dom";
+import { Button, Card, CardBody, Checkbox, Chip, Progress } from "@heroui/react";
 import { useAuth } from "../auth";
 import { PageHead } from "../components/ui";
-import {
-  ErrorNote, SectionTitle, ViewerNote, fetchAll, fiscalYearOf, useCanWrite, useFeatureRecords, useLoad, yearLabel,
-} from "./features/shared";
+import { ErrorNote, ViewerNote, fiscalYearOf, useCanWrite, useFeatureRecords, useLoad } from "./features/shared";
+import { STAGES, STEPS } from "./setupSteps";
 
-// One check per step. A step with a load counts its rows; the two manual
-// steps are satisfied by a tick only.
-const STEPS = [
-  {
-    key: "accounts", title: "Accounts and opening balances", link: "/accounts",
-    note: "Add each account you keep, with the balance it started at.",
-    load: () => get("/api/account-balances/"),
-  },
-  {
-    key: "bills", title: "Regular bills", link: "/bills",
-    note: "List the bills that arrive every month so you can pay them on time.",
-    load: () => fetchAll("/api/recurring-expenses/"),
-  },
-  {
-    key: "income", title: "Regular income", link: "/income",
-    note: "List money that comes in every month, like salary, so each month can be checked off.",
-    load: () => fetchAll("/api/recurring-income/"),
-  },
-  {
-    key: "budgets", title: "Budgets", link: "/budgets",
-    note: "Set a monthly limit for the categories you want to keep an eye on.",
-    load: () => fetchAll("/api/budgets/"),
-  },
-  {
-    key: "categories", title: "Categories", link: "/settings?tab=categories",
-    note: "Look through the spending and income lists and adjust them so they fit your household.",
-  },
-  {
-    key: "backup", title: "Backup", link: "/settings?tab=backup",
-    note: "Download a backup so your records are safe.",
-  },
-];
-
-// The setup year: if the next financial year begins within 62 days, it is the
-// one being set up, otherwise it is the one already under way.
+// New ticks go on the coming year once it is within 62 days, else the current one.
 function setupYear(start) {
   const now = new Date();
   const current = fiscalYearOf(start, now);
@@ -54,98 +18,117 @@ function setupYear(start) {
   return daysToNext <= 62 ? current + 1 : current;
 }
 
+// One failed count must not blank the others, so failures are reported apart.
+async function loadCounts() {
+  const counted = STEPS.filter((s) => s.count);
+  const results = await Promise.allSettled(counted.map((s) => s.count()));
+  return {
+    counts: Object.fromEntries(counted.map((s, i) => [s.key, results[i].value])),
+    failed: results.find((r) => r.status === "rejected")?.reason.message ?? "",
+  };
+}
+
 export default function Setup() {
   const canWrite = useCanWrite();
   const { me } = useAuth();
-  const start = me.household?.fiscal_year_start_month || 1;
-  const [year] = useState(() => setupYear(start));
+  const [year] = useState(() => setupYear(me.household?.fiscal_year_start_month || 1));
+  const [params, setParams] = useSearchParams();
   const saved = useFeatureRecords("checklist");
+  const loaded = useLoad(loadCounts);
   const [actionError, setActionError] = useState("");
 
-  const counts = useLoad(async () => {
-    const [accounts, bills, income, budgets] = await Promise.all(
-      STEPS.filter((s) => s.load).map((s) => s.load()),
-    );
-    return { accounts, bills, income, budgets };
-  });
-  const countOf = (key) => counts.data?.[key]?.length ?? 0;
-
-  // The one record per year, shared with the Year close-out page: saving keeps
-  // every string already in done and only changes this page's own "setup:" ones.
-  const checklist = saved.records?.find((r) => r.payload?.year === year);
-  const checks = new Set(checklist?.payload?.done ?? []);
+  const index = Math.max(0, STEPS.findIndex((s) => s.key === params.get("step")));
+  const step = STEPS[index];
+  // The guide is done once, not once a year: a tick from any year counts.
+  const ticked = new Set((saved.records ?? []).flatMap((r) => r.payload?.done ?? []));
+  const countOf = (key) => loaded.data?.counts[key] ?? 0;
+  const isDone = (s) => countOf(s.key) > 0 || ticked.has(`setup:${s.key}`);
+  const doneCount = STEPS.filter(isDone).length;
+  const show = (i) => {
+    setActionError("");
+    setParams({ step: STEPS[i].key }, { replace: true });
+  };
 
   async function tick(key, value) {
-    const done = new Set(checks);
-    if (value) done.add(`setup:${key}`);
-    else done.delete(`setup:${key}`);
+    const mark = `setup:${key}`;
     try {
-      await saved.save(checklist, { year, done: [...done] });
+      if (value) {
+        const record = saved.records.find((r) => r.payload?.year === year);
+        await saved.save(record, { year, done: [...(record?.payload?.done ?? []), mark] });
+        return;
+      }
+      for (const record of saved.records.filter((r) => r.payload?.done?.includes(mark))) {
+        await saved.save(record, { ...record.payload, done: record.payload.done.filter((d) => d !== mark) });
+      }
     } catch (e) {
       setActionError(e.message);
     }
   }
 
-  const doneCount = STEPS.filter(
-    (s) => (s.load ? countOf(s.key) > 0 : false) || checks.has(`setup:${s.key}`),
-  ).length;
-  const label = yearLabel(year, start);
-
   return (
     <>
-      <PageHead title={`Set up ${label}`} sub="Six short steps get the coming year ready. Each one can be ticked off as it is finished." />
+      <PageHead title="Setup guide" sub="Every part of the app, one step at a time. Do them in any order and come back whenever you like." />
       <ViewerNote canWrite={canWrite} />
-      <ErrorNote message={counts.error || saved.error} />
+      <ErrorNote message={loaded.data?.failed || saved.error} />
 
-      <Card shadow="md" radius="lg">
-        <SectionTitle hint="A step counts as done once it has data, or once you tick it.">Progress</SectionTitle>
-        <CardBody className="gap-2 px-5 pb-5">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-sm font-semibold">{doneCount} of {STEPS.length} done</span>
-            <Progress aria-label="Setup progress" className="min-w-48 flex-1"
-              value={(doneCount / STEPS.length) * 100} />
-          </div>
-        </CardBody>
-      </Card>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <span className="text-sm font-semibold">{doneCount} of {STEPS.length} done</span>
+        <Progress aria-label="Setup progress" className="min-w-48 flex-1" value={(doneCount / STEPS.length) * 100} />
+      </div>
 
-      <Card shadow="md" radius="lg" className="mt-4">
-        <SectionTitle hint={`The steps below are for ${label}.`}>Steps</SectionTitle>
-        <CardBody className="gap-2 px-5 pb-5">
-          {STEPS.map((step, i) => {
-            const byData = step.load ? countOf(step.key) > 0 : false;
-            return (
-              <div key={step.key} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-default-50 px-3 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold">{i + 1}. {step.title}</p>
-                  <p className="text-xs text-default-500">{step.note}</p>
-                  {step.load && counts.data && (
-                    <p className={`text-xs ${byData ? "text-success" : "text-default-500"}`}>
-                      {byData ? `${countOf(step.key)} added` : "Nothing added yet."}
-                    </p>
-                  )}
-                </div>
-                {step.load && (
-                  <Checkbox isSelected={checks.has(`setup:${step.key}`)} isDisabled={!canWrite || !saved.records}
-                    onValueChange={(v) => tick(step.key, v)}>
-                    <span className="text-sm font-medium">I do not need this</span>
-                  </Checkbox>
-                )}
-                {!step.load && (
-                  <Checkbox isSelected={checks.has(`setup:${step.key}`)} isDisabled={!canWrite || !saved.records}
-                    onValueChange={(v) => tick(step.key, v)}>
-                    <span className="text-sm font-medium">Done</span>
-                  </Checkbox>
-                )}
-                <Link className="text-sm text-primary" to={step.link}>Open</Link>
+      <div className="grid items-start gap-4 lg:grid-cols-[1fr_18rem]">
+        <Card shadow="md" radius="lg">
+          <CardBody className="gap-4 p-5 md:p-7">
+            <div>
+              <Chip size="sm" variant="flat" color="primary">
+                {step.stage}: step {index + 1} of {STEPS.length}
+              </Chip>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight">{step.title}</h2>
+              <p className="mt-1 text-sm text-default-500">{step.about}</p>
+            </div>
+            <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
+              {step.how.map((line) => <li key={line}>{line}</li>)}
+            </ul>
+            {step.count && loaded.data && (
+              <p className={`text-sm ${countOf(step.key) > 0 ? "text-success" : "text-default-500"}`}>
+                {countOf(step.key) > 0 ? `${countOf(step.key)} added` : "Nothing added yet."}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-4">
+              <Button as={Link} to={step.link} color="primary" radius="full">Open</Button>
+              <Checkbox isSelected={ticked.has(`setup:${step.key}`)} isDisabled={!canWrite || !saved.records}
+                onValueChange={(v) => tick(step.key, v)}>
+                <span className="text-sm font-medium">{step.count ? "I do not need this" : "Done"}</span>
+              </Checkbox>
+            </div>
+            <ErrorNote message={actionError} className="mb-0" />
+            <div className="flex justify-between gap-2 border-t border-default-100 pt-4">
+              <Button variant="flat" radius="full" isDisabled={index === 0} onPress={() => show(index - 1)}>Previous step</Button>
+              <Button variant="flat" color="primary" radius="full" isDisabled={index === STEPS.length - 1}
+                onPress={() => show(index + 1)}>Next step</Button>
+            </div>
+          </CardBody>
+        </Card>
+
+        <Card shadow="md" radius="lg">
+          <CardBody className="gap-3 p-4">
+            <h2 className="px-2 text-lg font-bold">All steps</h2>
+            {STAGES.map(([stage, steps]) => (
+              <div key={stage} className="flex flex-col">
+                <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-widest text-default-400">{stage}</p>
+                {steps.map((s) => (
+                  <button key={s.key} type="button" aria-current={s.key === step.key ? "step" : undefined}
+                    onClick={() => show(STEPS.findIndex((x) => x.key === s.key))}
+                    className={`flex items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary ${s.key === step.key ? "bg-primary-50 font-semibold text-primary" : "hover:bg-default-100"}`}>
+                    <span>{s.title}</span>
+                    {isDone(s) && <span className="text-xs font-medium text-success">Done</span>}
+                  </button>
+                ))}
               </div>
-            );
-          })}
-          {doneCount === STEPS.length && (
-            <p className="text-sm font-medium text-success">All set for {label}. Everything below is in place.</p>
-          )}
-          <ErrorNote message={actionError} className="mb-0" />
-        </CardBody>
-      </Card>
+            ))}
+          </CardBody>
+        </Card>
+      </div>
     </>
   );
 }
