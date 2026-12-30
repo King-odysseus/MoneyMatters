@@ -12,8 +12,15 @@ from .models import (Budget, ExchangeRate, FeatureRecord, Mortgage, MortgagePaym
 class PotSerializer(serializers.ModelSerializer):
     class Meta:
         model = Pot
-        fields = ["id", "name", "position", "color", "goal_amount", "goal_date"]
+        fields = ["id", "name", "position", "color", "goal_amount", "goal_date",
+                  "account_id"]
         read_only_fields = ["id", "position"]
+
+    def validate_account_id(self, value):
+        value = _validate_account(value, self.context.get("request"))
+        if value is not None and FeatureRecord.objects.get(pk=value).payload.get("side") == "owe":
+            raise serializers.ValidationError("Choose an account you own, not a debt.")
+        return value
 
     def validate_goal_amount(self, value):
         if value is not None and value <= 0:

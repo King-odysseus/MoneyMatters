@@ -12,7 +12,7 @@ from decimal import Decimal
 from django.utils import timezone
 
 from .common import payload_number
-from .models import FeatureRecord, Transaction, day_in_month
+from .models import FeatureRecord, Pot, Transaction, day_in_month
 from .years import ensure_open
 
 PAGES = {"fee": "Fees", "stage": "Property and projects", "mortgage": "Mortgage",
@@ -130,7 +130,18 @@ def _existing(household, kind, pk):
     return list(rows.values_list("source", flat=True))
 
 
+def _keep_one_joint(household, record):
+    others = FeatureRecord.objects.filter(
+        household=household, kind=FeatureRecord.Kind.ACCOUNT).exclude(pk=record.pk)
+    for other in others:
+        if other.payload.get("joint"):
+            other.payload = {**other.payload, "joint": False}
+            other.save(update_fields=["payload", "updated_at"])
+
+
 def sync_record(household, user, record):
+    if record.kind == FeatureRecord.Kind.ACCOUNT and record.payload.get("joint"):
+        _keep_one_joint(household, record)
     wanted = _wanted(household, record)
     for source in _existing(household, record.kind, record.pk):
         if source not in wanted:
@@ -140,6 +151,8 @@ def sync_record(household, user, record):
 
 
 def remove_record(household, user, record):
+    if record.kind == FeatureRecord.Kind.ACCOUNT:
+        Pot.objects.filter(household=household, account_id=record.pk).update(account_id=None)
     for source in _existing(household, record.kind, record.pk):
         set_entry(household, user, source, None)
 

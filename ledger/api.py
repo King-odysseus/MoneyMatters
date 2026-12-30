@@ -19,11 +19,12 @@ from rest_framework.views import APIView
 
 from .assistant import answer_question
 from .common import HouseholdScopedViewSetMixin, display_name, money, payload_number
-from .figures import (ZERO, account_balances, month_totals, payload_base, pot_balances,
-                      savings_before)
+from .figures import (ZERO, account_balances, joint_account_summary, month_totals,
+                      payload_base, pot_balances, safe_to_spend, savings_before)
 from .fx import CURRENCIES, base_converter
 from . import linked
 from .insights import reminders
+from .wealth import net_worth
 from .models import (Budget, ExchangeRate, FeatureRecord, Mortgage, Pot, RecurringExpense,
                      Transaction, day_in_month, month_key)
 from .mortgage import build_schedule
@@ -391,8 +392,16 @@ class DashboardView(APIView):
             return next((d for d in days if d >= today), days[0]).isoformat()
 
         balances = pot_balances(household, convert)
+        assets, debts = net_worth(household)
+        owned = sum((amount for _label, amount, _kind in assets), ZERO)
+        owed = sum((amount for _label, amount, _kind in debts), ZERO)
+        joint = joint_account_summary(household, convert)
+        if joint is not None:
+            joint = {key: value if key in ("id", "name") else money(value)
+                     for key, value in joint.items()}
+
         pots = [{
-            "id": p.id, "name": p.name, "color": p.color,
+            "id": p.id, "name": p.name, "color": p.color, "account_id": p.account_id,
             "goal_amount": money(p.goal_amount), "goal_date": p.goal_date,
             "balance": money(balances.get(p.id, ZERO)),
         } for p in Pot.objects.filter(household=household).order_by("position", "id")]
@@ -425,10 +434,13 @@ class DashboardView(APIView):
                 "expenses": money(current["expenses"]) if current else None,
                 "savings": money(current["savings"]) if current else None,
                 "unpaid_bills": money(sum((bill_amounts[e.id] for e in unpaid), ZERO)),
-                # Expenses already include every active bill, paid or not, so
-                # nothing is taken off twice.
-                "safe_to_spend": money(current["savings"]) if current else None,
+                # Not the same as savings: see figures.safe_to_spend.
+                "safe_to_spend": money(safe_to_spend(household, (year, month), convert))
+                if current else None,
             },
+            "standing": {"owned": money(owned), "owed": money(owed),
+                         "net": money(owned - owed)},
+            "joint_account": joint,
             "savings_series": [{
                 "month": m, "label": MONTH_NAMES[m][:3],
                 "income": money(tot["income"]), "expenses": money(tot["expenses"]),
@@ -596,6 +608,12 @@ def validate_feature_payload(kind, payload):
             return "total must be a non-negative number."
     if kind == "account" and payload.get("side", "own") not in ("own", "owe"):
         return "side must be own or owe."
+    if kind == "account":
+        joint = payload.get("joint", False)
+        if not isinstance(joint, bool):
+            return "joint must be true or false."
+        if joint and payload.get("side") == "owe":
+            return "The joint account must be money you have, not a debt."
     # The correction "Set balance" stores; it may be below zero.
     if kind == "account":
         adjust = str(payload.get("adjust", 0))

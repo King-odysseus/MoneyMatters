@@ -498,9 +498,9 @@ class InsightTests(Base):
                                              "month", "status", "title", "type"])
         self.assertEqual(self.client.get("/api/calendar/", {"days": "0"}).status_code, 400)
         self.assertEqual(self.client.get("/api/calendar/", {"from": "x"}).status_code, 400)
-        # An old unpaid stage stays in the reminders.
+        # An old unpaid stage stays in the reminders, and so does every unpaid bill.
         types = [e["type"] for e in self.client.get("/api/dashboard/").json()["reminders"]]
-        self.assertEqual(types, ["project", "bill", "fee"])
+        self.assertEqual(types, ["bill", "project"] + ["bill"] * 5 + ["fee"])
         self.as_stranger()
         self.assertEqual(self.client.get("/api/calendar/").json()["events"], [])
 
@@ -660,3 +660,64 @@ class OnPageActionTests(Base):
             "name": "Bank", "side": "own", "amount": 10, "adjust": -35}})
         rows = self.client.get("/api/account-balances/").json()
         self.assertEqual(rows[0]["balance"], "-25.00")
+
+
+class PotMoneyAndJointAccountTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.pot = Pot.objects.create(household=self.household, name="Holiday")
+
+    def make_account(self, **payload):
+        response = self.post("/api/features/account/", {"payload": {
+            "name": "Joint", "side": "own", "amount": 5000, **payload}})
+        self.assertEqual(response.status_code, 201, response.data)
+        return response.data["id"]
+
+    def dashboard(self):
+        return self.client.get("/api/dashboard/").json()
+
+    def test_safe_to_spend_counts_pot_money_once(self):
+        self.tx(kind="INCOME", category="Salary", amount=Decimal("3000"))
+        self.tx(amount=Decimal("200"))
+        self.bill(amount=Decimal("900"), start_date=TODAY.replace(day=1))
+        self.tx(kind="POT_REFUND", pot=self.pot, amount=Decimal("1000"))
+        self.tx(kind="POT_EXPENSE", pot=self.pot, amount=Decimal("400"))
+        self.assertEqual(self.dashboard()["month"]["safe_to_spend"], "900.00")
+
+    def test_pot_inside_the_joint_account_is_not_counted_twice(self):
+        account = self.make_account(joint=True)
+        self.pot.account_id = account
+        self.pot.save()
+        self.tx(kind="POT_REFUND", pot=self.pot, amount=Decimal("1000"), account_id=account)
+        data = self.dashboard()
+        self.assertEqual(data["joint_account"]["balance"], "5000.00")
+        self.assertEqual(data["joint_account"]["in_pots"], "1000.00")
+        self.assertEqual(data["joint_account"]["free"], "4000.00")
+        self.assertEqual(data["standing"]["owned"], "5000.00")
+        self.tx(kind="POT_EXPENSE", pot=self.pot, amount=Decimal("400"))
+        data = self.dashboard()
+        self.assertEqual(data["joint_account"]["balance"], "4600.00")
+        self.assertEqual(data["joint_account"]["free"], "4000.00")
+
+    def test_pot_kept_elsewhere_adds_to_the_total_only(self):
+        self.make_account(joint=True)
+        self.tx(kind="POT_REFUND", pot=self.pot, amount=Decimal("1000"))
+        data = self.dashboard()
+        self.assertEqual(data["joint_account"]["free"], "5000.00")
+        self.assertEqual(data["standing"]["owned"], "6000.00")
+
+    def test_only_one_account_is_joint_and_removing_it_frees_its_pots(self):
+        first = self.make_account(joint=True)
+        second = self.make_account(joint=True, name="Other")
+        self.assertEqual(self.dashboard()["joint_account"]["id"], second)
+        self.assertFalse(FeatureRecord.objects.get(pk=first).payload["joint"])
+        self.client.patch(f"/api/pots/{self.pot.id}/", {"account_id": second}, format="json")
+        self.client.delete(f"/api/features/account/{second}/")
+        self.pot.refresh_from_db()
+        self.assertIsNone(self.pot.account_id)
+        self.assertIsNone(self.dashboard()["joint_account"])
+
+    def test_old_unpaid_bills_stay_in_reminders(self):
+        self.bill(start_date=date(TODAY.year, TODAY.month, 1).replace(month=1))
+        overdue = [r for r in self.dashboard()["reminders"] if r["status"] == "overdue"]
+        self.assertEqual(overdue[0]["month"], f"{TODAY.year}-01")

@@ -15,8 +15,8 @@ from .mortgage import build_schedule
 from .permissions import IsHouseholdMember
 from .years import fiscal_months, fiscal_year_of, month_range
 
-# Monthly items older than this stop nagging: a household that never ticks
-# "paid" would otherwise collect reminders for ever.
+# Mortgage payments and incomes older than this stop nagging. Bills, fees and
+# project stages stay until paid (bills for as far back as the year looked at).
 REMINDER_LOOKBACK = timedelta(days=31)
 REMINDER_AHEAD = timedelta(days=7)
 
@@ -146,8 +146,8 @@ def reminders(household):
 
     def wanted(e):
         if e["status"] == "overdue":
-            # Fees and project stages stay owed however old they are.
-            return e["type"] in ("fee", "project") or e["date"] >= today - REMINDER_LOOKBACK
+            # An unpaid bill, fee or stage is still owed however old it is.
+            return e["type"] in ("bill", "fee", "project") or e["date"] >= today - REMINDER_LOOKBACK
         if e["status"] == "due":
             return e["date"] <= soon
         return e["status"] == "expected" and today <= e["date"] <= soon

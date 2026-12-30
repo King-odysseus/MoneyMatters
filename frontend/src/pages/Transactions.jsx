@@ -37,6 +37,8 @@ import { AccountSelect, accountValue, cleanAmount, sourceLabel } from "./feature
 // Kinds whose money flows in; they suggest income categories.
 const INCOME_KINDS = new Set(["INCOME", "REFUND", "POT_REFUND", "POT_INTEREST"]);
 const groupOf = (kind) => (INCOME_KINDS.has(kind) ? "income" : "expense");
+// Moving your own money into a pot is neither income nor spending.
+const POT_MOVEMENTS = new Set(["POT_REFUND", "POT_INTEREST"]);
 
 // The account chosen last time is usually the one wanted again.
 function lastAccount() {
@@ -506,7 +508,7 @@ export default function Transactions() {
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-default-500">
         <span>
           {rows.length} of {items.length} transactions match
-          {rows.length ? `, total ${signedMoney(rows.reduce((sum, t) => sum + (t.currency === baseCurrency ? Number(t.signed_amount) : 0), 0), baseCurrency)}` : ""}.
+          {rows.length ? `, total ${signedMoney(rows.reduce((sum, t) => sum + (t.currency === baseCurrency && !POT_MOVEMENTS.has(t.kind) ? Number(t.signed_amount) : 0), 0), baseCurrency)} (money put into pots and pot interest are not counted)` : ""}.
           Click a row to edit it.
         </span>
         {pageCount > 1 && <Pagination size="sm" radius="full" showControls page={currentPage} total={pageCount} onChange={setPage} />}

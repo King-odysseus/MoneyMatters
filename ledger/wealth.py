@@ -88,7 +88,8 @@ def net_worth(household):
         (debts if row["side"] == "owe" else assets).append(
             (row["name"], row["balance"], "account"))
     balances = pot_balances(household, convert)
-    for pot in Pot.objects.filter(household=household):
+    # A pot kept inside an account is already part of that account's balance.
+    for pot in Pot.objects.filter(household=household, account_id__isnull=True):
         assets.append((pot.name, balances.get(pot.id, ZERO), "pot"))
     records = FeatureRecord.objects.filter(
         household=household, kind__in=["t-bill", "investment"]).order_by("id")

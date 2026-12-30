@@ -6,7 +6,7 @@ from datetime import date
 from django.utils import timezone
 
 from .common import money
-from .figures import ZERO, month_totals, pot_balances
+from .figures import ZERO, month_totals, pot_balances, safe_to_spend
 from .fx import base_converter
 from .insights import calendar_events
 from .models import Budget, Pot, Transaction, day_in_month
@@ -50,9 +50,9 @@ def answer_question(household, question):
                 f"{amount(schedule.monthly_payment, mortgage.currency)} and it is due to "
                 f"be paid off by {schedule.payoff_date.isoformat()}.")
     if "safe to spend" in text or "afford" in words or "left to spend" in text:
-        return (f"You have {amount(income - spent)} safe to spend this month: "
-                f"{amount(income)} came in and {amount(spent)} is spent or set aside "
-                "for bills.")
+        return (f"You have {amount(safe_to_spend(household, this_month, convert))} safe to "
+                f"spend this month, after spending, bills and money put into pots from "
+                f"{amount(income)} of income.")
     if asks("budget", "budgets"):
         budgets = list(Budget.objects.filter(household=household))
         if not budgets:

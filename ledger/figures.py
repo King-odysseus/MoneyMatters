@@ -87,6 +87,81 @@ def pot_balances(household, convert=None):
     return balances
 
 
+def pot_homes(household):
+    """{pot id: id of the account its money is kept in}, for pots kept in one."""
+    return dict(Pot.objects.filter(household=household, account_id__isnull=False)
+                .values_list("id", "account_id"))
+
+
+def joint_account_id(household):
+    """The account the household marked as its joint account, or None."""
+    for record in FeatureRecord.objects.filter(
+            household=household, kind=FeatureRecord.Kind.ACCOUNT).order_by("id"):
+        if record.payload.get("joint") is True:
+            return record.id
+    return None
+
+
+def safe_to_spend(household, month, convert=None):
+    """What this month's income leaves for everyday use.
+
+    Money put into a pot is no longer spendable, and spending from a pot was
+    set aside earlier, so it must not be taken off a second time.
+    """
+    convert = convert or base_converter(household)
+    totals = month_totals(household, [month], convert).get(month, {})
+    result = totals.get("income", ZERO) - totals.get("expenses", ZERO)
+    first, last = date(*month, 1), day_in_month(*month)
+    for tx in Transaction.objects.filter(
+            household=household, date__range=(first, last),
+            kind__in=(Transaction.Kind.REFUND_TO_POT, Transaction.Kind.EXPENSE_FROM_POT)):
+        amount = convert(tx.amount, tx.currency, tx.date)
+        result += amount if tx.kind == Transaction.Kind.EXPENSE_FROM_POT else -amount
+    everyday = {(Transfer.Place.MAIN, None), (Transfer.Place.ACCOUNT, joint_account_id(household))}
+    for transfer in Transfer.objects.filter(household=household, date__range=(first, last)):
+        source = (transfer.from_type, transfer.from_id)
+        target = (transfer.to_type, transfer.to_id)
+        if source in everyday and target[0] == Transfer.Place.POT:
+            result -= transfer.amount
+        elif target in everyday and source[0] == Transfer.Place.POT:
+            result += transfer.amount
+    return result
+
+
+def unpaid_bills(household, account_id, convert=None):
+    """Bills from the past year up to this month that are not marked paid and
+    are not set to come out of some other account."""
+    convert = convert or base_converter(household)
+    today = timezone.localdate()
+    total = ZERO
+    months = list(month_range((today.year - 1, today.month), (today.year, today.month)))[1:]
+    for bill in RecurringExpense.objects.filter(household=household):
+        if bill.account_id not in (None, account_id):
+            continue
+        for year, month in months:
+            if bill.active_in(year, month) and not bill.paid_in(year, month):
+                total += convert(bill.amount_in(year, month), bill.currency,
+                                 date(year, month, 1))
+    return total
+
+
+def joint_account_summary(household, convert=None):
+    """The joint account's balance and how much of it is already spoken for,
+    or None when no account is marked as joint."""
+    convert = convert or base_converter(household)
+    chosen = joint_account_id(household)
+    row = next((r for r in account_balances(household, convert) if r["id"] == chosen), None)
+    if row is None:
+        return None
+    balances = pot_balances(household, convert)
+    in_pots = sum((balances.get(pot_id, ZERO)
+                   for pot_id, home in pot_homes(household).items() if home == chosen), ZERO)
+    bills = unpaid_bills(household, chosen, convert)
+    return {"id": chosen, "name": row["name"], "balance": row["balance"],
+            "in_pots": in_pots, "unpaid_bills": bills,
+            "free": row["balance"] - in_pots - bills}
+
+
 def payload_base(payload, key, convert, on_date=None):
     """A payload money value in base currency; zero when missing."""
     value = payload_number(payload, key)
@@ -103,20 +178,40 @@ def account_movements(household, convert=None):
     or out of (-) that account, in base currency."""
     convert = convert or base_converter(household)
     moves = {}
+    held = pot_homes(household)
 
     def add(account_id, day, label, amount):
         moves.setdefault(account_id, []).append((day, label, amount))
 
+    def account_of(place, place_id):
+        if place == Transfer.Place.ACCOUNT:
+            return place_id
+        return held.get(place_id) if place == Transfer.Place.POT else None
+
     for transfer in Transfer.objects.filter(household=household):
-        if transfer.from_type == Transfer.Place.ACCOUNT:
-            add(transfer.from_id, transfer.date, f"Moved to {transfer.to_label}",
-                -transfer.amount)
-        if transfer.to_type == Transfer.Place.ACCOUNT:
-            add(transfer.to_id, transfer.date, f"Moved from {transfer.from_label}",
-                transfer.amount)
-    for tx in Transaction.objects.filter(household=household, account_id__isnull=False):
+        source = account_of(transfer.from_type, transfer.from_id)
+        target = account_of(transfer.to_type, transfer.to_id)
+        # Between an account and a pot kept inside it, no money goes anywhere.
+        if source == target:
+            continue
+        if source is not None:
+            add(source, transfer.date, f"Moved to {transfer.to_label}", -transfer.amount)
+        if target is not None:
+            add(target, transfer.date, f"Moved from {transfer.from_label}", transfer.amount)
+    for tx in Transaction.objects.filter(household=household):
+        home = held.get(tx.pot_id)
+        account_id = tx.account_id
+        if tx.kind == Transaction.Kind.REFUND_TO_POT:
+            # Setting money aside inside the same account only earmarks it.
+            if account_id == home:
+                continue
+        elif account_id is None and tx.pot_id is not None:
+            # Spending from, or interest on, a pot reaches the account holding it.
+            account_id = home
+        if account_id is None:
+            continue
         amount = convert(tx.amount, tx.currency, tx.date)
-        add(tx.account_id, tx.date, tx.name or tx.category,
+        add(account_id, tx.date, tx.name or tx.category,
             -amount if tx.is_expense else amount)
     for bill in RecurringExpense.objects.filter(household=household):
         for key, account_id in bill.paid_from.items():

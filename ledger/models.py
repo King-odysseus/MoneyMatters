@@ -71,6 +71,9 @@ class Pot(models.Model):
     color = models.CharField(max_length=7, default=PALETTE[0])
     goal_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     goal_date = models.DateField(null=True, blank=True)
+    # The account (a FeatureRecord of kind "account") the pot's money sits in.
+    # Empty means it is kept somewhere of its own and counted separately.
+    account_id = models.PositiveBigIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ["position", "id"]
