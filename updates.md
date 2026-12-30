@@ -1,5 +1,14 @@
 # Updates
 
+## 2026-12-30 - Joint account split, money fixes and phone access (Windows)
+
+- Home shows total standing and the joint account separately. Pots can record which account holds them; one account can be marked joint.
+- Fixed: safe to spend with pots, Transactions total, old unpaid bills dropping out of reminders, no password reset in the installed app.
+- Added: phone access switch in Settings, one Money menu item with tabs, bill cards on phones, bank import category rules, import and backup prompts.
+- Key files: ledger/figures.py, accounts/api.py, start.py, desktop/, frontend/src/.
+- Other OS: copy db.sqlite3 first, run `python manage.py migrate` (ledger 0014), `python manage.py test ledger accounts config`, then `npm run build` in frontend. No new dependencies.
+- Windows: tests and build pass.
+
 ## 2026-12-30 - Windows setup file (Windows)
 
 - Added: `python desktop/build.py` builds desktop/release/MoneyMatters-Setup-1.0.0.exe, with its own Python inside. The installed app keeps its database and backups in %APPDATA%\MoneyMatters\data and uses port 8123.
