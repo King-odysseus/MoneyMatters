@@ -8,8 +8,15 @@ import { Accounts } from "./pages/features/Accounts";
 import { QuickAddModal } from "./pages/Transactions";
 import Setup from "./pages/Setup";
 import CheckUp from "./pages/CheckUp";
-import { HouseholdAdminPanels } from "./pages/Settings";
+import Settings, { HouseholdAdminPanels } from "./pages/Settings";
 import { ApiError } from "./api";
+
+// The test browser has no ResizeObserver, which HeroUI's tab bar needs.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 
 const server = vi.hoisted(() => ({ reads: {}, writes: [], refuse: [] }));
 
@@ -184,5 +191,45 @@ describe("Resetting the household", () => {
     await waitFor(() => expect(server.writes.length).toBe(2));
     expect(server.writes[1]).toEqual({ method: "POST", path: "/api/household/reset/",
       body: { confirm_name: "Sample Home", current_password: "right" } });
+  });
+});
+
+describe("Settings", () => {
+  const HOUSEHOLD = {
+    household: { id: 1, name: "Sample Home", base_currency: "GBP", fiscal_year_start_month: 1 },
+    members: [],
+  };
+
+  it("opens on the household tab without breaking", async () => {
+    server.reads["/api/household/"] = HOUSEHOLD;
+    show(<Settings />);
+    expect(await screen.findByRole("button", { name: "Reset household..." })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open setup" })).toBeTruthy();
+  });
+
+  it("asks for the password before putting back a saved copy", async () => {
+    server.reads["/api/household/"] = HOUSEHOLD;
+    server.reads["/api/sync/backups/"] = [
+      { name: "before-reset-2026-12-30-101500.sqlite3", kind: "safety", size: 2048, created: "2026-12-30T10:15:00Z" },
+    ];
+    server.reads["/api/sync/backup-folder/"] = { folder: "", connected: false, latest: null };
+    server.refuse.push(new ApiError(400, { current_password: ["Your current password is not right."] }));
+    render(<MemoryRouter initialEntries={["/settings?tab=backup"]}><Settings /></MemoryRouter>);
+    expect(await screen.findByText("Before reset")).toBeTruthy();
+    const row = screen.getByText("before-reset-2026-12-30-101500.sqlite3").closest(".rounded-xl");
+    fireEvent.click(within(row).getByRole("button", { name: "Restore" }));
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: "Put it back" });
+    expect(confirm.disabled).toBe(true);
+    const password = within(dialog).getByLabelText(/your password/i);
+    fireEvent.change(password, { target: { value: "wrong" } });
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    fireEvent.click(confirm);
+    expect((await within(dialog).findAllByText("Your current password is not right.")).length).toBeGreaterThan(0);
+    fireEvent.change(password, { target: { value: "right" } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(server.writes.length).toBe(2));
+    expect(server.writes[1]).toEqual({ method: "POST", path: "/api/sync/restore-saved/",
+      body: { name: "before-reset-2026-12-30-101500.sqlite3", current_password: "right" } });
   });
 });
