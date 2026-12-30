@@ -1,6 +1,4 @@
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import AnonymousUser
-from django.http import HttpResponse
 from django.http import HttpResponse
 from django.test import RequestFactory, TestCase
 
