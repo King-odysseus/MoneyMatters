@@ -1,5 +1,16 @@
 # Updates
 
+## 2026-12-30 - Until payday, last month on Home, joint account default, safer restore (Windows)
+
+- Added: Until payday page (/payday, GET /api/payday/): money left until the next pay day, using the joint account less its pots (or this month's income less spending when no joint account), minus unpaid bills due before pay day. Needs a pay day set on a regular income.
+- Added: a Last month card on Home comparing last month with the month before (dashboard `month_review`).
+- Changed: new entries pick the joint account when no account was chosen before; /api/account-balances/ rows now carry `joint`.
+- Changed: restoring a backup asks for the password (`current_password`). Saved copies in the backups folder, including the one made before a reset, can be put back from Settings (POST /api/sync/restore-saved/), and the setup page offers "Undo the reset".
+- Removed: the unused MockupGap page.
+- Key files: ledger/figures.py, ledger/api.py, accounts/api.py, accounts/backups.py, frontend/src/pages/Payday.jsx, Dashboard.jsx, Settings.jsx, Onboarding.jsx, features/shared.jsx, Transactions.jsx.
+- Other OS: no migrations, no new packages. Run `python manage.py test ledger accounts config`, then `npm test` and `npm run build` in frontend.
+- Windows: 185 back end tests and 9 screen tests pass; payday, last month card, joint default, reset and undo checked in a browser on a throwaway database.
+
 ## 2026-12-30 - Set up again, reset household, change password link (Windows)
 
 - Added: admins can open setup again from Settings (Household tab); it keeps what exists and only adds new pots. Admins can also reset the household: it needs the household name and their password, saves a copy as backups/before-reset-<time>.sqlite3, then deletes all figures but keeps the household, settings and people.
