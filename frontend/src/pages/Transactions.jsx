@@ -31,6 +31,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, currentFinancialYear, get, getAllPages, signedMoney } from "../api";
 import { useAuth } from "../auth";
 import { PageHead } from "../components/ui";
+import MoneyTabs from "../components/MoneyTabs";
 import { ManageCategories, useCategories } from "./features/categories";
 import { AccountSelect, accountValue, cleanAmount, sourceLabel } from "./features/shared";
 
@@ -403,6 +404,9 @@ export default function Transactions() {
         </Button>
       </PageHead>
 
+      {/* One tab bar shared by the three money pages; the routes stay. */}
+      <MoneyTabs />
+
       {error && <p className="mb-4 text-danger" role="alert">{error}</p>}
       {!canWrite && (
         <p className="mb-4 text-sm text-default-500">You have view-only access, so transactions are read-only for you.</p>
@@ -742,6 +746,9 @@ export function LiveExpenses() {
         sub="One-off expenses for a chosen month. Recurring bills live under Bills.">
         <ManageCategories categories={categories} onSaved={(lists) => { setCategories(lists); setVersion((v) => v + 1); }} />
       </PageHead>
+
+      {/* One tab bar shared by the three money pages; the routes stay. */}
+      <MoneyTabs />
 
       {error && <p className="mb-4 text-danger" role="alert">{error}</p>}
       {!canWrite && (

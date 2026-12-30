@@ -12,7 +12,8 @@ import "./app.css";
 // app; bridge it to react-router's navigate.
 function AppProviders({ children }) {
   const navigate = useNavigate();
-  return <HeroUIProvider navigate={navigate}>{children}</HeroUIProvider>;
+  // locale drives the date pickers' month, day and year order.
+  return <HeroUIProvider navigate={navigate} locale="en-GB">{children}</HeroUIProvider>;
 }
 
 createRoot(document.getElementById("root")).render(

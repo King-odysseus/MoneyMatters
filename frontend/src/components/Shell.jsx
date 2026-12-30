@@ -18,10 +18,8 @@ import {
   IconChevronRight,
   IconDashboard,
   IconData,
-  IconExpenses,
   IconFees,
   IconHistory,
-  IconIncome,
   IconInvestments,
   IconLedger,
   IconLogo,
@@ -46,9 +44,10 @@ const NAV = [
     "Overview",
     [
       { to: "/", label: "Home", Icon: IconDashboard, end: true },
-      { to: "/transactions", label: "Transactions", Icon: IconTransactions },
-      { to: "/income", label: "Money in", Icon: IconIncome },
-      { to: "/expenses", label: "Expenses", Icon: IconExpenses },
+      // One Money item stands in for the old Transactions, Money in and
+      // Expenses entries; `match` keeps it highlighted on all three routes.
+      { to: "/transactions", label: "Money", Icon: IconTransactions,
+        match: ["/transactions", "/income", "/expenses"] },
       { to: "/bills", label: "Recurring bills", Icon: IconBills },
       { to: "/calendar", label: "Calendar", Icon: IconCalendar },
       { to: "/checkup", label: "Monthly check-up", Icon: IconCalendar },
@@ -59,9 +58,14 @@ const NAV = [
     "Plan",
     [
       { to: "/budgets", label: "Budgets", Icon: IconBudgets },
-      { to: "/setup", label: "Set up your year", Icon: IconSettings },
       { to: "/pots", label: "Pots and goals", Icon: IconPots },
       { to: "/challenge", label: "Savings challenge", Icon: IconChallenge },
+    ],
+  ],
+  [
+    "Year",
+    [
+      { to: "/setup", label: "Set up your year", Icon: IconSettings },
       { to: "/ledger", label: "Year ledger", Icon: IconLedger },
       { to: "/reports", label: "Reports", Icon: IconReports },
       { to: "/yearend", label: "Year close-out", Icon: IconYearEnd },
@@ -135,7 +139,8 @@ function GroupToggle({ group, closed, onToggle }) {
 // Which links of a group to draw. A folded group still shows the page you are
 // on, so the menu never loses your place.
 function visibleItems(items, { hidden, closed, pathname }) {
-  return items.filter((item) => !hidden.includes(item.to) && (!closed || item.to === pathname));
+  const on = (item) => (item.match ?? [item.to]).includes(pathname);
+  return items.filter((item) => !hidden.includes(item.to) && (!closed || on(item)));
 }
 
 function CustomiseMenu({ isOpen, onClose, hidden, onToggle, onShowAll }) {
@@ -170,9 +175,11 @@ function CustomiseMenu({ isOpen, onClose, hidden, onToggle, onShowAll }) {
   );
 }
 
-const DISPLAY_SIZES = [85, 90, 95, 100, 110, 120];
+export const DISPLAY_SIZES = [85, 90, 95, 100, 110, 120];
 
-function SizeControl({ size, onChange, className = "" }) {
+// Exported so the Settings Profile tab can offer the same control now that
+// the floating one is gone. Same buttons, same saved value (mm-display-size).
+export function SizeControl({ size, onChange, className = "" }) {
   const index = DISPLAY_SIZES.indexOf(size);
   return (
     <div className={`flex items-center gap-1 rounded-full px-2 ${className}`}>
@@ -188,8 +195,10 @@ function SizeControl({ size, onChange, className = "" }) {
 
 // The four items pinned to the mobile bottom bar. These are the first four
 // entries in NAV order; the bar is built by filtering NAV on these labels, so
-// it stays in sync if the desktop menu is ever reordered.
-const PINNED_LABELS = ["Home", "Transactions", "Money in", "Expenses"];
+// it stays in sync if the desktop menu is ever reordered. The raised "More"
+// button is inserted after the second one, giving Home, Money, More, Recurring
+// bills, Pots and goals.
+const PINNED_LABELS = ["Home", "Money", "Recurring bills", "Pots and goals"];
 
 // Small inline icon for the raised "More" button: the icon set has no
 // menu/dots glyph and icons.jsx is out of scope for this change.
@@ -244,28 +253,34 @@ function Sidebar({ collapsed, onToggle, narrow, menu }) {
             ) : (
               <GroupToggle group={group} closed={closed} onToggle={menu.toggleGroup} />
             )}
-            {shown.map(({ to, label, Icon, end }) => {
+            {shown.map(({ to, label, Icon, end, match }) => {
               const link = (
                 <NavLink
                   to={to}
                   end={end}
                   aria-label={label}
                   title={collapsed ? label : undefined}
-                  className={({ isActive }) =>
+                  className={({ isActive }) => {
+                    // Items with a `match` list (like Money) highlight on any
+                    // of their routes; everything else uses NavLink's own match.
+                    const active = match ? match.includes(pathname) : isActive;
                     // mm-nav-link is a stable CSS hook (tokens.css) that keeps
                     // the browser underline off these links in every state.
-                    `mm-nav-link relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary ${collapsed ? "justify-center" : ""} ${isActive ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100 hover:text-foreground"}`
-                  }
+                    return `mm-nav-link relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary ${collapsed ? "justify-center" : ""} ${active ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100 hover:text-foreground"}`;
+                  }}
                 >
-                  {({ isActive }) => (
+                  {({ isActive }) => {
+                    const active = match ? match.includes(pathname) : isActive;
+                    return (
                     <>
-                      {isActive && (
+                      {active && (
                         <span className="absolute -left-3 top-1/4 h-1/2 w-1 rounded-r bg-primary" />
                       )}
                       <Icon className="h-5 w-5 shrink-0" />
                       {!collapsed && label}
                     </>
-                  )}
+                    );
+                  }}
                 </NavLink>
               );
               return collapsed ? (
@@ -348,7 +363,7 @@ function Sidebar({ collapsed, onToggle, narrow, menu }) {
 // A pill-shaped bar floats at the bottom with the four pinned pages and a
 // raised centre "More" button. More opens an off-canvas drawer with the full
 // NAV menu, the signed-in user and a sign-out control.
-function MobileNav({ menu, size, onSize }) {
+function MobileNav({ menu }) {
   const { me, signOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -379,14 +394,15 @@ function MobileNav({ menu, size, onSize }) {
   // hidden sit in their own folded list, so everything stays reachable.
   const hiddenItems = NAV.flatMap(([, items]) => items).filter((item) => menu.hidden.includes(item.to));
   const [showHidden, setShowHidden] = useState(false);
-  const drawerLink = ({ to, label, Icon, end }) => (
+  const drawerLink = ({ to, label, Icon, end, match }) => (
     <NavLink
       key={to}
       to={to}
       end={end}
-      className={({ isActive }) =>
-        `flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium ${isActive ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100"}`
-      }
+      className={({ isActive }) => {
+        const active = match ? match.includes(location.pathname) : isActive;
+        return `flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium ${active ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100"}`;
+      }}
     >
       <Icon className="h-5 w-5 shrink-0" />
       {label}
@@ -395,8 +411,8 @@ function MobileNav({ menu, size, onSize }) {
 
   // Raised centre button, deliberately not one of the bar's flat slots: it
   // lifts above the pill so it reads as "open everything else" rather than
-  // another page. Rendered between Transactions and Money in so it occupies
-  // the centre of the five-control pill.
+  // another page. Rendered after the second pinned link (Money) so it
+  // occupies the centre of the five-control pill.
   const moreButton = (
     <button
       type="button"
@@ -413,18 +429,22 @@ function MobileNav({ menu, size, onSize }) {
   return (
     <>
       <nav className="mm-bottom-nav" aria-label="Main">
-        {pinned.map(({ to, label, Icon, end }, i) => (
+        {pinned.map(({ to, label, Icon, end, match }, i) => (
           <Fragment key={to}>
             <NavLink
               to={to}
               end={end}
-              className={({ isActive }) => `mm-bottom-item${isActive ? " active" : ""}`}
+              className={({ isActive }) => {
+                const active = match ? match.includes(location.pathname) : isActive;
+                return `mm-bottom-item${active ? " active" : ""}`;
+              }}
             >
               <Icon className="h-5 w-5" />
               <span>{label}</span>
             </NavLink>
             {/* Centre slot: four pinned links plus More make five controls,
-                so inserting after the second one puts More in the middle. */}
+                so inserting after the second one (Money) puts More in the
+                middle, between Money and Recurring bills. */}
             {i === 1 && moreButton}
           </Fragment>
         ))}
@@ -476,10 +496,6 @@ function MobileNav({ menu, size, onSize }) {
                 Customise menu
               </Button>
             </nav>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm text-default-500">Text size</span>
-              <SizeControl size={size} onChange={onSize} className="bg-default-100" />
-            </div>
             <Button
               className="w-full shrink-0"
               variant="flat"
@@ -501,7 +517,9 @@ export default function Shell({ children }) {
     () => localStorage.getItem("mm-sidebar") === "collapsed",
   );
   const [dark, setDark] = useState(() => currentTheme() === "dark");
-  const [displaySize, setDisplaySize] = useState(() => {
+  // The text-size control now lives in Settings (Profile tab). The shell only
+  // applies the saved value here, so it is still in place from app start.
+  const [displaySize] = useState(() => {
     const saved = Number(localStorage.getItem("mm-display-size"));
     return DISPLAY_SIZES.includes(saved) ? saved : 95;
   });
@@ -564,11 +582,7 @@ export default function Shell({ children }) {
       {!narrow && (
         <Sidebar collapsed={railCollapsed} onToggle={toggleSidebar} narrow={narrow} menu={menu} />
       )}
-      {narrow && <MobileNav menu={menu} size={displaySize} onSize={setDisplaySize} />}
-      {!narrow && (
-        <SizeControl size={displaySize} onChange={setDisplaySize}
-          className="mm-glass fixed bottom-5 right-5 z-40 shadow-medium" />
-      )}
+      {narrow && <MobileNav menu={menu} />}
       <CustomiseMenu isOpen={customising} onClose={() => setCustomising(false)}
         hidden={hidden} onToggle={toggleHidden} onShowAll={() => setHidden([])} />
       <Tooltip

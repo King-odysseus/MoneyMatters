@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
-  Avatar, Button, Card, CardBody, Chip, Input, Select, SelectItem, Tab, Tabs,
+  Avatar, Button, Card, CardBody, Chip, Input, Select, SelectItem, Switch, Tab, Tabs,
 } from "@heroui/react";
 import { api, del, formatDate, get, getAllPages, patch, post, put, setBaseCurrency, toIsoDate } from "../api";
 import { useAuth } from "../auth";
 import { ErrorNote, Loading, PageHead, useLoad } from "../components/ui";
+import { DISPLAY_SIZES, SizeControl } from "../components/Shell";
 import { CategoryEditor, useCategories } from "./features/categories";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June",
@@ -492,7 +493,92 @@ function PeopleTab({ members, reload, isAdmin }) {
 
 const EMPTY_PASSWORD = { current_password: "", new_password: "", repeat: "" };
 
-function ProfileTab({ onSaved }) {
+// The old floating text-size control, now a Settings panel. Same buttons,
+// same saved value (mm-display-size) as the app used to write from the shell;
+// the size is also applied to <html> right away, and Shell reads the saved
+// value again on every start, so it still applies at app start.
+function TextSizePanel() {
+  const [size, setSize] = useState(() => {
+    const saved = Number(localStorage.getItem("mm-display-size"));
+    return DISPLAY_SIZES.includes(saved) ? saved : 95;
+  });
+
+  function change(next) {
+    setSize(next);
+    document.documentElement.dataset.displaySize = String(next);
+    try {
+      localStorage.setItem("mm-display-size", String(next));
+    } catch {
+      /* storage unavailable: the choice lasts for this session */
+    }
+  }
+
+  return (
+    <Panel title="Text size" sub="Makes all text in the app larger or smaller. Applies straight away and is remembered.">
+      <SizeControl size={size} onChange={change} className="bg-default-100 self-start" />
+    </Panel>
+  );
+}
+
+// Admins only: turns the phone companion on or off through /api/phone-access/.
+// GET and POST both answer {enabled, url, can_change}; the server answers 403
+// for anyone else, so the panel itself is only drawn for admins.
+function PhoneAccessPanel() {
+  const access = useLoad("/api/phone-access/");
+  const { busy, error, message, run } = useAction();
+  const [enabled, setEnabled] = useState(null);
+
+  // Mirror the server's answer into the switch while loading is quiet, so a
+  // reload (or another device flipping the switch) moves it too.
+  useEffect(() => {
+    if (access.data && !busy) setEnabled(access.data.enabled);
+  }, [access.data, busy]);
+
+  function toggle(next) {
+    run(async () => {
+      const answer = await post("/api/phone-access/", { enabled: next });
+      // Trust the server's answer over the optimistic flip.
+      setEnabled(answer.enabled);
+      access.reload();
+    });
+  }
+
+  return (
+    <Panel title="Use on your phone" sub="Lets a phone on the same Wi-Fi open this app.">
+      <ErrorNote message={error} />
+      <Success>{message}</Success>
+      <ErrorNote message={access.error} onRetry={access.reload} />
+      {!access.data && !access.error && <Loading label="Checking phone access..." />}
+      {access.data && (
+        <div className="flex flex-col gap-3">
+          <Switch isSelected={Boolean(enabled)} isDisabled={!access.data.can_change || busy}
+            onValueChange={toggle}>
+            <span className="text-sm">Allow phones on this network</span>
+          </Switch>
+          {!access.data.can_change && (
+            <p className="text-sm text-default-500">Change this on the computer that runs MoneyMatters.</p>
+          )}
+          {enabled && !access.data.url && (
+            <p className="text-sm text-default-500">
+              Close MoneyMatters and open it again to start. If Windows asks, allow access on private networks.
+            </p>
+          )}
+          {access.data.url && (
+            <p className="break-all text-sm text-default-500">
+              On your phone, join the same Wi-Fi and open{" "}
+              <a className="font-semibold text-primary underline" href={access.data.url}>{access.data.url}</a>
+            </p>
+          )}
+          <p className="text-xs text-default-500">
+            The connection is not encrypted, so use it on your home network only.
+          </p>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function ProfileTab({ onSaved, isAdmin }) {
   const { me } = useAuth();
   const profile = me.profile;
   const [fullName, setFullName] = useState(profile.full_name || "");
@@ -579,6 +665,9 @@ function ProfileTab({ onSaved }) {
           </Button>
         </form>
       </Panel>
+
+      <TextSizePanel />
+      {isAdmin && <PhoneAccessPanel />}
     </div>
   );
 }
@@ -728,7 +817,7 @@ export default function Settings() {
           <Tab key="people" title="People">
             <PeopleTab members={data.members} reload={reload} isAdmin={isAdmin} />
           </Tab>
-          <Tab key="profile" title="Profile"><ProfileTab onSaved={saved} /></Tab>
+          <Tab key="profile" title="Profile"><ProfileTab onSaved={saved} isAdmin={isAdmin} /></Tab>
           {isAdmin && <Tab key="backup" title="Backup"><BackupTab /></Tab>}
         </Tabs>
       )}
