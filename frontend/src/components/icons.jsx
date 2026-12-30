@@ -1,3 +1,4 @@
+import { useId } from "react";
 // Icon set copied from the mockups so the live sidebar is identical.
 const base = {
   fill: "none",
@@ -229,21 +230,26 @@ export const IconChevronRight = ({ className = "icon" }) => (
    18px, which is far too small for the brand. The gold-bronze gradient and the
    dark brown dollar sign are fixed colours (not theme variables) so the bag
    looks the same in light and dark themes. */
-export const IconLogo = ({ className = "icon" }) => (
-  <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-    <defs>
-      <linearGradient id="mm-bag-gold" x1="6" y1="3" x2="26" y2="30" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stopColor="#f6dc86" />
-        <stop offset="0.5" stopColor="#d9a73c" />
-        <stop offset="1" stopColor="#a5651d" />
-      </linearGradient>
-    </defs>
-    <path fill="url(#mm-bag-gold)" d="M10.6 2.6c1.7 1.3 3.4 1.9 5.4 1.9s3.7-.6 5.4-1.9l-1.7 5.5h-7.4z" />
-    <path fill="url(#mm-bag-gold)" d="M12 9h8c5.6 3.4 8.4 9.2 8.4 14.1 0 3.6-2.7 5.9-6.6 5.9H10.2c-3.9 0-6.6-2.3-6.6-5.9C3.6 18.2 6.4 12.4 12 9z" />
-    {/* Fixed dark brown so the dollar sign reads on the gold in both themes. */}
-    <path fill="none" stroke="#4a2f0b" strokeWidth="1.7" strokeLinecap="round" d="M16 13.6v12.6M19.2 17.3c0-1.5-1.4-2.4-3.2-2.4s-3.2.9-3.2 2.3c0 1.5 1.4 2 3.2 2.5s3.2 1 3.2 2.6-1.4 2.4-3.2 2.4-3.2-.9-3.2-2.4" />
-  </svg>
-);
+export const IconLogo = () => {
+  // The gradient needs its own id per copy: a shared id resolves to the first
+  // one, and when that copy is hidden every other bag loses its fill.
+  const gradient = useId().replace(/:/g, "");
+  return (
+    <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+      <defs>
+        <linearGradient id={gradient} x1="6" y1="3" x2="26" y2="30" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#f6dc86" />
+          <stop offset="0.5" stopColor="#d9a73c" />
+          <stop offset="1" stopColor="#a5651d" />
+        </linearGradient>
+      </defs>
+      <path fill={`url(#${gradient})`} d="M10.6 2.6c1.7 1.3 3.4 1.9 5.4 1.9s3.7-.6 5.4-1.9l-1.7 5.5h-7.4z" />
+      <path fill={`url(#${gradient})`} d="M12 9h8c5.6 3.4 8.4 9.2 8.4 14.1 0 3.6-2.7 5.9-6.6 5.9H10.2c-3.9 0-6.6-2.3-6.6-5.9C3.6 18.2 6.4 12.4 12 9z" />
+      {/* Fixed dark brown so the dollar sign reads on the gold in both themes. */}
+      <path fill="none" stroke="#4a2f0b" strokeWidth="1.7" strokeLinecap="round" d="M16 13.6v12.6M19.2 17.3c0-1.5-1.4-2.4-3.2-2.4s-3.2.9-3.2 2.3c0 1.5 1.4 2 3.2 2.5s3.2 1 3.2 2.6-1.4 2.4-3.2 2.4-3.2-.9-3.2-2.4" />
+    </svg>
+  );
+};
 
 export const IconSignOut = ({ className = "icon" }) => (
   <svg className={className} viewBox="0 0 24 24" {...base}>
