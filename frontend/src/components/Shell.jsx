@@ -59,6 +59,7 @@ const NAV = [
     "Plan",
     [
       { to: "/budgets", label: "Budgets", Icon: IconBudgets },
+      { to: "/shared", label: "Who owes whom", Icon: IconBudgets },
       { to: "/pots", label: "Pots and goals", Icon: IconPots },
       { to: "/challenge", label: "Savings challenge", Icon: IconChallenge },
     ],
