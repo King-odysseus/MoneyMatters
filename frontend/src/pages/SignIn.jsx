@@ -3,6 +3,7 @@ import { Button, Input } from "@heroui/react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { get } from "../api";
 import { useAuth } from "../auth";
+import AuthLayout, { PasswordInput } from "../components/AuthLayout";
 
 export default function SignIn() {
   const { signIn } = useAuth();
@@ -35,33 +36,30 @@ export default function SignIn() {
   }
 
   return (
-    <div className="shell">
-      <main className="auth-main">
-        <div className="card auth-card">
-          <div className="brand">Money<span>Matters</span></div>
-          <p className="tagline">Sign in to your household</p>
-          {error && <div className="auth-error" role="alert">{error}</div>}
-          <form onSubmit={onSubmit}>
-            <div className="field">
-              <label htmlFor="email">Email</label>
-              <Input id="email" type="email" value={email} autoComplete="email"
-                     onValueChange={setEmail} required variant="bordered" />
-            </div>
-            <div className="field">
-              <label htmlFor="password">Password</label>
-              <Input id="password" type="password" value={password} autoComplete="current-password"
-                     onValueChange={setPassword} required variant="bordered" />
-            </div>
-            <Button className="w-full" size="lg" color="primary" radius="full" type="submit" isLoading={busy}>
-              {busy ? "Signing in..." : "Sign in"}
-            </Button>
-          </form>
-          <div className="auth-links">
-            <Link to="/forgot-password">Forgot password?</Link>
-            {signupOpen && <Link to="/signup">Create an account</Link>}
-          </div>
+    <AuthLayout
+      title="Welcome back"
+      subtitle="Sign in to your household."
+      footer={signupOpen && (
+        <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-(--muted)">
+          <Link to="/signup" className="text-primary">Create an account</Link>
         </div>
-      </main>
-    </div>
+      )}
+    >
+      {error && <div className="auth-error" role="alert">{error}</div>}
+      <form onSubmit={onSubmit} className="flex flex-col gap-4">
+        <div>
+          <Input id="email" label="Email" type="email" value={email} autoComplete="email"
+                 onValueChange={setEmail} required variant="bordered" />
+        </div>
+        <PasswordInput id="password" value={password} onValueChange={setPassword}
+                       autoComplete="current-password" />
+        <div className="flex justify-end">
+          <Link to="/forgot-password" className="text-sm text-primary">Forgot password?</Link>
+        </div>
+        <Button className="w-full" size="lg" color="primary" radius="full" type="submit" isLoading={busy}>
+          {busy ? "Signing in..." : "Sign in"}
+        </Button>
+      </form>
+    </AuthLayout>
   );
 }

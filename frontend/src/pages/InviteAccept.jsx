@@ -3,6 +3,7 @@ import { Button, Input } from "@heroui/react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { get, post } from "../api";
 import { useAuth } from "../auth";
+import AuthLayout, { PasswordInput } from "../components/AuthLayout";
 
 // /invite/:token - the link an admin shares. Shows which household you are
 // joining, then collects your details and creates the account.
@@ -11,7 +12,7 @@ export default function InviteAccept() {
   const { setMe } = useAuth();
   const navigate = useNavigate();
   const [invite, setInvite] = useState(null);
-  const [form, setForm] = useState({ full_name: "", email: "", password: "" });
+  const [form, setForm] = useState({ full_name: "", email: "", password: "", confirm: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -22,13 +23,20 @@ export default function InviteAccept() {
   }, [token]);
 
   const set = (k) => (value) => setForm((f) => ({ ...f, [k]: value }));
+  // Compared as typed: an empty confirm is simply not filled in yet.
+  const mismatched = form.confirm !== "" && form.confirm !== form.password;
 
   async function onSubmit(e) {
     e.preventDefault();
+    // Guard clause: never send a pair the screen already says does not match.
+    if (mismatched) return;
     setBusy(true);
     setError("");
     try {
-      const me = await post("/api/invites/accept/", { token, ...form });
+      // Only the fields the server knows: `confirm` never leaves the page.
+      const me = await post("/api/invites/accept/", {
+        token, full_name: form.full_name, email: form.email, password: form.password,
+      });
       setMe(me);
       navigate("/", { replace: true });
     } catch (err) {
@@ -38,45 +46,50 @@ export default function InviteAccept() {
   }
 
   return (
-    <div className="shell">
-      <main className="auth-main">
-        <div className="card auth-card">
-          <div className="brand">Money<span>Matters</span></div>
-          {!invite ? (
-            <p className="tagline">Checking your invite...</p>
-          ) : !invite.valid ? (
-            <>
-              <div className="auth-error" role="alert">{invite.detail}</div>
-              <div className="auth-links"><Link to="/signin">Go to sign in</Link></div>
-            </>
-          ) : (
-            <>
-              <p className="tagline">
-                Join <strong>{invite.household_name}</strong> as {invite.permission_role.toLowerCase()}
-              </p>
-              {error && <div className="auth-error" role="alert">{error}</div>}
-              <form onSubmit={onSubmit}>
-                <div className="field">
-                  <label htmlFor="full_name">Full name</label>
-                  <Input id="full_name" value={form.full_name} onValueChange={set("full_name")} required variant="bordered" />
-                </div>
-                <div className="field">
-                  <label htmlFor="email">Email</label>
-                  <Input id="email" type="email" value={form.email} onValueChange={set("email")} required variant="bordered" />
-                </div>
-                <div className="field">
-                  <label htmlFor="password">Password</label>
-                  <Input id="password" type="password" value={form.password} onValueChange={set("password")}
-                         autoComplete="new-password" required variant="bordered" />
-                </div>
-                <Button className="w-full" size="lg" color="primary" radius="full" type="submit" isLoading={busy}>
-                  {busy ? "Joining..." : "Join household"}
-                </Button>
-              </form>
-            </>
-          )}
+    <AuthLayout
+      title="Join your household"
+      subtitle={!invite ? "Checking your invite..." : invite.valid
+        ? `You have been invited to join ${invite.household_name} as ${invite.permission_role.toLowerCase()}.`
+        : "That invite did not work out."}
+      footer={!invite || !invite.valid ? (
+        <div className="mt-4 text-sm text-(--muted)">
+          <Link to="/signin" className="text-primary">Go to sign in</Link>
         </div>
-      </main>
-    </div>
+      ) : null}
+    >
+      {!invite ? (
+        <p className="text-sm text-(--muted)">One moment while we check the link.</p>
+      ) : !invite.valid ? (
+        <div className="auth-error" role="alert">{invite.detail}</div>
+      ) : (
+        <>
+          {error && <div className="auth-error" role="alert">{error}</div>}
+          <form onSubmit={onSubmit} className="flex flex-col gap-4">
+            <div>
+              <Input id="full_name" label="Full name" value={form.full_name} onValueChange={set("full_name")} required variant="bordered" />
+            </div>
+            <div>
+              <Input id="email" label="Email" type="email" value={form.email} onValueChange={set("email")} required variant="bordered" />
+            </div>
+            <div>
+              <PasswordInput id="password" value={form.password} onValueChange={set("password")}
+                             autoComplete="new-password" />
+              <p className="mt-1 text-xs text-(--muted)">At least 8 characters. Avoid common words.</p>
+            </div>
+            <div>
+              <PasswordInput id="confirm" label="Confirm password" value={form.confirm}
+                             onValueChange={set("confirm")} autoComplete="new-password" />
+              {mismatched && (
+                <p className="mt-1 text-sm text-(--red)">The passwords do not match.</p>
+              )}
+            </div>
+            <Button className="w-full" size="lg" color="primary" radius="full" type="submit" isLoading={busy}
+                    isDisabled={mismatched}>
+              {busy ? "Joining..." : "Join household"}
+            </Button>
+          </form>
+        </>
+      )}
+    </AuthLayout>
   );
 }

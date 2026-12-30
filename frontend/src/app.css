@@ -6,9 +6,10 @@
 main > * { min-width: 0; }
 
 /* ---------- Auth + onboarding ---------- */
+/* .auth-main is still the centred wrapper for the shared Loading screen
+   (App.jsx); the auth pages themselves are styled by AuthLayout.jsx with
+   Tailwind utilities and the tokens.css variables. */
 .auth-main { display: flex; align-items: center; justify-content: center; padding: var(--sp-6) var(--sp-4); }
-.auth-card { width: 100%; max-width: 420px; }
-.auth-links { margin-top: var(--sp-4); font-size: var(--fs-sm); color: var(--muted); display: flex; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
 .auth-error { background: var(--red-soft); color: var(--red); border-radius: var(--radius-sm); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); margin-bottom: var(--sp-4); }
 .auth-success { background: var(--green-soft); color: var(--green); border-radius: var(--radius-sm); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); margin-bottom: var(--sp-4); }
 .steps { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-6); }

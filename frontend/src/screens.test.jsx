@@ -9,6 +9,8 @@ import { QuickAddModal } from "./pages/Transactions";
 import Setup from "./pages/Setup";
 import CheckUp from "./pages/CheckUp";
 import Settings, { HouseholdAdminPanels } from "./pages/Settings";
+import SignUp from "./pages/SignUp";
+import ForgotPassword from "./pages/ForgotPassword";
 import { ApiError } from "./api";
 
 // The test browser has no ResizeObserver, which HeroUI's tab bar needs.
@@ -80,6 +82,14 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
+
+// Render an auth page as if the visitor were mid-navigation: signed out
+// (so no gate bounces them) and inside a router that starts on the page.
+const showAuth = (ui, at) => render(
+  <MemoryRouter initialEntries={[at]}>
+    <div data-testid="auth">{ui}</div>
+  </MemoryRouter>,
+);
 
 const reminder = (extra) => ({
   type: "bill", title: "Rent", date: "2026-05-01", month: "2026-05", status: "overdue",
@@ -231,5 +241,41 @@ describe("Settings", () => {
     await waitFor(() => expect(server.writes.length).toBe(2));
     expect(server.writes[1]).toEqual({ method: "POST", path: "/api/sync/restore-saved/",
       body: { name: "before-reset-2026-12-30-101500.sqlite3", current_password: "right" } });
+  });
+});
+
+describe("Forgot password (local reset)", () => {
+  it("lists the accounts and posts the chosen email and new password", async () => {
+    server.reads["/api/auth/local-reset/"] = {
+      allowed: true,
+      accounts: ["sam@example.com", "alex@example.com"],
+    };
+    showAuth(<ForgotPassword />, "/forgot-password");
+    expect(await screen.findByText("sam@example.com")).toBeTruthy();
+    expect(screen.getByText("alex@example.com")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "alex@example.com" }));
+    fireEvent.change(screen.getByLabelText(/^new password$/i), { target: { value: "brand new pass" } });
+    fireEvent.change(screen.getByLabelText(/^confirm new password$/i), { target: { value: "brand new pass" } });
+    await press("Set new password and sign in");
+    const sent = await lastWrite();
+    expect(sent).toEqual({
+      method: "POST", path: "/api/auth/local-reset/",
+      body: { email: "alex@example.com", new_password: "brand new pass" },
+    });
+  });
+});
+
+describe("Sign up", () => {
+  it("shows the mismatch message and does not post", async () => {
+    // Signup open, so the form (not the invite notice) is what renders.
+    server.reads["/api/auth/status/"] = { signup_open: true };
+    showAuth(<SignUp />, "/signup");
+    fireEvent.change(await screen.findByLabelText(/full name/i), { target: { value: "Sam" } });
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "sam@example.com" } });
+    fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: "long enough" } });
+    fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: "different" } });
+    expect(await screen.findByText("The passwords do not match.")).toBeTruthy();
+    await press("Create account");
+    expect(server.writes.length).toBe(0);
   });
 });

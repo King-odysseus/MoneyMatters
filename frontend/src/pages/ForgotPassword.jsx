@@ -1,24 +1,134 @@
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Button, Radio, RadioGroup } from "@heroui/react";
+import { Link, useNavigate } from "react-router-dom";
+import { get, post } from "../api";
+import { useAuth } from "../auth";
+import AuthLayout, { PasswordInput } from "../components/AuthLayout";
 
+// Password recovery without email: the reset happens right here on the
+// computer that runs MoneyMatters. The server says which accounts exist;
+// the person picks one and sets a new password, and is signed in on success.
 export default function ForgotPassword() {
-  return (
-    <div className="shell">
-      <main className="auth-main">
-        <div className="card auth-card">
-          <div className="brand">Money<span>Matters</span></div>
-          <p className="tagline">Reset your password</p>
-          <p>MoneyMatters does not send email, so there is no reset link.</p>
-          <p>Ask a household admin to set a new password for you in Settings, under People.</p>
-          <p>
-            If you are the only admin, go to the computer that runs MoneyMatters. Open the
-            Start menu and choose <strong>Reset MoneyMatters password</strong>, or double-click
-            <strong> Reset password</strong> in the MoneyMatters folder if you run it from there.
-          </p>
-          <div className="auth-links">
-            <Link to="/signin">Back to sign in</Link>
-          </div>
-        </div>
-      </main>
+  const { setMe } = useAuth();
+  const navigate = useNavigate();
+  // null while /api/auth/local-reset/ is in flight.
+  const [status, setStatus] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    get("/api/auth/local-reset/")
+      .then((s) => {
+        setStatus(s);
+        // One account means one obvious choice: preselect it.
+        if (s.allowed && s.accounts.length === 1) setEmail(s.accounts[0]);
+      })
+      .catch((e) => setLoadError(e.message));
+  }, []);
+
+  // Compared as typed: an empty confirm is simply not filled in yet.
+  const mismatched = confirm !== "" && confirm !== password;
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    // Guard clauses: no point sending what the screen already refuses.
+    if (!email || mismatched) return;
+    setBusy(true);
+    setError("");
+    try {
+      // Same "me" payload as sign-in, so the person lands signed in.
+      const me = await post("/api/auth/local-reset/", { email, new_password: password });
+      setMe(me);
+      navigate(me.onboarded ? "/" : "/onboarding", { replace: true });
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  const footer = (
+    <div className="mt-4 text-sm text-(--muted)">
+      <Link to="/signin" className="text-primary">Back to sign in</Link>
     </div>
+  );
+
+  let body;
+  if (loadError) {
+    body = (
+      <>
+        <div className="auth-error" role="alert">{loadError}</div>
+        <p className="text-sm text-(--muted)">Password recovery could not be checked just now. Try again, or go back to sign in.</p>
+      </>
+    );
+  } else if (!status) {
+    body = <p className="text-sm text-(--muted)">Checking...</p>;
+  } else if (!status.allowed) {
+    // Opened from a phone or another machine: the accounts live on this one.
+    body = (
+      <div className="flex flex-col gap-3 text-sm text-(--muted)">
+        <p>Do this on the computer that runs MoneyMatters. The accounts and their passwords live there, not in the cloud.</p>
+        <p>If someone else in the household is an admin, they can set a new password for you in Settings, under People.</p>
+      </div>
+    );
+  } else if (status.accounts.length === 0) {
+    body = (
+      <div className="flex flex-col gap-3 text-sm text-(--muted)">
+        <p>There are no accounts on this computer yet.</p>
+        <p><Link to="/signup" className="text-primary">Create an account</Link> to get started.</p>
+      </div>
+    );
+  } else {
+    body = (
+      <>
+        {error && <div className="auth-error" role="alert">{error}</div>}
+        <form onSubmit={onSubmit} className="flex flex-col gap-4">
+          <RadioGroup
+            label="Account"
+            orientation="horizontal"
+            value={email}
+            onValueChange={setEmail}
+            errorMessage={email ? "" : "Choose the account to reset."}
+          >
+            {status.accounts.map((account) => (
+              <Radio key={account} value={account}>{account}</Radio>
+            ))}
+          </RadioGroup>
+          <div>
+            <PasswordInput id="password" label="New password" value={password} onValueChange={setPassword}
+                           autoComplete="new-password" />
+            <p className="mt-1 text-xs text-(--muted)">At least 8 characters. Avoid common words.</p>
+          </div>
+          <div>
+            <PasswordInput id="confirm" label="Confirm new password" value={confirm} onValueChange={setConfirm}
+                           autoComplete="new-password" />
+            {mismatched && (
+              <p className="mt-1 text-sm text-(--red)">The passwords do not match.</p>
+            )}
+          </div>
+          <Button className="w-full" size="lg" color="primary" radius="full" type="submit" isLoading={busy}
+                  isDisabled={!email || mismatched}>
+            {busy ? "Setting..." : "Set new password and sign in"}
+          </Button>
+        </form>
+      </>
+    );
+  }
+
+  return (
+    <AuthLayout
+      title="Forgot your password?"
+      subtitle={
+        status && status.allowed && status.accounts.length > 0
+          ? "Set a new password. No email needed."
+          : "MoneyMatters never sends email, so a new password is set right here."
+      }
+      footer={footer}
+    >
+      {body}
+    </AuthLayout>
   );
 }

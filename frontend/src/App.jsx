@@ -19,7 +19,6 @@ const NetWorth = lazy(() => import("./pages/NetWorth"));
 const Reports = lazy(() => import("./pages/Reports"));
 const Income = lazy(() => import("./pages/Income"));
 const Pots = lazy(() => import("./pages/Pots"));
-const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Setup = lazy(() => import("./pages/Setup"));
 const SignUp = lazy(() => import("./pages/SignUp"));
@@ -83,7 +82,6 @@ export default function App() {
         </RedirectIfSignedIn>
       } />
       <Route path="/forgot-password" element={<ForgotPassword />} />
-      <Route path="/reset/:uid/:token" element={<ResetPassword />} />
       <Route path="/invite/:token" element={<InviteAccept />} />
       <Route path="/onboarding" element={<Onboarding />} />
       <Route path="/" element={<RequireOnboarded><Dashboard /></RequireOnboarded>} />

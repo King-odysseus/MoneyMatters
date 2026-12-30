@@ -1,5 +1,14 @@
 # Updates
 
+## 2026-12-30 - Recover a password without email, new sign-in screens (Windows)
+
+- Added: Forgot password now sets a new password on the computer running the app (GET/POST /api/auth/local-reset/). Other devices are refused and CSRF is enforced.
+- Removed: the emailed-link reset (/api/auth/password-reset/, /reset/:uid/:token).
+- Changed: sign-in, sign-up, invite and forgot-password share components/AuthLayout.jsx, with Show password and Confirm password.
+- Fixed: the money bag logo disappeared when two copies were on one page.
+- Other OS: no migrations, no new packages. Run `python manage.py test`, then `npm test` and `npm run build` in frontend.
+- Windows: 204 back end tests and 11 screen tests pass; reset and sign-in checked in a browser on a throwaway database.
+
 ## 2026-12-30 - Import ticks off bills and pay, budget warnings, payday on Home, who owes whom, receipts, bill pop-ups (Windows)
 
 - Added: a bank import spots lines that pay a bill (same amount, matching name or within 5 days of the due date) or are regular pay (within 10%, name or date). Saving marks the bill paid instead of adding an entry, and saves pay as that month's received income. Undoing the import un-marks them. A re-imported statement flags those lines as duplicates.
