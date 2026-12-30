@@ -38,6 +38,15 @@ export default function Pots() {
   // Balances live on the dashboard aggregate, so re-read rather than adjust.
   const refresh = () => Promise.all([reload(), transfers.reload()]);
 
+  // A pot lives either in its own place ("") or in one owned account; a debt
+  // account can never hold money, so only owned accounts are offered.
+  const placeOptions = () => [
+    ["", "Its own place (counted separately)"],
+    ...accounts.filter((a) => a.side !== "owe").map((a) => [String(a.id), a.name]),
+  ];
+  const accountName = (id) =>
+    accounts.find((a) => String(a.id) === String(id))?.name ?? null;
+
   // Goal amounts are in the household currency, like pot balances.
   const editPot = (pot) => setForm({
     title: pot ? `Edit ${pot.name}` : "New pot",
@@ -47,11 +56,14 @@ export default function Pots() {
       { key: "goal_date", label: "Target date (optional)", type: "date" },
       { key: "color", label: "Colour", type: "select",
         options: POT_COLORS.some(([v]) => v === pot?.color) || !pot ? POT_COLORS : [...POT_COLORS, [pot.color, "Current"]] },
+      { key: "account_id", label: "Where is this money kept?", type: "select", options: placeOptions() },
     ],
     values: { name: pot?.name ?? "", goal_amount: pot?.goal_amount ?? "", goal_date: pot?.goal_date ?? "",
-      color: pot?.color ?? POT_COLORS[pots.length % POT_COLORS.length][0] },
+      color: pot?.color ?? POT_COLORS[pots.length % POT_COLORS.length][0],
+      account_id: pot?.account_id ? String(pot.account_id) : "" },
     onSubmit: async (v) => {
-      const body = { name: v.name, goal_amount: v.goal_amount || null, goal_date: v.goal_date || null };
+      const body = { name: v.name, goal_amount: v.goal_amount || null, goal_date: v.goal_date || null,
+        account_id: accountValue(v.account_id) };
       if (pot) await patch(`/api/pots/${pot.id}/`, { ...body, color: v.color });
       else {
         // A new pot gets a colour of its own first, so set the chosen one after.
@@ -152,6 +164,9 @@ export default function Pots() {
                     label={`Goal ${currency(p.goal_amount)}`} />
                 )}
                 {p.goal_date && <p className="text-xs text-default-500">Target date: {shortDate(p.goal_date)}</p>}
+                {p.account_id && accountName(p.account_id) && (
+                  <p className="text-xs text-default-500">Kept in {accountName(p.account_id)}</p>
+                )}
                 <Link className="text-sm text-primary" to={`/transactions?pot=${p.id}`}>See its entries</Link>
                 {canWrite && (
                   <div className="mt-2 flex flex-wrap justify-center gap-2">

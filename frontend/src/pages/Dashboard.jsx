@@ -4,7 +4,7 @@ import {
   Button, Card, CardBody, CardHeader, Chip, Progress, Tab, Table,
   TableBody, TableCell, TableColumn, TableHeader, TableRow, Tabs,
 } from "@heroui/react";
-import { api, get, currency } from "../api";
+import { api, get, currency, signedMoney } from "../api";
 import { useAuth } from "../auth";
 import { AreaLines, DonutChart, Gauge, Ring, Spark, TONE } from "../components/charts";
 import { PageHead, Stat, StatRow } from "../components/ui";
@@ -76,13 +76,15 @@ export default function Dashboard() {
   // render a calm flat line instead of breaking on division by zero.
   const sparkOf = (pick) => (series.length ? series.map(pick) : [0, 0]);
 
-  const maxPot = Math.max(...data.pots.map((p) => Math.abs(Number(p.balance))), 1);
+
   const budgeted = data.categories.filter((c) => c.budget !== null);
   // Categories with a budget but no spending yet would be empty slices.
   const slices = data.categories.filter((c) => Number(c.total) > 0);
   const safe = Number(m.safe_to_spend ?? 0);
   const unpaid = Number(m.unpaid_bills ?? 0);
   const reminders = data.reminders ?? [];
+  const standing = data.standing;
+  const joint = data.joint_account;
 
   return (
     <>
@@ -95,6 +97,69 @@ export default function Dashboard() {
       <QuickAddModal isOpen={adding} onClose={() => setAdding(false)} onSaved={refresh} />
 
       <RemindersCard reminders={reminders} onDone={refresh} onError={setPayError} error={payError} />
+
+      <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card shadow="md" radius="lg">
+          <CardBody className="p-5">
+            <h2 className="text-lg font-bold">Total standing</h2>
+            <p className="text-sm text-default-500">Everything you have, pots and all</p>
+            {standing ? (
+              <>
+                <p className="mt-2 text-3xl font-bold tabular-nums">{signedMoney(standing.net)}</p>
+                <p className="mt-1 text-sm">
+                  <span className="text-default-500">You have</span>{" "}
+                  <span className="font-semibold tabular-nums">{currency(standing.owned)}</span>
+                </p>
+                <p className="text-sm">
+                  <span className="text-default-500">You owe</span>{" "}
+                  <span className="font-semibold tabular-nums">{signedMoney(standing.owed)}</span>
+                </p>
+                <p className="text-sm">
+                  <span className="text-default-500">In pots</span>{" "}
+                  <span className="font-semibold tabular-nums">{currency(data.pot_total)}</span>
+                </p>
+                <Link className="mt-2 inline-block text-sm text-primary" to="/networth">See net worth</Link>
+              </>
+            ) : (
+              <p className="mt-2 text-sm text-default-500">Loading...</p>
+            )}
+          </CardBody>
+        </Card>
+
+        <Card shadow="md" radius="lg">
+          <CardBody className="p-5">
+            <h2 className="text-lg font-bold">Joint account</h2>
+            <p className="text-sm text-default-500">{joint?.name}</p>
+            {joint ? (
+              <>
+                <p className="mt-2 text-3xl font-bold tabular-nums">{signedMoney(joint.free)}</p>
+                <p className="text-xs text-default-500">Free to use</p>
+                <p className="mt-2 text-sm">
+                  <span className="text-default-500">Balance in the account</span>{" "}
+                  <span className="font-semibold tabular-nums">{signedMoney(joint.balance)}</span>
+                </p>
+                <p className="text-sm">
+                  <span className="text-default-500">Set aside in pots</span>{" "}
+                  <span className="font-semibold tabular-nums">{currency(joint.in_pots)}</span>
+                </p>
+                <p className="text-sm">
+                  <span className="text-default-500">Bills not paid yet</span>{" "}
+                  <span className="font-semibold tabular-nums">{currency(joint.unpaid_bills)}</span>
+                </p>
+                <p className="mt-2 text-xs text-default-500">
+                  The balance only moves for entries that name this account. Use Set balance to match your bank.
+                </p>
+                <Link className="mt-1 inline-block text-sm text-primary" to="/accounts">Manage accounts</Link>
+              </>
+            ) : (
+              <p className="mt-2 text-sm text-default-500">
+                Choose which account is your joint account to see it here.{" "}
+                <Link className="text-primary" to="/accounts">Pick an account</Link>
+              </p>
+            )}
+          </CardBody>
+        </Card>
+      </div>
 
       {/* Hero row: month at a glance + mortgage progress. */}
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
@@ -253,13 +318,20 @@ export default function Dashboard() {
               <div className="grid grid-cols-3 gap-3">
                 {data.pots.slice(0, 3).map((p) => {
                   const balance = Number(p.balance);
-                  const pct = Math.max(0, Math.round((Math.abs(balance) / maxPot) * 100));
+                  // A ring means progress toward the pot's own goal. Without a
+                  // goal there is nothing to be a percent of, so no ring at all.
+                  const goal = Number(p.goal_amount);
+                  const pct = goal > 0 ? Math.min(100, Math.max(0, Math.round((Math.abs(balance) / goal) * 100))) : null;
                   return (
                     <div key={p.id} className="flex flex-col items-center gap-2 text-center">
-                      <Ring value={pct} color={p.color || TONE.success} size={72}
-                        label={`${p.name}: ${currency(balance)}`}>
-                        {pct}%
-                      </Ring>
+                      {pct === null ? (
+                        <span className="h-3 w-3 rounded-full" style={{ background: p.color }} aria-hidden="true" />
+                      ) : (
+                        <Ring value={pct} color={p.color || TONE.success} size={72}
+                          label={`${p.name}: ${currency(balance)} of a ${currency(goal)} goal`}>
+                          {pct}%
+                        </Ring>
+                      )}
                       <span className="text-sm font-semibold">{p.name}</span>
                       <span className="text-xs text-default-500">{currency(balance)}</span>
                     </div>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Button, Card, CardBody, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from "@heroui/react";
+import { Button, Card, CardBody, Chip, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from "@heroui/react";
 import { currency, get } from "../../api";
 import { PageHead, Stat, StatRow } from "../../components/ui";
 import {
@@ -77,13 +77,17 @@ export function Accounts() {
       { key: "amount", label: "Opening balance", type: "amount", required: true,
         description: "The balance when you started recording it. Money you move changes the current balance." },
       { key: "note", label: "Note (optional)" },
+      // The server keeps only one joint account; debts can never be joint.
+      { key: "joint", label: "This is our joint account", type: "check",
+        description: "The home page can then show its free balance, split from pots and unpaid bills." },
     ],
     values: {
       name: record?.payload?.name ?? "", side: record?.payload?.side ?? "own",
       amount: record?.payload?.amount ?? "", note: record?.payload?.note ?? "",
+      joint: record?.payload?.joint === true,
     },
     onSubmit: async (v) => {
-      await save(record, { ...record?.payload, ...v, amount: Number(v.amount) });
+      await save(record, { ...record?.payload, ...v, amount: Number(v.amount), joint: v.side === "owe" ? false : Boolean(v.joint) });
       await refresh();
     },
   });
@@ -94,7 +98,10 @@ export function Accounts() {
   const row = (record) => (
     <div key={record.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2">
       <div className="min-w-32 flex-1">
-        <p className="text-sm font-semibold">{record.payload?.name}</p>
+        <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+          {record.payload?.name}
+          {record.payload?.joint && <Chip size="sm" variant="flat" color="primary">Joint</Chip>}
+        </p>
         <p className="text-xs text-default-500">
           Started at {currency(record.payload?.amount)}
           {num(record.payload?.adjust) ? `; corrected by ${currency(record.payload.adjust)}` : ""}
