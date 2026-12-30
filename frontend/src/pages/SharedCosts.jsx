@@ -141,7 +141,7 @@ export default function SharedCosts() {
           {settlements.map((s) => (
             <div key={s.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2">
               <div className="min-w-32 flex-1">
-                <p className="text-sm font-semibold">{s.from_name} pays {s.to_name}</p>
+                <p className="text-sm font-semibold">{s.from_name} paid {s.to_name} back</p>
                 <p className="text-xs text-default-500">{formatDate(s.date)}</p>
               </div>
               <span className="font-bold tabular-nums">{currency(s.amount)}</span>
