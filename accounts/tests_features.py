@@ -90,7 +90,7 @@ class DailyBackupTests(SimpleTestCase):
             backups.daily_backup()
             rows = backups.list_backups()
         self.assertEqual(len(rows), backups.KEEP)
-        self.assertEqual(sorted(rows[0]), ["created", "name", "size"])
+        self.assertEqual(sorted(rows[0]), ["created", "kind", "name", "size"])
         self.assertGreater(rows[0]["size"], 3)
 
     def test_disabled_under_tests(self):
@@ -237,3 +237,102 @@ class HouseholdResetTests(APITestCase):
         with mock.patch("accounts.api.safety_copy", side_effect=OSError("disk full")):
             self.assertEqual(self.reset().status_code, 503)
         self.assertTrue(Pot.objects.filter(household=self.household).exists())
+
+
+def _app_database(path, marker):
+    """A small file shaped like a backup of this app, tagged so a test can
+    tell which copy ended up live."""
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE django_migrations (id INTEGER)")
+    conn.execute("CREATE TABLE probe (marker TEXT)")
+    conn.execute("INSERT INTO probe VALUES (?)", (marker,))
+    conn.commit()
+    conn.close()
+
+
+def _marker(path):
+    conn = sqlite3.connect(path)
+    try:
+        return conn.execute("SELECT marker FROM probe").fetchone()[0]
+    finally:
+        conn.close()
+
+
+class RestoreNeedsPasswordTests(APITestCase):
+    """Restoring replaces every figure, so it asks for the password the same
+    way a reset does, whether the copy is uploaded or already saved."""
+
+    def setUp(self):
+        self.admin, _hh, _p = make_household(username="boss")
+        self.client.force_login(self.admin)
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+        self.live = self.folder / "live.sqlite3"
+        _app_database(self.live, "live")
+        self.backups = self.folder / "backups"
+        self.backups.mkdir()
+        _app_database(self.backups / "before-reset-2026-12-30-101500.sqlite3", "saved")
+        database = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": self.live}}
+        # Only the restore views read DATABASES; the test database stays put.
+        patcher = mock.patch("accounts.api.settings.DATABASES", database)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        override = override_settings(BACKUP_DIR=self.backups)
+        override.enable()
+        self.addCleanup(override.disable)
+
+    def upload(self, password):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        upload_path = self.folder / f"upload-{len(list(self.folder.glob('upload-*')))}.sqlite3"
+        _app_database(upload_path, "uploaded")
+        body = {"file": SimpleUploadedFile("backup.sqlite3", upload_path.read_bytes())}
+        if password is not None:
+            body["current_password"] = password
+        with mock.patch("accounts.api.connection.close"):
+            return self.client.post("/api/sync/restore/", body, format="multipart")
+
+    def saved(self, name, password=PASSWORD):
+        with mock.patch("accounts.api.connection.close"):
+            return self.client.post("/api/sync/restore-saved/",
+                                    {"name": name, "current_password": password}, format="json")
+
+    def test_an_upload_needs_the_password(self):
+        for password in (None, "wrong"):
+            response = self.upload(password)
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("current_password", response.json())
+        self.assertEqual(_marker(self.live), "live")
+
+    def test_an_upload_with_the_password_replaces_the_data(self):
+        self.assertEqual(self.upload(PASSWORD).status_code, 200)
+        self.assertEqual(_marker(self.live), "uploaded")
+        # The data it replaced is kept beside it.
+        self.assertEqual(len(list(self.folder.glob("live-before-restore-*.sqlite3"))), 1)
+
+    def test_a_saved_copy_can_be_put_back(self):
+        listed = self.client.get("/api/sync/backups/").json()
+        self.assertEqual([(r["name"], r["kind"]) for r in listed],
+                         [("before-reset-2026-12-30-101500.sqlite3", "safety")])
+        self.assertEqual(self.saved("before-reset-2026-12-30-101500.sqlite3", "wrong").status_code, 400)
+        self.assertEqual(_marker(self.live), "live")
+        self.assertEqual(self.saved("before-reset-2026-12-30-101500.sqlite3").status_code, 200)
+        self.assertEqual(_marker(self.live), "saved")
+
+    def test_only_files_inside_the_backups_folder(self):
+        for name in ("../live.sqlite3", str(self.live), "missing.sqlite3", "notes.txt", "", None):
+            response = self.saved(name)
+            self.assertEqual(response.status_code, 400, name)
+            self.assertIn("name", response.json())
+        self.assertEqual(_marker(self.live), "live")
+
+    def test_a_damaged_copy_is_refused(self):
+        (self.backups / "auto-2026-12-01.sqlite3").write_bytes(b"not a database")
+        self.assertEqual(self.saved("auto-2026-12-01.sqlite3").status_code, 400)
+        self.assertEqual(_marker(self.live), "live")
+
+    def test_members_and_other_computers_cannot(self):
+        away = {"REMOTE_ADDR": "192.168.1.20"}
+        self.assertEqual(self.client.post("/api/sync/restore-saved/", **away).status_code, 403)
+        member, _hh, _p = make_household(username="member", role=UserProfile.Permission.MEMBER)
+        self.client.force_login(member)
+        self.assertEqual(self.saved("before-reset-2026-12-30-101500.sqlite3").status_code, 403)

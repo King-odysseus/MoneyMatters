@@ -31,4 +31,5 @@ urlpatterns = [
          name="api-db-backup-folder"),
     path("phone-access/", api.PhoneAccessView.as_view(), name="api-phone-access"),
     path("sync/restore/", api.DatabaseRestoreView.as_view(), name="api-db-restore"),
+    path("sync/restore-saved/", api.SavedBackupRestoreView.as_view(), name="api-db-restore-saved"),
 ]

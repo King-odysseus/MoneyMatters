@@ -107,15 +107,32 @@ def second_copy_status():
 
 
 def list_backups():
-    """[{name, size, created}], newest first."""
+    """[{name, kind, size, created}], newest first. kind is "daily" for the
+    automatic copies and "safety" for those made before a reset or restore."""
+    paths = Path(settings.BACKUP_DIR).glob("*.sqlite3")
+    # The name breaks ties, since copies made in the same second share a time.
+    newest_first = sorted(paths, key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
     rows = []
-    for path in sorted(Path(settings.BACKUP_DIR).glob(PATTERN), reverse=True):
+    for path in newest_first:
         info = path.stat()
         rows.append({
-            "name": path.name, "size": info.st_size,
+            "name": path.name,
+            "kind": "daily" if path.match(PATTERN) else "safety",
+            "size": info.st_size,
             "created": datetime.fromtimestamp(info.st_mtime, dt_timezone.utc).isoformat(),
         })
     return rows
+
+
+def saved_backup_path(name):
+    """The file in the backups folder with this exact name, or None. Only a
+    bare file name is accepted, so a request cannot reach outside the folder."""
+    if not isinstance(name, str) or not name.endswith(".sqlite3") or Path(name).name != name:
+        return None
+    if name in (".", "..") or "/" in name or "\\" in name:
+        return None
+    path = Path(settings.BACKUP_DIR) / name
+    return path if path.is_file() else None
 
 
 class DailyBackupMiddleware:

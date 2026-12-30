@@ -473,7 +473,8 @@ class DatabaseSyncTests(APITestCase):
         from django.core.files.uploadedfile import SimpleUploadedFile
         response = self.client.post(
             "/api/sync/restore/",
-            {"file": SimpleUploadedFile("junk.db", b"not a database")},
+            {"file": SimpleUploadedFile("junk.db", b"not a database"),
+             "current_password": PASSWORD},
             format="multipart",
         )
 
@@ -494,7 +495,8 @@ class DatabaseSyncTests(APITestCase):
                     "ENGINE": "django.db.backends.sqlite3", "NAME": str(db_file)}}):
                 response = self.client.post(
                     "/api/sync/restore/",
-                    {"file": SimpleUploadedFile("empty.db", b"")},
+                    {"file": SimpleUploadedFile("empty.db", b""),
+                     "current_password": PASSWORD},
                     format="multipart",
                 )
             self.assertEqual(response.status_code, 400)

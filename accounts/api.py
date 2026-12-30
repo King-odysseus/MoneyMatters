@@ -29,7 +29,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from .backups import list_backups, safety_copy, second_copy_status
+from .backups import list_backups, safety_copy, saved_backup_path, second_copy_status
 from .models import Household, Invite, UserProfile
 from .serializers import (
     HouseholdSerializer,
@@ -717,13 +717,56 @@ class PhoneAccessView(APIView):
         return self.get(request)
 
 
-class DatabaseRestoreView(APIView):
-    """Admin only. Replaces the local database with an uploaded backup file.
+def _wrong_password(request):
+    """A 400 answer when the posted current_password is not the signed-in
+    user's, else None. Used before anything that replaces every figure."""
+    current = request.data.get("current_password")
+    if isinstance(current, str) and request.user.check_password(current):
+        return None
+    return Response({"current_password": ["Your current password is not right."]},
+                    status=status.HTTP_400_BAD_REQUEST)
 
-    The upload is copied over the live file only after it proves to be a
-    real SQLite database, and a timestamped copy of the current file is kept
-    next to it so a bad restore can be undone by hand.
+
+def _is_app_database(path):
+    """True when the file is a sound SQLite database made by this app."""
+    try:
+        # Read-only, so checking a saved copy can never change it.
+        check = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            integrity = check.execute("PRAGMA integrity_check").fetchone()
+            # A real backup of this app always carries Django's migration
+            # table; a valid but unrelated database must not replace ours.
+            has_migrations = check.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='django_migrations'"
+            ).fetchone()
+        finally:
+            check.close()
+    except sqlite3.DatabaseError:
+        return False
+    return integrity is not None and integrity[0] == "ok" and has_migrations is not None
+
+
+def _replace_database(db_path, source):
+    """Copy a checked backup over the live file, keeping the old one first.
+
+    The safety copy goes next to the live file so a bad restore can be undone
+    by hand. Connections holding the old file keep their own handle, so the
+    cached one is dropped and the next request reads the restored data.
     """
+    if db_path.exists():
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        shutil.copy2(db_path, db_path.with_name(f"{db_path.stem}-before-restore-{stamp}.sqlite3"))
+    shutil.copy2(source, db_path)
+    connection.close()
+
+
+RESTORED = {"detail": "Database restored. Sign in again if anything looks odd."}
+
+
+class DatabaseRestoreView(APIView):
+    """Admin only. Replaces the local database with an uploaded backup file,
+    after the admin's password, and only once the upload proves to be a real
+    database from this app."""
 
     permission_classes = [IsAdminRole]
 
@@ -734,56 +777,63 @@ class DatabaseRestoreView(APIView):
         if upload is None:
             return Response({"file": ["Choose a backup file to restore."]},
                             status=status.HTTP_400_BAD_REQUEST)
+        refused = _wrong_password(request)
+        if refused:
+            return refused
         try:
             db_path = _sqlite_backup_path()
         except (ValueError, KeyError) as exc:
             return Response({"detail": str(exc)},
                             status=status.HTTP_501_NOT_IMPLEMENTED)
 
-        # Validate in a temp copy first: sqlite refuses to open anything that
-        # is not a database, and the integrity check catches a truncated one.
-        fd, tmp_name = tempfile.mkstemp(prefix="money-matters-restore-", suffix=".sqlite3")
-        os.close(fd)
         invalid = Response({"file": ["That file is not a valid database backup."]},
                            status=status.HTTP_400_BAD_REQUEST)
         # sqlite happily opens an empty file as a fresh database, so an empty
-        # upload would pass the checks below and wipe everything.
+        # upload would pass the checks and wipe everything.
         if upload.size == 0:
-            os.unlink(tmp_name)
             return invalid
+        # Checked in a temp copy first so the live file is never touched by a
+        # bad upload.
+        fd, tmp_name = tempfile.mkstemp(prefix="money-matters-restore-", suffix=".sqlite3")
+        os.close(fd)
         try:
             with open(tmp_name, "wb") as dest:
                 for chunk in upload.chunks():
                     dest.write(chunk)
-            check = sqlite3.connect(tmp_name)
-            try:
-                integrity = check.execute("PRAGMA integrity_check").fetchone()
-                # A real backup of this app always carries Django's migration
-                # table; a valid but unrelated database must not replace ours.
-                has_migrations = check.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='django_migrations'"
-                ).fetchone()
-            finally:
-                check.close()
-        except sqlite3.DatabaseError:
+            if not _is_app_database(tmp_name):
+                return invalid
+            _replace_database(db_path, tmp_name)
+        finally:
             os.unlink(tmp_name)
-            return invalid
-        if integrity is None or integrity[0] != "ok" or has_migrations is None:
-            os.unlink(tmp_name)
-            return invalid
+        return Response(RESTORED)
 
-        # Keep a safety copy of what is being replaced, then overwrite the
-        # live file. Connections holding the old file keep their own handle,
-        # so the next request picks up the restored data.
-        if db_path.exists():
-            stamp = time.strftime("%Y%m%d-%H%M%S")
-            shutil.copy2(db_path, db_path.with_name(f"{db_path.stem}-before-restore-{stamp}.sqlite3"))
-        shutil.copy2(tmp_name, db_path)
-        os.unlink(tmp_name)
 
-        # Drop cached DB connections so no request keeps reading the old file.
-        connection.close()
-        return Response({"detail": "Database restored. Sign in again if anything looks odd."})
+class SavedBackupRestoreView(APIView):
+    """Admin only. Puts back one of the copies in the backups folder, such as
+    the one made just before a household reset. Needs the admin's password."""
+
+    permission_classes = [IsAdminRole]
+
+    def post(self, request):
+        if not _on_this_computer(request):
+            return _elsewhere_refusal()
+        source = saved_backup_path(request.data.get("name"))
+        if source is None:
+            return Response({"name": ["That backup was not found."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        refused = _wrong_password(request)
+        if refused:
+            return refused
+        try:
+            db_path = _sqlite_backup_path()
+        except (ValueError, KeyError) as exc:
+            return Response({"detail": str(exc)},
+                            status=status.HTTP_501_NOT_IMPLEMENTED)
+        if not _is_app_database(source):
+            return Response({"name": ["That backup is damaged and cannot be used."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        _replace_database(db_path, source)
+        return Response(RESTORED)
 
 
 class PasswordResetRequestView(APIView):
