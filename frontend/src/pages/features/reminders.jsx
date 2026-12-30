@@ -6,12 +6,16 @@ import { currency } from "../../api";
 import { EventAction } from "./eventActions";
 import { shortDate } from "./shared";
 
-const STATUS_CHIP = { overdue: ["danger", "Overdue"], due: ["warning", "Due soon"], expected: ["primary", "Expected"] };
+const STATUS_CHIP = {
+  overdue: ["danger", "Overdue"], due: ["warning", "Due soon"], expected: ["primary", "Expected"],
+  over: ["danger", "Over budget"], near: ["warning", "Nearly used"],
+};
 
 // Money that has not come in is chased differently from money still to be paid,
 // so it is never counted as an overdue bill.
 const isLateIncome = (r) => r.type === "income" && r.status === "overdue";
-const URGENCY = { overdue: 0, due: 1, expected: 2 };
+const URGENCY = { overdue: 0, over: 1, due: 2, near: 3, expected: 4 };
+const isBudget = (r) => r.type === "budget";
 
 export function RemindersCard({ reminders, onDone, onError, error }) {
   // Home opens on these, so only the first few show until asked for more.
@@ -21,6 +25,7 @@ export function RemindersCard({ reminders, onDone, onError, error }) {
   const overdue = reminders.filter((r) => r.status === "overdue" && !isLateIncome(r)).length;
   const dueSoon = reminders.filter((r) => r.status === "due").length;
   const notArrived = reminders.filter(isLateIncome).length;
+  const overBudget = reminders.filter((r) => isBudget(r) && r.status === "over").length;
   const visible = showAll ? sorted : sorted.slice(0, 5);
 
   return (
@@ -31,6 +36,7 @@ export function RemindersCard({ reminders, onDone, onError, error }) {
           {overdue > 0 && <Chip size="sm" color="danger">{overdue} overdue</Chip>}
           {dueSoon > 0 && <Chip size="sm" color="warning">{dueSoon} due this week</Chip>}
           {notArrived > 0 && <Chip size="sm" variant="flat" color="danger">{notArrived} not arrived</Chip>}
+          {overBudget > 0 && <Chip size="sm" variant="flat" color="danger">{overBudget} over budget</Chip>}
         </div>
         {sorted.length === 0 && (
           <p className="text-sm text-default-500">Nothing overdue or due in the next 7 days.</p>
@@ -41,10 +47,12 @@ export function RemindersCard({ reminders, onDone, onError, error }) {
             <div key={`${r.type}-${r.date}-${i}`} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
               <Link to={r.link || "/calendar"} className="min-w-32 flex-1 text-foreground no-underline">
                 <p className="text-sm font-semibold">{r.title}</p>
-                <p className="text-xs text-default-500">{shortDate(r.date)}</p>
+                <p className="text-xs text-default-500">
+                  {isBudget(r) ? `${currency(r.amount, r.currency)} of ${currency(r.limit, r.currency)} spent this month` : shortDate(r.date)}
+                </p>
               </Link>
               <Chip size="sm" variant="flat" color={color}>{isLateIncome(r) ? "Not arrived" : label}</Chip>
-              {r.amount != null && <span className="font-bold tabular-nums">{currency(r.amount, r.currency)}</span>}
+              {r.amount != null && !isBudget(r) && <span className="font-bold tabular-nums">{currency(r.amount, r.currency)}</span>}
               <EventAction event={r} onDone={onDone} onError={onError} />
             </div>
           );
