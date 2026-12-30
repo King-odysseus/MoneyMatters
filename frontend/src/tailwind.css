@@ -123,6 +123,20 @@ body.mm-v2 {
 }
 body.mm-v2 { background: hsl(var(--heroui-background)); }
 
+/* Sign-in, sign-up, invite and forgot-password wear the logo's gold-bronze
+   instead of the app's blue. Declared below body.mm-v2 in the tree, so it wins
+   inside these pages only. */
+body.mm-v2 .mm-auth {
+  --heroui-primary: 31 65% 38%;
+  --heroui-primary-foreground: 0 0% 100%;
+  --heroui-focus: 31 65% 38%;
+}
+[data-theme="dark"] body.mm-v2 .mm-auth {
+  --heroui-primary: 31 69% 62%;
+  --heroui-primary-foreground: 220 45% 10%;
+  --heroui-focus: 31 69% 62%;
+}
+
 /* Elevation and shape for the preview: white surfaces on a soft grey page,
    layered shadows so cards visibly lift, rounder corners, pill buttons. */
 body.mm-v2 {
