@@ -7,9 +7,9 @@ from django.utils import timezone
 
 from .common import payload_number
 from .fx import base_converter
-from .models import (FeatureRecord, Pot, RecurringExpense, Transaction, Transfer,
-                     day_in_month)
-from .years import month_range
+from .models import (FeatureRecord, Pot, RecurringExpense, RecurringIncome, Transaction,
+                     Transfer, day_in_month)
+from .years import month_range, previous_month
 
 ZERO = Decimal("0")
 
@@ -239,7 +239,7 @@ def _adjustment(payload, convert):
 
 
 def account_balances(household, convert=None):
-    """[{id, name, side, opening, balance}] with Decimal amounts.
+    """[{id, name, side, joint, opening, balance}] with Decimal amounts.
 
     Money into an account you own raises it; money into a debt pays it down,
     so the sign flips for the "owe" side.
@@ -254,8 +254,119 @@ def account_balances(household, convert=None):
         change = sum((amount for _day, _label, amount in moves.get(record.id, [])), ZERO)
         rows.append({
             "id": record.id, "name": str(record.payload.get("name", "")), "side": side,
+            # Debts are never joint, whatever an old record says.
+            "joint": side == "own" and record.payload.get("joint") is True,
             "opening": opening,
             "balance": (opening - change if side == "owe" else opening + change)
             + _adjustment(record.payload, convert),
         })
     return rows
+
+
+def _next_month(year, month):
+    return (year + 1, 1) if month == 12 else (year, month + 1)
+
+
+def next_payday(household, today):
+    """(date, income name) of the soonest regular income after today, or None
+    when no regular income has a pay day set. Today itself is left out: pay
+    that lands today is already in the balance or about to be."""
+    candidates = []
+    for income in RecurringIncome.objects.filter(household=household, due_day__isnull=False):
+        for year, month in ((today.year, today.month), _next_month(today.year, today.month)):
+            day = day_in_month(year, month, income.due_day)
+            if day > today and income.active_in(year, month) and day >= income.start_date:
+                candidates.append((day, income.name))
+                break
+    return min(candidates, default=None)
+
+
+def bills_before(household, until, account_id=None, convert=None, today=None):
+    """[{name, amount, due_date}] for each unpaid bill falling due before
+    `until`, oldest first, going back a year so late ones are included.
+    Bills set to come out of an account other than `account_id` are left out."""
+    convert = convert or base_converter(household)
+    today = today or timezone.localdate()
+    last = (until.year, until.month)
+    first = (today.year - 1, today.month)
+    months = list(month_range(first, last))[1:]
+    rows = []
+    for bill in RecurringExpense.objects.filter(household=household):
+        if bill.account_id not in (None, account_id):
+            continue
+        for year, month in months:
+            if not bill.active_in(year, month) or bill.paid_in(year, month):
+                continue
+            days = bill.occurrences(year, month)
+            # A weekly bill's month total is shared out over its weeks.
+            each = convert(bill.amount_in(year, month), bill.currency,
+                           date(year, month, 1)) / len(days)
+            rows.extend({"name": bill.name, "amount": each, "due_date": day}
+                        for day in days if day < until)
+    return sorted(rows, key=lambda r: (r["due_date"], r["name"]))
+
+
+def until_payday(household, convert=None, today=None):
+    """What is left to live on until the next pay day, or None without one.
+
+    The starting figure is the joint account less the pots kept in it when a
+    joint account is set up, otherwise what this month's income has left
+    (see safe_to_spend). Every unpaid bill due before pay day comes off.
+    """
+    convert = convert or base_converter(household)
+    today = today or timezone.localdate()
+    payday = next_payday(household, today)
+    if payday is None:
+        return None
+    day, income_name = payday
+    joint = joint_account_summary(household, convert)
+    if joint is not None:
+        start, source = joint["balance"] - joint["in_pots"], "joint"
+        account_id = joint["id"]
+    else:
+        start, source = safe_to_spend(household, (today.year, today.month), convert), "month"
+        account_id = None
+    bills = bills_before(household, day, account_id, convert, today)
+    owed = sum((b["amount"] for b in bills), ZERO)
+    days = (day - today).days
+    left = start - owed
+    return {
+        "payday": day, "income_name": income_name, "days": days,
+        "source": source, "account_name": joint["name"] if joint else None,
+        "start": start, "bills": bills, "bills_total": owed, "left": left,
+        # Nothing to share out when the money has already run out.
+        "per_day": left / days if left > ZERO else ZERO,
+    }
+
+
+def pot_savings(household, month):
+    """Money moved into pots that month, less money moved back out."""
+    first, last = date(*month, 1), day_in_month(*month)
+    net = ZERO
+    for transfer in Transfer.objects.filter(household=household, date__range=(first, last)):
+        if transfer.to_type == Transfer.Place.POT:
+            net += transfer.amount
+        if transfer.from_type == Transfer.Place.POT:
+            net -= transfer.amount
+    return net
+
+
+def month_review(household, convert=None, today=None):
+    """Last month next to the month before it, for the summary on Home:
+    {"last": {...}, "before": {...}} with year, month, income, expenses,
+    savings and into_pots. Months with no figures show zeros."""
+    convert = convert or base_converter(household)
+    today = today or timezone.localdate()
+    last = previous_month(today)
+    before = previous_month(date(*last, 1))
+    totals = month_totals(household, [before, last], convert)
+
+    def row(month):
+        figures = totals.get(month, {})
+        return {"year": month[0], "month": month[1],
+                "income": figures.get("income", ZERO),
+                "expenses": figures.get("expenses", ZERO),
+                "savings": figures.get("savings", ZERO),
+                "into_pots": pot_savings(household, month)}
+
+    return {"last": row(last), "before": row(before)}

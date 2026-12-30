@@ -736,3 +736,116 @@ class ImportRuleTests(Base):
                                 format="multipart").json()["rows"]
         self.assertEqual([r["category"] for r in rows], ["Food", "Car"])
         self.assertFalse(self.client.get("/api/dashboard/").json()["imported_recently"])
+
+
+class PaydayTests(Base):
+    """Today is 15 June 2026 in these tests."""
+
+    def income(self, due_day, **fields):
+        return RecurringIncome.objects.create(
+            household=self.household, name="Salary", amount=Decimal("3000"),
+            due_day=due_day, start_date=date(2026, 1, 1), **fields)
+
+    def joint(self, amount):
+        response = self.post("/api/features/account/", {"payload": {
+            "name": "Joint", "side": "own", "amount": amount, "joint": True}})
+        self.assertEqual(response.status_code, 201, response.data)
+        return response.data["id"]
+
+    def payday(self):
+        response = self.client.get("/api/payday/")
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def test_nothing_to_show_without_a_pay_day(self):
+        self.assertEqual(self.payday(), {"payday": None})
+        self.income(None)
+        self.assertEqual(self.payday(), {"payday": None})
+
+    def test_bills_due_before_pay_day_come_off_the_joint_account(self):
+        self.income(25)
+        account = self.joint(2000)
+        self.bill(name="Rent", amount=Decimal("500"), due_day=20)
+        self.bill(name="Water", amount=Decimal("30"), due_day=1)  # late, still unpaid
+        self.bill(name="Gym", amount=Decimal("50"), due_day=28)  # after pay day
+        self.bill(name="Phone", amount=Decimal("40"), due_day=18, paid_months=["2026-06"])
+        other = self.post("/api/features/account/", {"payload": {
+            "name": "Mine", "side": "own", "amount": 10}}).data["id"]
+        self.bill(name="Car", amount=Decimal("90"), due_day=19, account_id=other)
+        self.bill(name="TV", amount=Decimal("10"), due_day=17, account_id=account)
+        # Earlier months were paid, so only June's own bills are owed.
+        for bill in RecurringExpense.objects.all():
+            bill.paid_months = sorted(set(bill.paid_months) | {f"2026-0{m}" for m in range(1, 6)})
+            bill.save()
+
+        data = self.payday()
+
+        self.assertEqual(data["payday"], "2026-06-25")
+        self.assertEqual(data["days"], 10)
+        self.assertEqual(data["source"], "joint")
+        self.assertEqual(data["account_name"], "Joint")
+        self.assertEqual(data["start"], "2000.00")
+        self.assertEqual([b["name"] for b in data["bills"]], ["Water", "TV", "Rent"])
+        self.assertEqual(data["bills_total"], "540.00")
+        self.assertEqual(data["left"], "1460.00")
+        self.assertEqual(data["per_day"], "146.00")
+
+    def test_pay_day_today_means_next_month_and_no_joint_uses_this_month(self):
+        self.income(15)
+        self.tx(kind="INCOME", category="Salary", amount=Decimal("1000"))
+        self.tx(amount=Decimal("100"))
+
+        data = self.payday()
+
+        self.assertEqual(data["payday"], "2026-07-15")
+        self.assertEqual(data["days"], 30)
+        self.assertEqual(data["source"], "month")
+        self.assertEqual(data["start"], "900.00")
+        self.assertEqual(data["left"], "900.00")
+
+    def test_soonest_income_wins_and_overspent_shares_nothing(self):
+        self.income(28)
+        self.income(20, end_date=date(2026, 5, 31))  # stopped, ignored
+        RecurringIncome.objects.create(household=self.household, name="Bonus",
+                                       amount=Decimal("1"), due_day=22,
+                                       start_date=date(2026, 1, 1))
+        self.joint(100)
+        self.bill(amount=Decimal("300"), due_day=16, paid_months=[f"2026-0{m}" for m in range(1, 6)])
+
+        data = self.payday()
+
+        self.assertEqual((data["payday"], data["income_name"]), ("2026-06-22", "Bonus"))
+        self.assertEqual(data["left"], "-200.00")
+        self.assertEqual(data["per_day"], "0.00")
+
+
+class MonthReviewTests(Base):
+    def test_last_month_next_to_the_one_before(self):
+        self.tx(kind="INCOME", category="Salary", amount=Decimal("3000"), date=date(2026, 5, 3))
+        self.tx(amount=Decimal("400"), date=date(2026, 5, 9))
+        self.tx(amount=Decimal("250"), date=date(2026, 4, 9))
+        self.tx(amount=Decimal("999"), date=TODAY)  # this month is not in the review
+        pot = Pot.objects.create(household=self.household, name="Holiday")
+        for amount, source, target in ((Decimal("300"), "main", "pot"), (Decimal("50"), "pot", "main")):
+            Transfer.objects.create(
+                household=self.household, date=date(2026, 5, 20), amount=amount,
+                from_type=source, from_id=pot.id if source == "pot" else None,
+                to_type=target, to_id=pot.id if target == "pot" else None)
+
+        review = self.client.get("/api/dashboard/").json()["month_review"]
+
+        self.assertEqual(review["last"], {"year": 2026, "month": 5, "income": "3000.00",
+                                          "expenses": "400.00", "savings": "2600.00",
+                                          "into_pots": "250.00"})
+        self.assertEqual(review["before"], {"year": 2026, "month": 4, "income": "0.00",
+                                            "expenses": "250.00", "savings": "-250.00",
+                                            "into_pots": "0.00"})
+
+
+class AccountListTests(Base):
+    def test_the_joint_account_is_marked_so_forms_can_pick_it(self):
+        for payload in ({"name": "Joint", "side": "own", "amount": 1, "joint": True},
+                        {"name": "Card", "side": "owe", "amount": 1}):
+            self.post("/api/features/account/", {"payload": payload})
+        rows = self.client.get("/api/account-balances/").json()
+        self.assertEqual([(r["name"], r["joint"]) for r in rows], [("Joint", True), ("Card", False)])

@@ -22,6 +22,7 @@ urlpatterns = [
     path("mortgage/", api.MortgageView.as_view(), name="api-mortgage"),
     path("mortgage/schedule/", api.MortgageScheduleView.as_view(), name="api-mortgage-schedule"),
     path("dashboard/", api.DashboardView.as_view(), name="api-dashboard"),
+    path("payday/", api.PaydayView.as_view(), name="api-payday"),
     path("ledger/", api.LedgerYearView.as_view(), name="api-ledger-year"),
     # Feature-screen records (assistant, year-end, account, t-bill,
     # investment, project, fee, challenge). The view rejects unknown kinds with 400.

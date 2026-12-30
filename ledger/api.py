@@ -19,8 +19,9 @@ from rest_framework.views import APIView
 
 from .assistant import answer_question
 from .common import HouseholdScopedViewSetMixin, display_name, money, payload_number
-from .figures import (ZERO, account_balances, joint_account_summary, month_totals,
-                      payload_base, pot_balances, safe_to_spend, savings_before)
+from .figures import (ZERO, account_balances, joint_account_summary, month_review,
+                      month_totals, payload_base, pot_balances, safe_to_spend,
+                      savings_before, until_payday)
 from .fx import CURRENCIES, base_converter
 from . import linked
 from .insights import reminders
@@ -340,6 +341,34 @@ class MortgageScheduleView(APIView):
         })
 
 
+def _review_money(review):
+    return {key: {name: value if name in ("year", "month") else money(value)
+                  for name, value in row.items()}
+            for key, row in review.items()}
+
+
+class PaydayView(APIView):
+    """What is left to live on until the next pay day. {"payday": null} when
+    no regular income has a pay day set, so the screen can say how to add one."""
+
+    permission_classes = [IsHouseholdMember]
+
+    def get(self, request):
+        result = until_payday(request.household)
+        if result is None:
+            return Response({"payday": None})
+        return Response({
+            **result,
+            "payday": result["payday"].isoformat(),
+            "start": money(result["start"]),
+            "bills_total": money(result["bills_total"]),
+            "left": money(result["left"]),
+            "per_day": money(result["per_day"]),
+            "bills": [{"name": b["name"], "amount": money(b["amount"]),
+                       "due_date": b["due_date"].isoformat()} for b in result["bills"]],
+        })
+
+
 class DashboardView(APIView):
     """One call feeding the whole dashboard: hero month card, pots, KPIs,
     budget vs actual, savings series, category split, members and the
@@ -468,6 +497,7 @@ class DashboardView(APIView):
             # them back for the sum.
             "pot_total": money(sum((Decimal(p["balance"]) for p in pots), Decimal("0"))),
             "mortgage": mortgage_summary,
+            "month_review": _review_money(month_review(household, convert, today)),
             "latest_transactions": TransactionSerializer(transactions, many=True).data,
         })
 
