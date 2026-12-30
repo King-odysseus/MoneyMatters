@@ -168,8 +168,15 @@ export const accountValue = (value) => (value ? Number(value) : null);
 export const accountFields = (accounts, label = "Account (optional)") => (accounts.length
   ? [{ key: "account_id", label, type: "select", options: accountOptions(accounts) }] : []);
 
+// A null value means no choice has been made yet: once the accounts load, the
+// joint account is picked, since most shared spending goes through it.
 export function AccountSelect({ value, onChange, label = "Account (optional)", ...props }) {
   const accounts = useAccounts();
+  useEffect(() => {
+    if (value !== null || !accounts.length) return;
+    const joint = accounts.find((a) => a.joint);
+    onChange(joint ? String(joint.id) : "");
+  }, [value, accounts]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!accounts.length) return null;
   const options = accountOptions(accounts);
   const chosen = options.some(([v]) => v === String(value ?? "")) ? String(value ?? "") : "";

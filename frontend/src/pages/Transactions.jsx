@@ -41,15 +41,19 @@ const groupOf = (kind) => (INCOME_KINDS.has(kind) ? "income" : "expense");
 // Moving your own money into a pot is neither income nor spending.
 const POT_MOVEMENTS = new Set(["POT_REFUND", "POT_INTEREST"]);
 
-// The account chosen last time is usually the one wanted again.
+// The account chosen last time is usually the one wanted again. null means
+// nothing was ever chosen, which lets the form fall back to the joint account;
+// "" means the person picked "No account" and that choice is kept.
 function lastAccount() {
   try {
-    return localStorage.getItem("mm-last-account") || "";
+    return localStorage.getItem("mm-last-account");
   } catch {
-    return "";
+    return null;
   }
 }
 function rememberAccount(value) {
+  // No accounts were shown, so nothing was chosen; keep the joint fallback.
+  if (value === null) return;
   try {
     localStorage.setItem("mm-last-account", value || "");
   } catch {
