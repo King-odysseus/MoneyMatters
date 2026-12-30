@@ -8,7 +8,7 @@ import { api, get, currency, signedMoney } from "../api";
 import { useAuth } from "../auth";
 import { AreaLines, DonutChart, Gauge, Ring, Spark, TONE } from "../components/charts";
 import { PageHead, Stat, StatRow } from "../components/ui";
-import { shortDate } from "./features/shared";
+import { MONTH_LONG, shortDate } from "./features/shared";
 import { RemindersCard } from "./features/reminders";
 import { QuickAddModal } from "./Transactions";
 
@@ -95,6 +95,22 @@ export default function Dashboard() {
   const reminders = data.reminders ?? [];
   const standing = data.standing;
   const joint = data.joint_account;
+
+  // Last month against the month before. The card hides entirely while every
+  // figure in both months is zero, so an untracked setup is not shown a table
+  // of zeros that looks like real data.
+  const review = data.month_review;
+  const last = review?.last;
+  const before = review?.before;
+  const reviewRows = last && before ? [
+    { label: "Money in", value: last.income, prev: before.income, moreGood: true },
+    { label: "Spending", value: last.expenses, prev: before.expenses, moreGood: false },
+    { label: "Left over", value: last.savings, prev: before.savings, moreGood: true, signed: true },
+    { label: "Into pots", value: last.into_pots, prev: before.into_pots, moreGood: true },
+  ] : null;
+  const reviewEmpty = Boolean(last && before) && reviewRows.every(
+    (r) => Number(r.value) === 0 && Number(r.prev) === 0,
+  );
 
   return (
     <>
@@ -184,7 +200,10 @@ export default function Dashboard() {
                 <p className="mt-2 text-xs text-default-500">
                   The balance only moves for entries that name this account. Use Set balance to match your bank.
                 </p>
-                <Link className="mt-1 inline-block text-sm text-primary" to="/accounts">Manage accounts</Link>
+                <p className="mt-2 flex flex-wrap gap-x-3">
+                  <Link className="text-sm text-primary" to="/accounts">Manage accounts</Link>
+                  <Link className="text-sm text-primary" to="/payday">Until payday</Link>
+                </p>
               </>
             ) : (
               <p className="mt-2 text-sm text-default-500">
@@ -195,6 +214,36 @@ export default function Dashboard() {
           </CardBody>
         </Card>
       </div>
+
+      {reviewRows && !reviewEmpty && (
+        <Card shadow="md" radius="lg" className="mb-4">
+          <CardBody className="p-5">
+            <h2 className="text-lg font-bold">Last month</h2>
+            <p className="text-sm text-default-500">{MONTH_LONG[last.month - 1]} {last.year}</p>
+            <div className="mt-3 flex flex-col gap-2">
+              {reviewRows.map((row) => {
+                const diff = Number(row.value) - Number(row.prev);
+                // "More" is good everywhere except spending, which is the one
+                // row where more spending deserves the danger colour.
+                const tone = diff === 0 ? "text-default-500" : (diff > 0) === row.moreGood ? "text-success" : "text-danger";
+                return (
+                  <div key={row.label} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="text-sm text-default-500">{row.label}</span>
+                    <span className="text-sm">
+                      <span className="font-semibold tabular-nums">{row.signed ? signedMoney(row.value) : currency(row.value)}</span>
+                      {diff !== 0 && (
+                        <span className={`text-xs ${tone}`}>
+                          {" "}{currency(Math.abs(diff))} {diff > 0 ? "more" : "less"} than {MONTH_LONG[before.month - 1]}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </CardBody>
+        </Card>
+      )}
 
       {/* Hero row: month at a glance + mortgage progress. */}
       <div className="mb-4 grid gap-4 lg:grid-cols-3">

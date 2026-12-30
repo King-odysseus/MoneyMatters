@@ -44,6 +44,7 @@ const NAV = [
     "Overview",
     [
       { to: "/", label: "Home", Icon: IconDashboard, end: true },
+      { to: "/payday", label: "Until payday", Icon: IconCalendar },
       // One Money item stands in for the old Transactions, Money in and
       // Expenses entries; `match` keeps it highlighted on all three routes.
       { to: "/transactions", label: "Money", Icon: IconTransactions,
