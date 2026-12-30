@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Autocomplete,
   AutocompleteItem,
@@ -30,7 +30,7 @@ import { CalendarDate } from "@internationalized/date";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, currentFinancialYear, get, getAllPages, signedMoney } from "../api";
 import { useAuth } from "../auth";
-import { PageHead } from "../components/ui";
+import { ErrorNote, PageHead } from "../components/ui";
 import MoneyTabs from "../components/MoneyTabs";
 import { ManageCategories, useCategories } from "./features/categories";
 import { AccountSelect, accountValue, cleanAmount, sourceLabel } from "./features/shared";
@@ -137,7 +137,85 @@ function toPayload(entry, dateIso) {
     currency: entry.currency,
     notes: entry.notes,
     pot: potRequired ? Number(entry.pot) : null,
+    // Only a plain expense can name who paid it; anything else goes as null.
+    paid_by: entry.kind === "EXPENSE" && entry.paid_by ? Number(entry.paid_by) : null,
   };
+}
+
+// Only these file types are accepted, and the server refuses anything over
+// 5 MB; the input filters most wrong picks before the request is sent.
+const RECEIPT_TYPES = "image/jpeg,image/png,image/webp,application/pdf";
+
+// Add, view, replace or remove the receipt of a saved entry. It needs an id,
+// so it lives inside the edit modals only. onChange(hasReceipt) lets the page
+// flip the flag in its own state so the list row stays truthful.
+function ReceiptControl({ entry, onChange }) {
+  const fileInput = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const receiptUrl = `/api/transactions/${entry.id}/receipt/`;
+
+  async function upload(file) {
+    if (!file) return;
+    setError("");
+    setBusy(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      await api(receiptUrl, { method: "POST", body: formData });
+      onChange(true);
+    } catch (err) {
+      // The server answers field errors as {file: [...]}; show that text.
+      setError(err.body && err.body.file ? err.body.file[0] : err.message);
+    } finally {
+      setBusy(false);
+      // Reset so choosing the same file again still fires a change event.
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+
+  async function removeReceipt() {
+    setError("");
+    setBusy(true);
+    try {
+      await api(receiptUrl, { method: "DELETE" });
+      onChange(false);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <ErrorNote message={error} />
+      <div className="flex flex-wrap items-center gap-3">
+        {entry.has_receipt && (
+          <Button as="a" href={receiptUrl} target="_blank" rel="noopener" size="sm" variant="flat" radius="full">
+            View receipt
+          </Button>
+        )}
+        <Button size="sm" variant="bordered" radius="full" isDisabled={busy}
+          onPress={() => fileInput.current?.click()}>
+          {entry.has_receipt ? "Replace receipt" : "Add receipt"}
+        </Button>
+        {entry.has_receipt && (
+          <Button size="sm" variant="light" color="danger" radius="full" isDisabled={busy}
+            onPress={removeReceipt}>
+            Remove receipt
+          </Button>
+        )}
+        <input
+          ref={fileInput}
+          type="file"
+          accept={RECEIPT_TYPES}
+          className="hidden"
+          onChange={(e) => upload(e.target.files?.[0])}
+        />
+      </div>
+    </div>
+  );
 }
 
 // The form fields of the quick-add card and the edit modal are identical,
@@ -148,6 +226,16 @@ export function EntryFields({ form, setForm, pots, categories: lists, dateValue,
   const suggested = lists[groupOf(form.kind)];
   // A category no longer on the list must stay selectable while editing.
   const categories = !form.category || suggested.includes(form.category) ? suggested : [...suggested, form.category];
+  // Household members for the "paid personally by" choice, loaded once.
+  const [members, setMembers] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    // The choice is optional, so a failed load just means it is not offered.
+    get("/api/household/")
+      .then((data) => alive && setMembers(data.members || []))
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
   return (
     <>
       <DatePicker
@@ -234,6 +322,25 @@ export function EntryFields({ form, setForm, pots, categories: lists, dateValue,
         </Select>
       )}
       <AccountSelect value={form.account_id} onChange={(account_id) => setForm({ ...form, account_id })} />
+      {/* Only a plain expense can be paid personally, and a household of one
+          has nobody to split with, so the choice stays hidden otherwise. */}
+      {form.kind === "EXPENSE" && members.length >= 2 && (
+        // HeroUI cannot use an empty key, so "" travels as "none" (see AccountSelect).
+        <Select
+          size="sm"
+          label="Paid personally by"
+          description="A shared cost someone paid from their own money. It is split equally."
+          disallowEmptySelection
+          selectedKeys={[(form.paid_by ? String(form.paid_by) : "") || "none"]}
+          onSelectionChange={(keys) => {
+            const key = [...keys][0];
+            setForm({ ...form, paid_by: key === "none" ? "" : key });
+          }}
+        >
+          <SelectItem key="none">No one, shared money</SelectItem>
+          {members.map((m) => <SelectItem key={String(m.id)}>{m.display_name}</SelectItem>)}
+        </Select>
+      )}
       <Input
         size="sm"
         label="Notes"
@@ -256,7 +363,7 @@ export default function Transactions() {
   const [error, setError] = useState("");
   const [form, setForm] = useState({
     kind: "EXPENSE", name: "", category: "Food", amount: "", pot: "", notes: "",
-    currency: "GBP", account_id: lastAccount(),
+    currency: "GBP", account_id: lastAccount(), paid_by: "",
   });
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
@@ -324,6 +431,7 @@ export default function Transactions() {
       kind: tx.kind, name: tx.name || "", category: tx.category, amount: String(tx.amount),
       pot: tx.pot ? String(tx.pot) : "", notes: tx.notes || "",
       currency: tx.currency || "GBP", account_id: tx.account_id ? String(tx.account_id) : "",
+      paid_by: tx.paid_by ? String(tx.paid_by) : "",
     });
     setEditDate(fromIsoDate(tx.date));
   }
@@ -480,7 +588,20 @@ export default function Transactions() {
             return (
               <TableRow key={tx.id} className={canWrite && !tx.source ? "cursor-pointer" : ""}
                 onClick={canWrite ? () => openEdit(tx) : undefined}>
-                <TableCell className="font-semibold">{tx.name || "-"}</TableCell>
+                <TableCell className="font-semibold">
+                  {tx.name || "-"}
+                  {/* Paid-personally chip and receipt link sit under the name
+                      so they show for viewers too, who get no action column. */}
+                  {tx.paid_by_name && (
+                    <div className="mt-1"><Chip size="sm" variant="flat">Paid by {tx.paid_by_name}</Chip></div>
+                  )}
+                  {tx.has_receipt && (
+                    <a className="mt-1 block text-xs text-primary" href={`/api/transactions/${tx.id}/receipt/`}
+                      target="_blank" rel="noopener"
+                      // The row opens the edit window; the link must not.
+                      onClick={(e) => e.stopPropagation()}>Receipt</a>
+                  )}
+                </TableCell>
                 <TableCell className="font-semibold">{tx.category}</TableCell>
                 <TableCell>
                   <Chip size="sm" variant="flat" color={KIND_COLOR[tx.kind] || "default"}>
@@ -546,6 +667,15 @@ export default function Transactions() {
                     />
                   </form>
                 )}
+                {editing && (
+                  <ReceiptControl
+                    entry={editing}
+                    onChange={(hasReceipt) => {
+                      setEditing((prev) => (prev ? { ...prev, has_receipt: hasReceipt } : prev));
+                      setItems((prev) => (prev || []).map((t) => (t.id === editing.id ? { ...t, has_receipt: hasReceipt } : t)));
+                    }}
+                  />
+                )}
               </ModalBody>
               <ModalFooter>
                 <Button variant="flat" radius="full" onPress={() => setEditing(null)}>Cancel</Button>
@@ -610,7 +740,7 @@ export function LiveExpenses() {
   const [version, setVersion] = useState(0); // bumped after categories are renamed
   const [form, setForm] = useState({
     kind: "EXPENSE", name: "", category: "Food", amount: "", pot: "", notes: "",
-    currency: "GBP", account_id: lastAccount(),
+    currency: "GBP", account_id: lastAccount(), paid_by: "",
   });
   const [categories, setCategories] = useCategories();
   const [dateValue, setDateValue] = useState(() => today());
@@ -689,6 +819,7 @@ export function LiveExpenses() {
       kind: tx.kind, name: tx.name || "", category: tx.category, amount: String(tx.amount),
       pot: tx.pot ? String(tx.pot) : "", notes: tx.notes || "",
       currency: tx.currency || "GBP", account_id: tx.account_id ? String(tx.account_id) : "",
+      paid_by: tx.paid_by ? String(tx.paid_by) : "",
     });
     setEditDate(fromIsoDate(tx.date));
   }
@@ -830,7 +961,20 @@ export function LiveExpenses() {
                   return (
                     <TableRow key={tx.id} className={canWrite && !tx.source ? "cursor-pointer" : ""}
                       onClick={canWrite ? () => openEdit(tx) : undefined}>
-                      <TableCell className="font-semibold">{tx.name || "-"}</TableCell>
+                      <TableCell className="font-semibold">
+                        {tx.name || "-"}
+                        {/* Paid-personally chip and receipt link sit under the name
+                            so they show for viewers too, who get no action column. */}
+                        {tx.paid_by_name && (
+                          <div className="mt-1"><Chip size="sm" variant="flat">Paid by {tx.paid_by_name}</Chip></div>
+                        )}
+                        {tx.has_receipt && (
+                          <a className="mt-1 block text-xs text-primary" href={`/api/transactions/${tx.id}/receipt/`}
+                            target="_blank" rel="noopener"
+                      // The row opens the edit window; the link must not.
+                      onClick={(e) => e.stopPropagation()}>Receipt</a>
+                        )}
+                      </TableCell>
                       <TableCell>{tx.category}</TableCell>
                       <TableCell>
                         <Chip size="sm" variant="flat" color={KIND_COLOR[tx.kind] || "default"}>
@@ -911,6 +1055,15 @@ export function LiveExpenses() {
                     />
                   </form>
                 )}
+                {editing && (
+                  <ReceiptControl
+                    entry={editing}
+                    onChange={(hasReceipt) => {
+                      setEditing((prev) => (prev ? { ...prev, has_receipt: hasReceipt } : prev));
+                      setRows((prev) => (prev || []).map((t) => (t.id === editing.id ? { ...t, has_receipt: hasReceipt } : t)));
+                    }}
+                  />
+                )}
               </ModalBody>
               <ModalFooter>
                 <Button variant="flat" radius="full" onPress={() => setEditing(null)}>Cancel</Button>
@@ -937,7 +1090,7 @@ export function QuickAddModal({ isOpen, onClose, onSaved }) {
   const [categories] = useCategories();
   const [form, setForm] = useState({
     kind: "EXPENSE", name: "", category: "Food", amount: "", pot: "", notes: "",
-    currency: "GBP", account_id: lastAccount(),
+    currency: "GBP", account_id: lastAccount(), paid_by: "",
   });
   const [dateValue, setDateValue] = useState(() => today());
   const [saving, setSaving] = useState(false);
