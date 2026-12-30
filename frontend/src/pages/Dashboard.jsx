@@ -131,8 +131,10 @@ export default function Dashboard() {
                 {signedMoney(data.payday.left)}
               </p>
             </div>
-            <p className="text-sm text-default-500">
-              About {currency(data.payday.per_day)} a day for {data.payday.days} {data.payday.days === 1 ? "day" : "days"}
+            <p className={`text-sm ${Number(data.payday.left) < 0 ? "text-danger" : "text-default-500"}`}>
+              {Number(data.payday.left) < 0
+                ? "Bills due before payday are more than the money available."
+                : `About ${currency(data.payday.per_day)} a day for ${data.payday.days} ${data.payday.days === 1 ? "day" : "days"}`}
             </p>
             <Link className="text-sm text-primary" to="/payday">See how</Link>
           </CardBody>
