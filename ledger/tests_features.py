@@ -912,6 +912,9 @@ class ImportMatchTests(Base):
         # The same lines cannot tick the same months off twice.
         again = self.post("/api/import/commit/", {"rows": rows})
         self.assertEqual(again.status_code, 400)
+        # Importing the same statement again flags every line as already there.
+        self.assertEqual([(r["duplicate"], r["match"]) for r in self.preview()],
+                         [(True, None)] * 4)
 
         batches = self.client.get("/api/import/batches/").json()
         self.assertEqual([(b["count"], b["bills"]) for b in batches], [(2, 2)])

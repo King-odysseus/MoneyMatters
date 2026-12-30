@@ -224,6 +224,39 @@ def _match_income(row, day, amount, incomes, claimed, convert):
     return {"type": "income", "id": income.id, "name": income.name, "month": key}
 
 
+def _flag_already_ticked(household, parsed, bills, convert):
+    """Flag as duplicates the lines an earlier import already ticked off.
+
+    A matched bill line was never saved as an entry, and matched pay was saved
+    under the income's own name, so the usual name-based duplicate check
+    cannot see them when the same statement is imported again.
+    """
+    received = Counter((tx.date, tx.amount) for tx in Transaction.objects.filter(
+        household=household, income_source__isnull=False).only("date", "amount"))
+    used = set()
+    for row in parsed:
+        if row["error"] or row["duplicate"]:
+            continue
+        day, amount = date.fromisoformat(row["date"]), Decimal(row["amount"])
+        if row["kind"] == "INCOME":
+            if received[(day, amount)]:
+                received[(day, amount)] -= 1
+                row["duplicate"] = True
+            continue
+        key = month_key(day.year, day.month)
+        for bill in bills:
+            if key not in bill.paid_by_import or (bill.id, key) in used:
+                continue
+            expected = convert(bill.amount_in(day.year, day.month), bill.currency,
+                               date(day.year, day.month, 1))
+            if abs(amount - expected) <= Decimal("0.01") and (
+                    _name_overlap(row["name"], bill.name)
+                    or _near(day, bill.occurrences(day.year, day.month))):
+                used.add((bill.id, key))
+                row["duplicate"] = True
+                break
+
+
 def _add_matches(household, parsed):
     """Mark each new line that looks like a bill payment or a regular income,
     so saving it ticks that off instead of adding a second entry."""
@@ -232,6 +265,7 @@ def _add_matches(household, parsed):
     incomes = list(RecurringIncome.objects.filter(household=household)
                    .prefetch_related("received").order_by("id"))
     claimed = set()
+    _flag_already_ticked(household, parsed, bills, convert)
     for row in parsed:
         row["match"] = None
         if row["error"] or row["duplicate"]:
