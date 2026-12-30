@@ -21,8 +21,8 @@ export default function MoneyTabs() {
       className="mb-4 w-full min-w-0 max-w-full"
       classNames={{ tabList: "flex-nowrap overflow-x-auto", base: "max-w-full" }}>
       <Tab key="all" title="All entries" />
-      <Tab key="income" title="Money in" />
-      <Tab key="expenses" title="Spending" />
+      <Tab key="income" title="Income" />
+      <Tab key="expenses" title="One-off spending" />
     </Tabs>
   );
 }
