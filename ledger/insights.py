@@ -1,5 +1,6 @@
 """The calendar of what is coming up, and the year-on-year reports."""
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -9,8 +10,8 @@ from rest_framework.views import APIView
 from .common import money, payload_number
 from .figures import ZERO, month_totals
 from .fx import base_converter
-from .models import (FeatureRecord, RecurringExpense, RecurringIncome, Transaction,
-                     day_in_month, month_key)
+from .models import (Budget, FeatureRecord, RecurringExpense, RecurringIncome,
+                     Transaction, day_in_month, month_key)
 from .mortgage import build_schedule
 from .permissions import IsHouseholdMember
 from .years import fiscal_months, fiscal_year_of, month_range
@@ -19,6 +20,8 @@ from .years import fiscal_months, fiscal_year_of, month_range
 # project stages stay until paid (bills for as far back as the year looked at).
 REMINDER_LOOKBACK = timedelta(days=31)
 REMINDER_AHEAD = timedelta(days=7)
+# A budget this far used is worth a warning before it runs out.
+BUDGET_NEARLY = Decimal("0.8")
 
 
 def _status(paid, due, today):
@@ -153,7 +156,39 @@ def reminders(household):
         return e["status"] == "expected" and today <= e["date"] <= soon
 
     events = calendar_events(household, today - timedelta(days=366), soon)
-    return serialise_events([e for e in events if wanted(e)])
+    return serialise_events([e for e in events if wanted(e)]) + budget_alerts(household, today)
+
+
+def budget_alerts(household, today):
+    """This month's budgets that are used up ("over") or nearly ("near"), as
+    reminder rows: amount is what was spent, limit the budget. Spending counts
+    the entries and every bill active this month, as Home and Budgets do."""
+    budgets = list(Budget.objects.filter(household=household))
+    if not budgets:
+        return []
+    convert = base_converter(household)
+    year, month = today.year, today.month
+    spent = {}
+    for tx in Transaction.objects.filter(
+            household=household, kind__in=Transaction.EXPENSE_KINDS,
+            date__year=year, date__month=month).only("category", "amount", "currency", "date"):
+        spent[tx.category] = spent.get(tx.category, ZERO) + convert(tx.amount, tx.currency, tx.date)
+    for bill in RecurringExpense.objects.filter(household=household):
+        if bill.active_in(year, month):
+            spent[bill.category] = spent.get(bill.category, ZERO) + convert(
+                bill.amount_in(year, month), bill.currency, date(year, month, 1))
+    rows = []
+    for budget in sorted(budgets, key=lambda b: b.category):
+        limit = convert(budget.amount, budget.currency, today)
+        used = spent.get(budget.category, ZERO)
+        if limit <= ZERO or used < limit * BUDGET_NEARLY:
+            continue
+        rows.append({
+            "date": today.isoformat(), "type": "budget", "title": f"{budget.category} budget",
+            "amount": money(used), "limit": money(limit), "currency": household.base_currency,
+            "status": "over" if used > limit else "near", "link": "/budgets",
+            "item_id": budget.id, "month": month_key(year, month)})
+    return rows
 
 
 class CalendarView(APIView):

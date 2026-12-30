@@ -370,3 +370,64 @@ def month_review(household, convert=None, today=None):
                 "into_pots": pot_savings(household, month)}
 
     return {"last": row(last), "before": row(before)}
+
+
+CENT = Decimal("0.01")
+
+
+def shared_balances(household, convert=None):
+    """Who owes whom for shared costs paid from someone's own money.
+
+    Each such cost is split equally between every member. A settlement from
+    A to B counts as A paying B back. Returns {"members": [{id, name, paid,
+    share, settled, net}], "suggestions": [{from, to, amount}]} where a
+    positive net means the household owes that person.
+    """
+    from accounts.models import UserProfile  # accounts imports ledger models
+
+    convert = convert or base_converter(household)
+    members = list(UserProfile.objects.filter(household=household).order_by("id"))
+    if not members:
+        return {"members": [], "suggestions": []}
+    ids = {m.id for m in members}
+    paid = {m.id: ZERO for m in members}
+    settled = {m.id: ZERO for m in members}
+    total = ZERO
+    for tx in Transaction.objects.filter(household=household, paid_by__in=ids,
+                                         kind=Transaction.Kind.EXPENSE):
+        amount = convert(tx.amount, tx.currency, tx.date)
+        paid[tx.paid_by_id] += amount
+        total += amount
+    for record in FeatureRecord.objects.filter(household=household,
+                                               kind=FeatureRecord.Kind.SETTLEMENT):
+        giver, taker = record.payload.get("from"), record.payload.get("to")
+        if giver not in ids or taker not in ids or giver == taker:
+            continue
+        amount = Decimal(str(record.payload.get("amount", 0)))
+        settled[giver] += amount
+        settled[taker] -= amount
+    share = total / len(members)
+    rows = [{"id": m.id, "name": m.display_name, "paid": paid[m.id], "share": share,
+             "settled": settled[m.id], "net": paid[m.id] - share + settled[m.id]}
+            for m in members]
+    return {"members": rows, "suggestions": _settle_up(rows)}
+
+
+def _settle_up(rows):
+    """The fewest payments that bring everyone to zero: whoever owes most pays
+    whoever is owed most, until nothing worth a penny is left."""
+    owed = sorted(([r["net"], r["id"]] for r in rows if r["net"] >= CENT), reverse=True)
+    owing = sorted([-r["net"], r["id"]] for r in rows if r["net"] <= -CENT)
+    owing.sort(reverse=True)
+    moves = []
+    while owed and owing:
+        amount = min(owed[0][0], owing[0][0])
+        moves.append({"from": owing[0][1], "to": owed[0][1],
+                      "amount": amount.quantize(CENT)})
+        owed[0][0] -= amount
+        owing[0][0] -= amount
+        if owed[0][0] < CENT:
+            owed.pop(0)
+        if owing[0][0] < CENT:
+            owing.pop(0)
+    return moves

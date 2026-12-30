@@ -145,6 +145,15 @@ class Transaction(models.Model):
     source = models.CharField(max_length=60, blank=True, default="", db_index=True)
     # Groups the rows of one statement import so it can be undone.
     import_batch = models.CharField(max_length=32, blank=True, default="")
+    # A shared cost one member paid from their own money; it is split equally
+    # between the household's members (see figures.shared_balances).
+    paid_by = models.ForeignKey(
+        "accounts.UserProfile", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+",
+    )
+    # A photo or PDF of the receipt, kept in the data folder under a random
+    # name and only ever served to this household (see receipts.py).
+    receipt = models.FileField(upload_to="receipts/", blank=True, default="")
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
         null=True, blank=True, related_name="+",
@@ -228,6 +237,9 @@ class RecurringExpense(models.Model):
     # each month is marked paid, so choosing an account never rewrites the past.
     account_id = models.PositiveBigIntegerField(null=True, blank=True)
     paid_from = models.JSONField(default=dict, blank=True)
+    # {"YYYY-MM": import batch} for months a bank statement import marked
+    # paid, so undoing that import also un-marks them.
+    paid_by_import = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ["category", "name"]
@@ -326,6 +338,7 @@ class FeatureRecord(models.Model):
         RETURN = "return", "Savings return"
         CHECKLIST = "checklist", "Year close-out checklist"
         IMPORT_RULE = "import-rule", "Bank import rule"
+        SETTLEMENT = "settlement", "Shared costs settled up"
 
     KINDS = [choice for choice, _label in Kind.choices]
 

@@ -53,13 +53,37 @@ class TransactionSerializer(serializers.ModelSerializer):
     created_by_name = serializers.CharField(
         source="created_by.profile.display_name", read_only=True, default=None
     )
+    paid_by_name = serializers.CharField(source="paid_by.display_name", read_only=True,
+                                         default=None)
+    has_receipt = serializers.SerializerMethodField()
 
     class Meta:
         model = Transaction
         fields = ["id", "pot", "pot_name", "date", "kind", "category", "name",
                   "amount", "currency", "notes", "signed_amount", "created_by_name",
-                  "account_id", "source", "import_batch"]
+                  "account_id", "source", "import_batch", "paid_by", "paid_by_name",
+                  "has_receipt"]
         read_only_fields = ["id", "created_by_name", "source", "import_batch"]
+
+    def get_has_receipt(self, entry):
+        return bool(entry.receipt)
+
+    def validate_paid_by(self, value):
+        # Only someone in this household can have paid one of its costs.
+        request = self.context.get("request")
+        household = getattr(request, "household", None) if request else None
+        if value is not None and (household is None or value.household_id != household.id):
+            raise serializers.ValidationError("Choose someone in the household.")
+        return value
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        kind = attrs.get("kind", getattr(self.instance, "kind", None))
+        paid_by = attrs.get("paid_by", getattr(self.instance, "paid_by", None))
+        if paid_by is not None and kind != Transaction.Kind.EXPENSE:
+            raise serializers.ValidationError(
+                {"paid_by": "Only spending can be a shared cost someone paid."})
+        return attrs
 
     def validate_account_id(self, value):
         return _validate_account(value, self.context.get("request"))

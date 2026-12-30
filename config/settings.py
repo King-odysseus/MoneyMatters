@@ -125,6 +125,9 @@ DATABASES = {
 # A copy of the database is kept once a day (see accounts/backups.py). Off
 # under tests so a test run never writes into the real backups folder.
 BACKUP_DIR = DATA_DIR / 'backups'
+# Receipt photos. Never served as public files: ledger/receipts.py checks the
+# household before sending one.
+MEDIA_ROOT = DATA_DIR / 'media'
 BACKUPS_ENABLED = sys.argv[1:2] != ['test'] and 'pytest' not in sys.modules
 # Names the folder for a second copy, such as on a USB drive (see start.py).
 BACKUP_FOLDER_FILE = DATA_DIR / 'backup_folder.txt' if BACKUPS_ENABLED else None

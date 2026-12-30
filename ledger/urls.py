@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import api, categories, data_io, history, insights, planning, wealth
+from . import api, categories, data_io, history, insights, planning, receipts, wealth
 
 router = DefaultRouter()
 router.register("pots", api.PotViewSet, basename="pot")
@@ -23,6 +23,8 @@ urlpatterns = [
     path("mortgage/schedule/", api.MortgageScheduleView.as_view(), name="api-mortgage-schedule"),
     path("dashboard/", api.DashboardView.as_view(), name="api-dashboard"),
     path("payday/", api.PaydayView.as_view(), name="api-payday"),
+    path("shared/", api.SharedCostsView.as_view(), name="api-shared"),
+    path("transactions/<int:pk>/receipt/", receipts.ReceiptView.as_view(), name="api-receipt"),
     path("ledger/", api.LedgerYearView.as_view(), name="api-ledger-year"),
     # Feature-screen records (assistant, year-end, account, t-bill,
     # investment, project, fee, challenge). The view rejects unknown kinds with 400.

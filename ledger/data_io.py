@@ -17,8 +17,10 @@ from rest_framework.views import APIView
 
 from .common import money
 from .figures import month_totals
+from .fx import base_converter
 from .insights import requested_year
-from .models import FeatureRecord, Transaction, day_in_month
+from .models import (FeatureRecord, RecurringExpense, RecurringIncome, Transaction,
+                     day_in_month, month_key)
 from .permissions import IsHouseholdMember
 from .years import closed_years, ensure_open, fiscal_months, is_closed
 
@@ -158,6 +160,89 @@ def _payee_key(name):
     return " ".join("".join(c if c.isalpha() else " " for c in name.lower()).split())
 
 
+# A bank line this many days either side of a due date counts as that payment.
+NEAR_DAYS = 5
+# Pay often varies a little from month to month; bills do not.
+INCOME_SLACK = Decimal("0.10")
+
+
+def _name_overlap(first, second):
+    """True when two payee names share a real word (three letters or more)."""
+    words = lambda name: {w for w in _payee_key(name).split() if len(w) >= 3}
+    return bool(words(first) & words(second))
+
+
+def _near(day, due_days):
+    return any(abs((due - day).days) <= NEAR_DAYS for due in due_days)
+
+
+def _match_bill(row, day, amount, bills, claimed, convert):
+    """The unpaid bill this spending line pays, or None. The amount must be
+    the bill's amount for that month, and the payee name or the date must fit."""
+    key = month_key(day.year, day.month)
+    found = []
+    for bill in bills:
+        # A weekly bill is ticked off a month at a time, so one weekly
+        # payment cannot settle it.
+        if (bill.frequency == RecurringExpense.Frequency.WEEKLY
+                or ("bill", bill.id, key) in claimed
+                or not bill.active_in(day.year, day.month) or bill.paid_in(day.year, day.month)):
+            continue
+        expected = convert(bill.amount_in(day.year, day.month), bill.currency,
+                           date(day.year, day.month, 1))
+        if abs(amount - expected) > Decimal("0.01"):
+            continue
+        named = _name_overlap(row["name"], bill.name)
+        if named or _near(day, bill.occurrences(day.year, day.month)):
+            found.append((not named, bill.id, bill))
+    if not found:
+        return None
+    bill = min(found)[2]
+    claimed.add(("bill", bill.id, key))
+    return {"type": "bill", "id": bill.id, "name": bill.name, "month": key}
+
+
+def _match_income(row, day, amount, incomes, claimed, convert):
+    """The regular income this money-in line is, or None."""
+    key = month_key(day.year, day.month)
+    found = []
+    for income in incomes:
+        if (("income", income.id, key) in claimed or not income.active_in(day.year, day.month)
+                or any(tx.income_month == key for tx in income.received.all())):
+            continue
+        expected = convert(income.amount, income.currency, date(day.year, day.month, 1))
+        if abs(amount - expected) > expected * INCOME_SLACK:
+            continue
+        named = _name_overlap(row["name"], income.name)
+        due = [day_in_month(day.year, day.month, income.due_day)] if income.due_day else []
+        if named or _near(day, due):
+            found.append((not named, income.id, income))
+    if not found:
+        return None
+    income = min(found)[2]
+    claimed.add(("income", income.id, key))
+    return {"type": "income", "id": income.id, "name": income.name, "month": key}
+
+
+def _add_matches(household, parsed):
+    """Mark each new line that looks like a bill payment or a regular income,
+    so saving it ticks that off instead of adding a second entry."""
+    convert = base_converter(household)
+    bills = list(RecurringExpense.objects.filter(household=household).order_by("id"))
+    incomes = list(RecurringIncome.objects.filter(household=household)
+                   .prefetch_related("received").order_by("id"))
+    claimed = set()
+    for row in parsed:
+        row["match"] = None
+        if row["error"] or row["duplicate"]:
+            continue
+        day, amount = date.fromisoformat(row["date"]), Decimal(row["amount"])
+        if row["kind"] == "EXPENSE":
+            row["match"] = _match_bill(row, day, amount, bills, claimed, convert)
+        else:
+            row["match"] = _match_income(row, day, amount, incomes, claimed, convert)
+
+
 def _bad_request(message):
     return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -269,6 +354,7 @@ class ImportPreviewView(APIView):
             if existing[key]:
                 existing[key] -= 1
                 row["duplicate"] = True
+        _add_matches(household, parsed)
         return Response({"rows": parsed})
 
 
@@ -293,7 +379,7 @@ class ImportCommitView(APIView):
         else:
             account_id = None
         batch = secrets.token_hex(8)
-        prepared = []
+        prepared, bills_paid, received = [], [], []
         for number, row in enumerate(rows, start=1):
             if not isinstance(row, dict):
                 return _bad_request(f"Row {number} is not valid.")
@@ -304,19 +390,71 @@ class ImportCommitView(APIView):
                     or not 0 < amount < MAX_AMOUNT:
                 return _bad_request(
                     f"Row {number} needs a date, a positive amount and a type.")
-            prepared.append(Transaction(
-                household=household, date=day, kind=kind,
-                amount=amount.quantize(Decimal("0.01")),
+            amount = amount.quantize(Decimal("0.01"))
+            tx = Transaction(
+                household=household, date=day, kind=kind, amount=amount,
                 name=_clean_text(row.get("name"), 80),
                 category=_clean_text(row.get("category"), 40) or "Other",
                 currency=household.base_currency, created_by=request.user,
-                account_id=account_id, import_batch=batch))
-        ensure_open(household, *[tx.date for tx in prepared])
+                account_id=account_id, import_batch=batch)
+            match = row.get("match")
+            if not match:
+                prepared.append(tx)
+                continue
+            key = month_key(day.year, day.month)
+            target = match.get("id") if isinstance(match, dict) else None
+            if not isinstance(target, int) or isinstance(target, bool):
+                return _bad_request(f"Row {number} has a match that is not valid.")
+            if match.get("type") == "bill" and kind == "EXPENSE":
+                bill = RecurringExpense.objects.filter(household=household, pk=target).first()
+                if bill is None or not bill.active_in(day.year, day.month) \
+                        or bill.paid_in(day.year, day.month) \
+                        or any(b.id == bill.id and k == key for b, k in bills_paid):
+                    return _bad_request(f"Row {number}: that bill is not due or is already paid.")
+                bills_paid.append((bill, key))
+            elif match.get("type") == "income" and kind == "INCOME":
+                source = RecurringIncome.objects.filter(household=household, pk=target).first()
+                if source is None or not source.active_in(day.year, day.month) \
+                        or source.received.filter(income_month=key).exists() \
+                        or any(t.income_source_id == source.id and t.income_month == key
+                               for t in received):
+                    return _bad_request(f"Row {number}: that income is already received.")
+                # Saved as the income's own entry, so the month shows as received.
+                tx.income_source, tx.income_month = source, key
+                tx.name, tx.category = source.name, source.category
+                tx.account_id = account_id or source.account_id
+                received.append(tx)
+                prepared.append(tx)
+            else:
+                return _bad_request(f"Row {number} has a match that is not valid.")
+        ensure_open(household, *[tx.date for tx in prepared],
+                    *[date(int(k[:4]), int(k[5:]), 1) for _bill, k in bills_paid])
         with transaction.atomic():
             for tx in prepared:
                 tx.save()
-        return Response({"created": len(prepared), "batch": batch},
+            for bill, key in bills_paid:
+                # A bill already counts as spending, so its bank line is not
+                # saved again; it only marks the month paid. Re-read first: two
+                # lines may pay the same bill for different months.
+                bill.refresh_from_db()
+                bill.paid_months = bill.paid_months + [key]
+                if account_id or bill.account_id:
+                    bill.paid_from = {**bill.paid_from, key: account_id or bill.account_id}
+                bill.paid_by_import = {**bill.paid_by_import, key: batch}
+                bill.save(update_fields=["paid_months", "paid_from", "paid_by_import"])
+        return Response({"created": len(prepared) - len(received), "bills_paid": len(bills_paid),
+                         "income_received": len(received), "batch": batch},
                         status=status.HTTP_201_CREATED)
+
+
+def _bills_marked_by(household, batch=None):
+    """[(bill, month key, batch)] for bill months an import marked paid."""
+    marks = []
+    for bill in RecurringExpense.objects.filter(household=household).exclude(paid_by_import={}):
+        for key, made_by in bill.paid_by_import.items():
+            if batch is None or made_by == batch:
+                marks.append((bill, key, made_by))
+    return marks
 
 
 class ImportBatchesView(APIView):
@@ -330,23 +468,41 @@ class ImportBatchesView(APIView):
                 .annotate(count=Count("id"), first=Min("date"), last=Max("date"),
                           newest=Max("id"))
                 .order_by("-newest"))
-        return Response([{"batch": r["import_batch"], "count": r["count"],
-                          "first": r["first"].isoformat(), "last": r["last"].isoformat()}
-                         for r in rows])
+        batches = {r["import_batch"]: {
+            "batch": r["import_batch"], "count": r["count"], "bills": 0,
+            "first": r["first"].isoformat(), "last": r["last"].isoformat()} for r in rows}
+        # An import made only of bill payments adds no entries but can still be undone.
+        for _bill, key, made_by in _bills_marked_by(request.household):
+            entry = batches.setdefault(made_by, {
+                "batch": made_by, "count": 0, "bills": 0,
+                "first": f"{key}-01", "last": f"{key}-01"})
+            entry["bills"] += 1
+            entry["first"] = min(entry["first"], f"{key}-01")
+            entry["last"] = max(entry["last"], f"{key}-01")
+        return Response(list(batches.values()))
 
 
 class ImportBatchView(APIView):
-    """Removes everything one import added, all or nothing."""
+    """Removes everything one import added and un-marks the bills it marked
+    paid, all or nothing."""
 
     permission_classes = [IsHouseholdMember]
 
     def delete(self, request, batch):
         entries = list(Transaction.objects.filter(
-            household=request.household, import_batch=batch))
-        if not batch or not entries:
+            household=request.household, import_batch=batch)) if batch else []
+        marks = _bills_marked_by(request.household, batch) if batch else []
+        if not entries and not marks:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        ensure_open(request.household, *[tx.date for tx in entries])
+        ensure_open(request.household, *[tx.date for tx in entries],
+                    *[date(int(k[:4]), int(k[5:]), 1) for _bill, k, _b in marks])
         with transaction.atomic():
             for tx in entries:
                 tx.delete()
+            for bill, key, _made_by in marks:
+                bill.refresh_from_db()
+                bill.paid_months = [k for k in bill.paid_months if k != key]
+                bill.paid_from = {k: v for k, v in bill.paid_from.items() if k != key}
+                bill.paid_by_import = {k: v for k, v in bill.paid_by_import.items() if k != key}
+                bill.save(update_fields=["paid_months", "paid_from", "paid_by_import"])
         return Response(status=status.HTTP_204_NO_CONTENT)

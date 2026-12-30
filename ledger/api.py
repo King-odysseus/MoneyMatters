@@ -21,7 +21,7 @@ from .assistant import answer_question
 from .common import HouseholdScopedViewSetMixin, display_name, money, payload_number
 from .figures import (ZERO, account_balances, joint_account_summary, month_review,
                       month_totals, payload_base, pot_balances, safe_to_spend,
-                      savings_before, until_payday)
+                      savings_before, shared_balances, until_payday)
 from .fx import CURRENCIES, base_converter
 from . import linked
 from .insights import reminders
@@ -73,7 +73,7 @@ class TransactionViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet):
     serializer_class = TransactionSerializer
 
     def get_queryset(self):
-        return super().get_queryset().select_related("pot", "created_by__profile")
+        return super().get_queryset().select_related("pot", "created_by__profile", "paid_by")
 
     # Money dated in a closed year is frozen: nothing may be added to it,
     # changed in it, moved into it or out of it.
@@ -205,9 +205,11 @@ class RecurringExpenseViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet
         paying = key not in expense.paid_months
         expense.paid_months = marked + [key] if paying else marked
         expense.paid_from = {k: v for k, v in expense.paid_from.items() if k != key}
+        # Marked by hand now, so undoing an old import must leave it alone.
+        expense.paid_by_import = {k: v for k, v in expense.paid_by_import.items() if k != key}
         if paying and expense.account_id:
             expense.paid_from[key] = expense.account_id
-        expense.save(update_fields=["paid_months", "paid_from"])
+        expense.save(update_fields=["paid_months", "paid_from", "paid_by_import"])
         return Response(self.get_serializer(expense).data)
 
     @action(methods=["post"], detail=True, url_path="amount")
@@ -345,6 +347,50 @@ def _review_money(review):
     return {key: {name: value if name in ("year", "month") else money(value)
                   for name, value in row.items()}
             for key, row in review.items()}
+
+
+class SharedCostsView(APIView):
+    """Who owes whom for shared costs paid from someone's own money, the
+    payments that would even it up, and the latest costs and settlements."""
+
+    permission_classes = [IsHouseholdMember]
+
+    def get(self, request):
+        household = request.household
+        result = shared_balances(household)
+        names = {row["id"]: row["name"] for row in result["members"]}
+        costs = (Transaction.objects
+                 .filter(household=household, kind=Transaction.Kind.EXPENSE,
+                         paid_by__isnull=False)
+                 .select_related("paid_by")[:30])
+        settlements = (FeatureRecord.objects
+                       .filter(household=household, kind=FeatureRecord.Kind.SETTLEMENT)
+                       .order_by("-id")[:30])
+        return Response({
+            "members": [{**row, **{k: money(row[k]) for k in ("paid", "share", "settled", "net")}}
+                        for row in result["members"]],
+            "suggestions": [{**move, "amount": money(move["amount"]),
+                             "from_name": names[move["from"]], "to_name": names[move["to"]]}
+                            for move in result["suggestions"]],
+            "costs": [{"id": tx.id, "date": tx.date.isoformat(), "name": tx.name or tx.category,
+                       "category": tx.category, "amount": money(tx.amount),
+                       "currency": tx.currency, "paid_by": tx.paid_by_id,
+                       "paid_by_name": tx.paid_by.display_name} for tx in costs],
+            "settlements": [{
+                "id": r.id, "date": r.payload.get("date"), "amount": money(Decimal(str(r.payload.get("amount", 0)))),
+                "from": r.payload.get("from"), "to": r.payload.get("to"),
+                "from_name": names.get(r.payload.get("from"), "Someone who left"),
+                "to_name": names.get(r.payload.get("to"), "Someone who left"),
+            } for r in settlements],
+        })
+
+
+def _payday_brief(result):
+    """The few payday figures Home shows, or None without a pay day."""
+    if result is None:
+        return None
+    return {"payday": result["payday"].isoformat(), "days": result["days"],
+            "left": money(result["left"]), "per_day": money(result["per_day"])}
 
 
 class PaydayView(APIView):
@@ -498,6 +544,7 @@ class DashboardView(APIView):
             "pot_total": money(sum((Decimal(p["balance"]) for p in pots), Decimal("0"))),
             "mortgage": mortgage_summary,
             "month_review": _review_money(month_review(household, convert, today)),
+            "payday": _payday_brief(until_payday(household, convert, today)),
             "latest_transactions": TransactionSerializer(transactions, many=True).data,
         })
 
@@ -694,6 +741,18 @@ def validate_feature_payload(kind, payload):
             return "Give at least two letters to look for."
         if not isinstance(category, str) or not 0 < len(category.strip()) <= 40:
             return "Choose a category."
+    if kind == "settlement":
+        # Member ids are checked when balances are worked out: a settlement
+        # naming someone outside the household is simply not counted.
+        people = [payload.get("from"), payload.get("to")]
+        if any(isinstance(p, bool) or not isinstance(p, int) for p in people) \
+                or people[0] == people[1]:
+            return "Choose who paid and who was paid back, two different people."
+        if not _is_non_negative_number(payload.get("amount")) or \
+                not 0 < Decimal(str(payload.get("amount"))) < Decimal("100000000"):
+            return "amount must be more than zero."
+        if not _is_iso_date(payload.get("date")):
+            return "The date must look like 2026-01-31."
     if kind == "checklist":
         year, done = payload.get("year"), payload.get("done")
         if not isinstance(year, int) or not YEAR_MIN <= year <= YEAR_MAX \

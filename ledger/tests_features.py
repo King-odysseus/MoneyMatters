@@ -3,11 +3,16 @@
 "Today" is pinned so month arithmetic gives the same answers on any day.
 """
 import json
+import shutil
+import tempfile
+from pathlib import Path
 from datetime import date
 from decimal import Decimal
 from unittest import mock
 
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -849,3 +854,237 @@ class AccountListTests(Base):
             self.post("/api/features/account/", {"payload": payload})
         rows = self.client.get("/api/account-balances/").json()
         self.assertEqual([(r["name"], r["joint"]) for r in rows], [("Joint", True), ("Card", False)])
+
+
+class ImportMatchTests(Base):
+    """Today is 15 June 2026. A statement line that pays a bill ticks it off
+    instead of adding a second entry; one that is regular pay marks it received."""
+
+    CSV = ("Date,Description,Amount\n"
+           "2026-06-01,LANDLORD LTD 0042,-800.00\n"
+           "2026-06-03,Netflix.com,-10.99\n"
+           "2026-06-25,ACME PAYROLL,2950.00\n"
+           "2026-06-04,Corner shop,-12.00\n")
+
+    def setUp(self):
+        super().setUp()
+        self.rent = self.bill(name="Rent", amount=Decimal("800"), due_day=1)
+        self.tv = self.bill(name="Netflix", amount=Decimal("10.99"), due_day=20)
+        self.pay = RecurringIncome.objects.create(
+            household=self.household, name="Acme salary", amount=Decimal("3000"),
+            due_day=25, start_date=date(2026, 1, 1))
+
+    def preview(self):
+        response = self.client.post("/api/import/preview/", {
+            "file": SimpleUploadedFile("bank.csv", self.CSV.encode())}, format="multipart")
+        self.assertEqual(response.status_code, 200)
+        return response.json()["rows"]
+
+    def test_preview_matches_by_date_or_name_and_amount(self):
+        matches = [row["match"] for row in self.preview()]
+        self.assertEqual(matches, [
+            {"type": "bill", "id": self.rent.id, "name": "Rent", "month": "2026-06"},
+            {"type": "bill", "id": self.tv.id, "name": "Netflix", "month": "2026-06"},
+            {"type": "income", "id": self.pay.id, "name": "Acme salary", "month": "2026-06"},
+            None,
+        ])
+
+    def test_no_match_when_amount_differs_or_already_paid(self):
+        self.rent.amount = Decimal("850")
+        self.rent.save()
+        self.tv.paid_months = ["2026-06"]
+        self.tv.save()
+        matches = [row["match"] for row in self.preview()]
+        self.assertEqual(matches[:2], [None, None])
+
+    def test_saving_ticks_off_and_undo_puts_it_back(self):
+        rows = self.preview()
+        done = self.post("/api/import/commit/", {"rows": rows}).json()
+        self.assertEqual((done["created"], done["bills_paid"], done["income_received"]), (1, 2, 1))
+        self.rent.refresh_from_db()
+        self.assertEqual(self.rent.paid_months, ["2026-06"])
+        # Only the shop and the pay are entries; the bills already count as spending.
+        self.assertEqual(sorted(Transaction.objects.values_list("name", flat=True)),
+                         ["Acme salary", "Corner shop"])
+        pay = Transaction.objects.get(name="Acme salary")
+        self.assertEqual((pay.income_source_id, pay.income_month, pay.amount),
+                         (self.pay.id, "2026-06", Decimal("2950.00")))
+        # The same lines cannot tick the same months off twice.
+        again = self.post("/api/import/commit/", {"rows": rows})
+        self.assertEqual(again.status_code, 400)
+
+        batches = self.client.get("/api/import/batches/").json()
+        self.assertEqual([(b["count"], b["bills"]) for b in batches], [(2, 2)])
+        self.assertEqual(self.client.delete(f"/api/import/batches/{done['batch']}/").status_code, 204)
+        self.rent.refresh_from_db()
+        self.assertEqual((self.rent.paid_months, self.rent.paid_by_import), ([], {}))
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_an_import_of_only_bills_can_be_undone(self):
+        rows = [row for row in self.preview() if row["match"] and row["match"]["type"] == "bill"]
+        done = self.post("/api/import/commit/", {"rows": rows}).json()
+        self.assertEqual(self.client.get("/api/import/batches/").json()[0]["bills"], 2)
+        self.assertEqual(self.client.delete(f"/api/import/batches/{done['batch']}/").status_code, 204)
+        self.tv.refresh_from_db()
+        self.assertEqual(self.tv.paid_months, [])
+
+    def test_marking_by_hand_is_kept_when_the_import_is_undone(self):
+        rows = self.preview()[:1]
+        done = self.post("/api/import/commit/", {"rows": rows}).json()
+        # Un-mark and mark again by hand: the month now belongs to the person.
+        for _ in range(2):
+            self.post(f"/api/recurring-expenses/{self.rent.id}/paid/", {"year": 2026, "month": 6})
+        self.assertEqual(self.client.delete(f"/api/import/batches/{done['batch']}/").status_code, 404)
+        self.rent.refresh_from_db()
+        self.assertEqual(self.rent.paid_months, ["2026-06"])
+
+    def test_a_forged_match_is_refused(self):
+        other, _hh, _p = make_household(username="other")
+        foreign = RecurringExpense.objects.create(
+            household=_hh, name="Rent", category="Housing", amount=Decimal("800"),
+            start_date=date(2026, 1, 1))
+        row = {**self.preview()[0], "match": {"type": "bill", "id": foreign.id, "month": "2026-06"}}
+        self.assertEqual(self.post("/api/import/commit/", {"rows": [row]}).status_code, 400)
+        row["match"] = {"type": "income", "id": self.rent.id}
+        self.assertEqual(self.post("/api/import/commit/", {"rows": [row]}).status_code, 400)
+        self.assertFalse(Transaction.objects.exists())
+
+
+class BudgetAlertTests(Base):
+    def test_nearly_used_and_over_budgets_show_in_reminders(self):
+        Budget.objects.create(household=self.household, category="Food", amount=Decimal("100"))
+        Budget.objects.create(household=self.household, category="Fun", amount=Decimal("100"))
+        Budget.objects.create(household=self.household, category="Housing", amount=Decimal("1000"))
+        self.tx(category="Food", amount=Decimal("85"))
+        self.tx(category="Fun", amount=Decimal("79"))
+        self.tx(category="Housing", amount=Decimal("700"), date=date(2026, 5, 2))  # last month
+        self.bill(amount=Decimal("1001"), start_date=date(2026, 6, 1))  # Housing, this month
+
+        rows = [r for r in self.client.get("/api/dashboard/").json()["reminders"]
+                if r["type"] == "budget"]
+
+        self.assertEqual([(r["title"], r["status"], r["amount"], r["limit"]) for r in rows], [
+            ("Food budget", "near", "85.00", "100.00"),
+            ("Housing budget", "over", "1001.00", "1000.00"),
+        ])
+        self.assertEqual(rows[0]["link"], "/budgets")
+
+
+class HomePaydayTests(Base):
+    def test_home_carries_the_payday_figures(self):
+        self.assertIsNone(self.client.get("/api/dashboard/").json()["payday"])
+        RecurringIncome.objects.create(household=self.household, name="Salary",
+                                       amount=Decimal("3000"), due_day=25,
+                                       start_date=date(2026, 1, 1))
+        self.tx(kind="INCOME", category="Salary", amount=Decimal("1000"))
+        self.assertEqual(self.client.get("/api/dashboard/").json()["payday"], {
+            "payday": "2026-06-25", "days": 10, "left": "1000.00", "per_day": "100.00"})
+
+
+class SharedCostTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.me = self.profile
+        partner, _hh, self.partner = make_household(username="partner")
+        self.partner.household = self.household
+        self.partner.save()
+
+    def shared(self):
+        response = self.client.get("/api/shared/")
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def spend(self, amount, paid_by, **extra):
+        response = self.post("/api/transactions/", {
+            "date": TODAY.isoformat(), "kind": "EXPENSE", "category": "Food",
+            "amount": str(amount), "currency": "GBP", "paid_by": paid_by, **extra})
+        return response
+
+    def test_costs_are_split_and_the_smaller_payer_owes_the_difference(self):
+        self.assertEqual(self.spend(100, self.me.id).status_code, 201)
+        self.assertEqual(self.spend(40, self.partner.id).status_code, 201)
+        self.spend(999, None)  # an ordinary entry is not shared
+
+        data = self.shared()
+
+        self.assertEqual([(m["id"], m["paid"], m["share"], m["net"]) for m in data["members"]], [
+            (self.me.id, "100.00", "70.00", "30.00"),
+            (self.partner.id, "40.00", "70.00", "-30.00"),
+        ])
+        self.assertEqual(data["suggestions"], [{
+            "from": self.partner.id, "to": self.me.id, "amount": "30.00",
+            "from_name": self.partner.display_name, "to_name": self.me.display_name}])
+        self.assertEqual(len(data["costs"]), 2)
+
+    def test_settling_up_brings_both_to_zero(self):
+        self.spend(100, self.me.id)
+        response = self.post("/api/features/settlement/", {"payload": {
+            "from": self.partner.id, "to": self.me.id, "amount": 50, "date": "2026-06-15"}})
+        self.assertEqual(response.status_code, 201, response.data)
+        data = self.shared()
+        self.assertEqual([m["net"] for m in data["members"]], ["0.00", "0.00"])
+        self.assertEqual(data["suggestions"], [])
+        self.assertEqual(data["settlements"][0]["from_name"], self.partner.display_name)
+
+    def test_strangers_and_bad_settlements_do_not_count(self):
+        _stranger, _hh, outsider = make_household(username="outsider")
+        self.assertEqual(self.spend(10, outsider.id).status_code, 400)
+        self.assertEqual(self.post("/api/transactions/", {
+            "date": TODAY.isoformat(), "kind": "INCOME", "category": "Salary", "amount": "5",
+            "currency": "GBP", "paid_by": self.me.id}).status_code, 400)
+        for payload in ({"from": self.me.id, "to": self.me.id, "amount": 5, "date": "2026-06-15"},
+                        {"from": self.me.id, "to": self.partner.id, "amount": 0, "date": "2026-06-15"},
+                        {"from": self.me.id, "to": self.partner.id, "amount": 5, "date": "soon"}):
+            self.assertEqual(self.post("/api/features/settlement/", {"payload": payload}).status_code, 400)
+        # Saved, but naming someone outside the household, so it is ignored.
+        self.post("/api/features/settlement/", {"payload": {
+            "from": outsider.id, "to": self.me.id, "amount": 500, "date": "2026-06-15"}})
+        self.assertEqual([m["net"] for m in self.shared()["members"]], ["0.00", "0.00"])
+
+
+@override_settings(MEDIA_ROOT=Path(tempfile.mkdtemp()))
+class ReceiptTests(Base):
+    PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(shutil.rmtree, settings.MEDIA_ROOT, True)
+        self.entry = self.tx(amount=Decimal("12"))
+        self.url = f"/api/transactions/{self.entry.id}/receipt/"
+
+    def upload(self, data, name="receipt.png"):
+        return self.client.post(self.url, {"file": SimpleUploadedFile(name, data)},
+                                format="multipart")
+
+    def test_add_view_replace_and_remove(self):
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.assertEqual(self.upload(self.PNG).status_code, 201)
+        self.assertTrue(self.client.get(f"/api/transactions/{self.entry.id}/").json()["has_receipt"])
+        shown = self.client.get(self.url)
+        self.assertEqual(shown["Content-Type"], "image/png")
+        self.assertEqual(b"".join(shown.streaming_content), self.PNG)
+        first = Path(settings.MEDIA_ROOT, Transaction.objects.get().receipt.name)
+        self.assertEqual(self.upload(b"%PDF-1.7 rest", "r.pdf").status_code, 201)
+        self.assertFalse(first.exists())
+        self.assertEqual(self.client.delete(self.url).status_code, 204)
+        self.assertEqual(list(Path(settings.MEDIA_ROOT).rglob("*.*")), [])
+
+    def test_only_real_pictures_and_pdfs(self):
+        self.assertEqual(self.upload(b"<html><script>alert(1)</script>", "x.png").status_code, 400)
+        self.assertEqual(self.upload(b"\x89PNG" + b"0" * (5 * 1024 * 1024)).status_code, 400)
+
+    def test_deleting_the_entry_deletes_the_file(self):
+        self.upload(self.PNG)
+        path = Path(settings.MEDIA_ROOT, Transaction.objects.get().receipt.name)
+        self.assertTrue(path.exists())
+        self.assertEqual(self.client.delete(f"/api/transactions/{self.entry.id}/").status_code, 204)
+        self.assertFalse(path.exists())
+
+    def test_other_households_and_viewers_cannot(self):
+        self.upload(self.PNG)
+        self.as_stranger()
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.assertEqual(self.upload(self.PNG).status_code, 404)
+        self.as_viewer()
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        self.assertEqual(self.client.delete(self.url).status_code, 403)
