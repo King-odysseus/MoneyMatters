@@ -141,6 +141,7 @@ export function Assistant() {
   const [sendError, setSendError] = useState("");
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
+  const [showModel, setShowModel] = useState(false);
   // A long reply, or forms to check, must not be left below the fold.
   const chat = useRef(null);
   useEffect(() => {
@@ -169,11 +170,15 @@ export function Assistant() {
     try {
       await del("/api/assistant/ask/");
       proposals.clear();
+      setShowModel(false);
       history.setData([]);
     } catch (e) {
       setSendError(e.message);
     }
   }
+
+  // The starting aids make way for the conversation once there is one.
+  const fresh = history.data?.length === 0 && !sending;
 
   const messages = [
     { from: "assistant", text: "Ask me about your spending, income, bills, budgets, pots, mortgage or net worth." },
@@ -187,14 +192,21 @@ export function Assistant() {
     <>
       <PageHead title="Assistant" sub="Ask about your money in plain words, or ask for help filling something in." />
       <ErrorNote message={history.error || ai.error} />
-      {ai.data && isAdmin && <AiModel current={ai.data} onChange={ai.setData} />}
+      {ai.data && isAdmin && (fresh || showModel) && <AiModel current={ai.data} onChange={ai.setData} />}
 
       <Card shadow="md" radius="lg">
         <SectionTitle hint={ai.data?.enabled
           ? `Answers come from ${ai.data.model}${ai.data.at_home ? "" : `; your figures are sent to ${ai.data.host}`}. Nothing changes until you press Save.`
           : "It only reads your figures. Connect an AI model to have it fill in changes for you."}
-          action={canWrite && history.data?.length > 0 && (
-            <Button size="sm" variant="light" color="danger" radius="full" onPress={clear}>Clear chat</Button>
+          action={history.data?.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {/* Chats are kept, so the model settings must stay reachable. */}
+              {isAdmin && ai.data && (
+                <Button size="sm" variant="light" radius="full" aria-expanded={showModel}
+                  onPress={() => setShowModel((open) => !open)}>AI model</Button>
+              )}
+              {canWrite && <Button size="sm" variant="light" color="danger" radius="full" onPress={clear}>Clear chat</Button>}
+            </div>
           )}>MoneyMatters assistant</SectionTitle>
         <CardBody className="gap-4 px-5 pb-5">
           <div ref={chat} className="flex max-h-[34rem] min-h-64 flex-col gap-3 overflow-y-auto rounded-2xl bg-default-50 p-4">
@@ -214,11 +226,11 @@ export function Assistant() {
             {!history.data && !history.error && <p className="text-sm text-default-500">Loading earlier questions...</p>}
             {sending && <p className="text-sm text-default-500">Thinking...</p>}
           </div>
-          {canWrite && (
+          {canWrite && fresh && (
             <div className="flex flex-wrap gap-2">
               {[...(ai.data?.enabled ? TASKS : []), ...SUGGESTIONS].map((s) => (
                 <Button key={s} size="sm" variant="flat" color="primary" radius="full"
-                  isDisabled={sending || !history.data} onPress={() => send(s)}>
+                  onPress={() => send(s)}>
                   {s}
                 </Button>
               ))}

@@ -11,6 +11,7 @@ import CheckUp from "./pages/CheckUp";
 import Settings, { HouseholdAdminPanels } from "./pages/Settings";
 import SignUp from "./pages/SignUp";
 import { ProposedChange } from "./pages/features/ProposedChange";
+import { Assistant } from "./pages/features/Assistant";
 import ForgotPassword from "./pages/ForgotPassword";
 import SectionTabs from "./components/SectionTabs";
 import BackLinks, { rememberReturn } from "./components/BackLinks";
@@ -369,5 +370,29 @@ describe("A change the assistant suggests", () => {
     await press("Skip");
     expect(server.writes).toEqual([]);
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  });
+});
+
+describe("Assistant", () => {
+  const PILL = "What bills are due?";
+  const withHistory = (turns) => {
+    server.reads["/api/assistant/settings/"] = { enabled: false };
+    server.reads["/api/features/assistant/"] = turns;
+    show(<Assistant />);
+  };
+
+  it("offers the model settings and quick questions before a chat", async () => {
+    withHistory([]);
+    await screen.findByRole("button", { name: PILL });
+    await screen.findByRole("button", { name: "Connect an AI model" });
+  });
+
+  it("clears them away once there is a chat, keeping the settings reachable", async () => {
+    withHistory([{ id: 1, payload: { question: "Hello", answer: "Hi" } }]);
+    await screen.findByText("Hi");
+    expect(screen.queryByRole("button", { name: PILL })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Connect an AI model" })).toBeNull();
+    await press("AI model");
+    await screen.findByRole("button", { name: "Connect an AI model" });
   });
 });

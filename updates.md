@@ -1,5 +1,10 @@
 # Updates
 
+## 2027-01-01 - Assistant screen clears its starting aids during a chat (Windows)
+
+- Changed: the quick-question buttons and the AI model card show only before a chat starts. Admins get an AI model button beside Clear chat to reopen the card.
+- Other OS: no migrations, no new packages. Run `npm test` and `npm run build` in frontend. Rebuild the desktop app.
+
 ## 2027-01-01 - The assistant can fill in changes for you to check (Windows)
 
 - Added: with an AI model connected, the Assistant can suggest adding, changing or deleting entries, bills, regular income, budgets, pots and accounts (ledger/assistant_actions.py). Each suggestion is an editable form; nothing is saved until Save or Delete is pressed, through the usual endpoints.
