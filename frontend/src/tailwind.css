@@ -140,7 +140,9 @@ body.mm-v2 .mm-auth {
 /* Elevation and shape for the preview: white surfaces on a soft grey page,
    layered shadows so cards visibly lift, rounder corners, pill buttons. */
 body.mm-v2 {
-  --heroui-background: 220 20% 91%;
+  --heroui-background: 222 20% 88%;
+  /* Dims the page behind pop-ups; the app token is near white and washed it out. */
+  --heroui-overlay: 220 40% 8%;
   --heroui-content1: 0 0% 100%;
   --heroui-radius-small: 10px;
   --heroui-radius-medium: 14px;
@@ -156,8 +158,6 @@ body.mm-v2 {
   --heroui-box-shadow-medium: 0 2px 4px rgba(0, 0, 0, 0.45), 0 10px 24px -4px rgba(0, 0, 0, 0.55);
   --heroui-box-shadow-large: 0 4px 8px rgba(0, 0, 0, 0.5), 0 24px 48px -8px rgba(0, 0, 0, 0.65);
 }
-/* Table wrappers and the sidebar sit on white too, with the same lift. */
-body.mm-v2 [data-slot="wrapper"] { background: hsl(var(--heroui-content1)); }
 
 /* Solid coloured fills (success, danger, secondary, warning) always carry white
    text in light mode. In dark mode those fills are pale, so the text goes dark. */
@@ -216,16 +216,17 @@ body.mm-v2 :is(.mm-scroll, .schedule-scroll, .table-scroll, .overflow-x-auto, [d
 }
 
 /* ---------- Glassmorphism for the preview ----------
-   A soft pastel gradient page with frosted, translucent surfaces: blur, a
-   bright hairline edge and a gentle shadow. Only the colour is made
+   A muted gradient page with frosted, translucent surfaces: blur, a soft
+   hairline edge and a gentle shadow. Light mode is deliberately dim: strong
+   tints, white glass and boosted saturation glared. Only the colour is made
    translucent (not the background shorthand) so gradient fills such as the
    headline card keep their image. */
 body.mm-v2 {
-  background-color: #e9eefb;
+  background-color: #dadee7;
   background-image:
-    radial-gradient(60rem 40rem at 8% -10%, rgba(96, 165, 250, 0.6), transparent 60%),
-    radial-gradient(50rem 36rem at 95% 0%, rgba(167, 139, 250, 0.5), transparent 60%),
-    radial-gradient(48rem 34rem at 70% 105%, rgba(45, 212, 191, 0.45), transparent 60%);
+    radial-gradient(60rem 40rem at 8% -10%, rgba(96, 165, 250, 0.2), transparent 60%),
+    radial-gradient(50rem 36rem at 95% 0%, rgba(167, 139, 250, 0.16), transparent 60%),
+    radial-gradient(48rem 34rem at 70% 105%, rgba(45, 212, 191, 0.14), transparent 60%);
   background-attachment: fixed;
 }
 [data-theme="dark"] body.mm-v2 {
@@ -236,30 +237,31 @@ body.mm-v2 {
     radial-gradient(48rem 34rem at 70% 105%, rgba(20, 184, 166, 0.18), transparent 60%);
 }
 body.mm-v2 .bg-content1,
-body.mm-v2 .mm-glass,
-body.mm-v2 [data-slot="wrapper"] {
-  background-color: rgba(255, 255, 255, 0.36);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.75);
+body.mm-v2 .mm-glass {
+  background-color: rgba(244, 246, 250, 0.72);
+  -webkit-backdrop-filter: blur(24px) saturate(115%);
+  backdrop-filter: blur(24px) saturate(115%);
+  border: 1px solid rgba(255, 255, 255, 0.55);
 }
-body.mm-v2 .mm-glass { background-color: rgba(255, 255, 255, 0.32); }
+body.mm-v2 .mm-glass { background-color: rgba(244, 246, 250, 0.6); }
 body.mm-v2 .mm-glass-soft {
-  background-color: rgba(255, 255, 255, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.8);
+  background-color: rgba(244, 246, 250, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.6);
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 6px 16px -6px rgba(16, 24, 40, 0.12);
 }
 [data-theme="dark"] body.mm-v2 .bg-content1,
-[data-theme="dark"] body.mm-v2 .mm-glass,
-[data-theme="dark"] body.mm-v2 [data-slot="wrapper"] {
+[data-theme="dark"] body.mm-v2 .mm-glass {
   background-color: rgba(28, 31, 42, 0.38);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.09);
 }
 [data-theme="dark"] body.mm-v2 .mm-glass-soft {
   background-color: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
-/* Table cells and inner controls stay see-through so only the outer panel is frosted. */
-body.mm-v2 [data-slot="wrapper"] [data-slot="base"] { background-color: transparent; backdrop-filter: none; border: 0; }
-body.mm-v2 [data-slot="inputWrapper"] { background-color: rgba(255, 255, 255, 0.5); }
+/* Never frost by data-slot="wrapper": pop-ups and switches use that slot too,
+   so it laid a white sheet over the whole screen behind every pop-up. Table
+   panels already carry .bg-content1. */
+body.mm-v2 [data-slot="inputWrapper"] { background-color: rgba(100, 116, 139, 0.12); }
 [data-theme="dark"] body.mm-v2 [data-slot="inputWrapper"] { background-color: rgba(255, 255, 255, 0.07); }
