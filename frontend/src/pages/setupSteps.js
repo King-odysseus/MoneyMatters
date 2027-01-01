@@ -60,7 +60,7 @@ export const STAGES = [
     {
       key: "import", title: "Import a bank statement", link: "/data",
       about: "Bring in a statement instead of typing every line.",
-      how: ["Choose a CSV, OFX or QIF file from your bank, or copy the lines from a PDF statement and paste them.", "Check the matches: lines that pay a bill are ticked off, not counted twice.", "An import can be undone."],
+      how: ["Choose a PDF, CSV, OFX or QIF statement from your bank, or paste its lines.", "Check the matches: lines that pay a bill are ticked off, not counted twice.", "An import can be undone."],
     },
     {
       key: "entries", title: "Entries and shared costs", link: "/transactions", count: entryCount,

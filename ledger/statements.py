@@ -1,14 +1,21 @@
 """Reads bank statements in the shapes banks actually give: CSV files with any
-column names, OFX and QIF files, and text copied out of a PDF statement.
+column names, OFX and QIF files, PDF statements, and text copied out of one.
 
 Every reader returns the same lines: {line, raw_date, date, name, category,
 amount, kind, error}, with amount a positive Decimal and kind INCOME or EXPENSE.
 """
 import csv
 import io
+import logging
 import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
+
+from pypdf import PdfReader
+
+logger = logging.getLogger(__name__)
+# Far more than a year of statements; stops a huge document tying up the app.
+MAX_PDF_PAGES = 60
 
 MAX_AMOUNT = Decimal("100000000")
 FIELDS = ("date", "name", "amount", "money_in", "money_out", "category")
@@ -261,7 +268,35 @@ def read_qif(text, order="auto"):
     return lines
 
 
-# Text copied from a PDF ----------------------------------------------------
+# PDF -----------------------------------------------------------------------
+
+def pdf_text(raw):
+    """The words in a PDF, with each row of a table kept on one line."""
+    try:
+        reader = PdfReader(io.BytesIO(raw))
+        # Some banks encrypt with an empty password, which opens for anyone.
+        locked = reader.is_encrypted and not reader.decrypt("")
+        pages = [] if locked else reader.pages
+        if len(pages) > MAX_PDF_PAGES:
+            raise StatementError(f"That PDF has more than {MAX_PDF_PAGES} pages.")
+        text = "\n".join(page.extract_text(extraction_mode="layout") or "" for page in pages)
+    except StatementError:
+        raise
+    except Exception:
+        # A damaged file can fail anywhere inside the reader, in many ways.
+        logger.warning("A PDF statement could not be read", exc_info=True)
+        raise StatementError("That PDF could not be read. Copy the transaction lines from "
+                             "it and use Paste statement text.")
+    if locked:
+        raise StatementError("That PDF is protected with a password. Open it, copy the "
+                             "transaction lines and use Paste statement text.")
+    if not text.strip():
+        raise StatementError("That PDF holds pictures of pages, not text, so it cannot be "
+                             "read. Download a CSV or OFX file from your bank instead.")
+    return text
+
+
+# Lines from a PDF statement ------------------------------------------------
 
 _DATE = (r"(?:\d{4}-\d{2}-\d{2}|\d{1,2}[-/.]\d{1,2}(?:[-/.](?:\d{4}|\d{2}))?"
          r"|\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:[- ](?:\d{4}|\d{2})\b)?)")
@@ -272,6 +307,7 @@ _START = re.compile(rf"^\s*({_DATE})\s+(?:({_DATE})\s+)?", re.I)
 _TAIL = re.compile(rf"(?:\s+{_MONEY}){{1,3}}\s*$", re.I)
 _ONE = re.compile(_MONEY, re.I)
 _BROUGHT = re.compile(r"(opening|brought forward|previous) ?balance|balance (brought|b/f)", re.I)
+_CARRIED = re.compile(r"(closing|carried forward) ?balance|balance (carried|c/f)", re.I)
 _MONEY_IN_WORDS = re.compile(
     r"\b(salary|wages|deposit|refund|interest|transfer from|received|credit interest|paye)\b", re.I)
 
@@ -288,18 +324,24 @@ def read_text(text, today):
             found = _ONE.findall(row)
             opening = parse_amount(found[-1]) if found else opening
             continue
-        if not tail:
+        # A closing balance is not a purchase, even with a date beside it.
+        if not tail or _CARRIED.search(row):
             continue
-        if not start or tail.start() < start.end() - 1:
+        amounts = [m.strip() for m in _ONE.findall(tail.group())]
+        if start and tail.start() >= start.end() - 1:
+            day, name_from = start.group(1), start.end()
+        elif rows and _follows(rows[-1]["balance"], amounts):
+            # Many banks print the date only on the first line of each day.
+            day, name_from = rows[-1]["date"], 0
+        else:
             skipped += 1
             continue
-        name = row[start.end():tail.start()].strip(" -\t")
-        amounts = [m.strip() for m in _ONE.findall(tail.group())]
+        name = " ".join(row[name_from:tail.start()].split()).strip(" -")
         if len(amounts) == 1:
             main, balance = amounts[0], None
         else:
             main, balance = amounts[-2], parse_amount(amounts[-1])
-        rows.append({"number": number, "date": start.group(1), "name": name,
+        rows.append({"number": number, "date": day, "name": name,
                      "text": main, "value": parse_amount(main), "balance": balance})
     if not rows:
         raise StatementError(
@@ -318,6 +360,15 @@ def read_text(text, today):
         kind = _direction(rows, index, opening)
         lines.append(_line(row["number"], row["date"], day, row["name"], "", value, kind))
     return lines, skipped
+
+
+def _follows(previous, amounts):
+    """True when an undated line's running balance carries on from the line
+    above, which proves it is a transaction and not a total."""
+    if previous is None or len(amounts) < 2:
+        return False
+    value, balance = parse_amount(amounts[-2]), parse_amount(amounts[-1])
+    return value is not None and balance is not None and abs(balance - previous) == abs(value)
 
 
 def _direction(rows, index, opening):

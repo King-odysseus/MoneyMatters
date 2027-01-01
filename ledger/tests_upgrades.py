@@ -1,8 +1,10 @@
 """Automatic bills, statement formats, splitting, forecast, summary and reminders."""
 from datetime import date
 from decimal import Decimal
+from io import BytesIO
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from pypdf import PdfWriter
 
 from .autopay import apply_auto_payments
 from .models import FeatureRecord, RecurringExpense, Transaction
@@ -55,11 +57,6 @@ class StatementTests(Base):
         row = self.preview("s.qif", qif).json()["rows"][0]
         self.assertEqual((row["date"], row["amount"]), ("2026-06-01", "4.00"))
 
-    def test_pdf_file_is_refused_with_advice(self):
-        response = self.preview("s.pdf", "%PDF-1.7 ...")
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("Paste statement text", response.content.decode())
-
     def test_pasted_statement_uses_the_running_balance(self):
         text = ("Opening balance 100.00\n"
                 "01 Jun Coffee 4.00 96.00\n"
@@ -73,6 +70,75 @@ class StatementTests(Base):
     def test_pasted_text_through_the_api(self):
         data = self.post("/api/import/preview/", {"text": "01/06/2026 Coffee 4.00"}).json()
         self.assertEqual(data["rows"][0]["name"], "Coffee")
+
+
+def pdf_with(rows):
+    """A one-page PDF with each row's words placed in columns, as banks do."""
+    words = "".join(f"1 0 0 1 {x} {700 - 14 * n} Tm ({word}) Tj "
+                    for n, row in enumerate(rows) for x, word in zip((40, 110, 330, 420), row)
+                    if word)
+    stream = f"BT /F1 9 Tf {words}ET".encode()
+    objects = [
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R"
+        b"/Resources<</Font<</F1 5 0 R>>>>>>",
+        b"<</Length %d>>stream\n%s\nendstream" % (len(stream), stream),
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    ]
+    out, offsets = b"%PDF-1.4\n", []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj %s endobj\n" % (number, body)
+    table = b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    return out + (b"xref\n0 6\n0000000000 65535 f \n%strailer<</Size 6/Root 1 0 R>>\n"
+                  b"startxref\n%d\n%%%%EOF" % (table, len(out)))
+
+
+class PdfStatementTests(Base):
+    def preview(self, content):
+        upload = SimpleUploadedFile("statement.pdf", content, content_type="application/pdf")
+        return self.client.post("/api/import/preview/", {"file": upload})
+
+    def refusal(self, writer):
+        out = BytesIO()
+        writer.write(out)
+        response = self.preview(out.getvalue())
+        self.assertEqual(response.status_code, 400)
+        return response.content.decode()
+
+    def test_rows_are_read_from_the_table(self):
+        data = self.preview(pdf_with([
+            ("Date", "Details", "Amount", "Balance"),
+            ("", "Opening balance", "", "1,000.00"),
+            ("01 Jun 2026", "Coffee House", "4.00", "996.00"),
+            ("", "Corner Shop", "6.00", "990.00"),
+            ("02 Jun 2026", "Acme Ltd", "1,500.00", "2,490.00"),
+            ("", "Total charges", "2.00", ""),
+            ("30 Jun 2026", "Closing balance", "", "2,490.00"),
+        ])).json()
+        self.assertEqual(
+            [(r["date"], r["name"], r["amount"], r["kind"]) for r in data["rows"]],
+            [("2026-06-01", "Coffee House", "4.00", "EXPENSE"),
+             ("2026-06-01", "Corner Shop", "6.00", "EXPENSE"),
+             ("2026-06-02", "Acme Ltd", "1500.00", "INCOME")])
+        self.assertEqual(data["skipped"], 1)
+
+    def test_a_scan_has_no_text_to_read(self):
+        writer = PdfWriter()
+        writer.add_blank_page(width=595, height=842)
+        self.assertIn("pictures of pages", self.refusal(writer))
+
+    def test_a_password_protected_file_says_so(self):
+        writer = PdfWriter()
+        writer.add_blank_page(width=595, height=842)
+        writer.encrypt("secret", algorithm="RC4-128")
+        self.assertIn("password", self.refusal(writer))
+
+    def test_a_damaged_file_is_refused_politely(self):
+        response = self.preview(b"%PDF-1.7 not really")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Paste statement text", response.content.decode())
 
 
 class SplitTests(Base):

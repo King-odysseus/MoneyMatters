@@ -26,10 +26,11 @@ from .models import (FeatureRecord, RecurringExpense, RecurringIncome, Transacti
 from .permissions import IsHouseholdMember
 from .statements import (StatementError, clean_mapping, csv_table, decode, guess_mapping, layout_key,
                          mapping_complete, parse_amount as _parse_amount, parse_date,
-                         read_csv, read_ofx, read_qif, read_text)
+                         read_csv, read_ofx, read_qif, pdf_text, read_text)
 from .years import closed_years, ensure_open, fiscal_months, is_closed
 
 MAX_BYTES = 2 * 1024 * 1024
+MAX_PDF_BYTES = 10 * 1024 * 1024
 MAX_ROWS = 2000
 ZERO_AMOUNT = Decimal(0)
 MAX_AMOUNT = Decimal("100000000")
@@ -254,12 +255,16 @@ def _read_upload(request, household):
         return lines, {"skipped": skipped}
     if upload is None:
         raise StatementError("Choose a statement file, or paste its text.")
-    if upload.size > MAX_BYTES:
-        raise StatementError("That file is larger than 2 MB.")
+    # A PDF carries fonts and logos, so it is allowed to be larger.
+    is_pdf = upload.read(5) == b"%PDF-"
+    upload.seek(0)
+    limit = MAX_PDF_BYTES if is_pdf else MAX_BYTES
+    if upload.size > limit:
+        raise StatementError(f"That file is larger than {limit // (1024 * 1024)} MB.")
     raw = upload.read()
-    if raw[:5] == b"%PDF-":
-        raise StatementError("PDF files cannot be read directly yet. Open the PDF, copy the "
-                             "transaction lines and use Paste statement text.")
+    if is_pdf:
+        lines, skipped = read_text(pdf_text(raw), today)
+        return lines, {"skipped": skipped}
     text = decode(raw)
     name = (upload.name or "").lower()
     if name.endswith((".ofx", ".qfx")) or "<STMTTRN>" in text[:20000].upper():

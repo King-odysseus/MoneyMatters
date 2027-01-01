@@ -1,5 +1,13 @@
 # Updates
 
+## 2027-01-01 - Upload PDF bank statements (Windows)
+
+- Added: Import reads PDF statements (up to 10 MB, 60 pages) with the new package pypdf 7.4.2. Scans and password-protected files are refused with advice.
+- Changed: an undated line is kept when the running balance proves it, and closing balance lines are left out (PDF and pasted text).
+- This replaces the note below that PDF files are not read.
+- Other OS: run `pip install -r requirements.txt` before starting the app, then `python manage.py test accounts ledger`. Rebuild the desktop app.
+- Windows: 220 back end and 19 screen tests pass; a browser-made statement PDF was read in the app on a throwaway database. No real bank's PDF has been tried.
+
 ## 2027-01-01 - Audit fixes, PDF statement text, forecast, debts, renewals and more (Windows)
 
 - Added: statement import reads any CSV (choose the columns once per bank), OFX, QFX, QIF and text copied from a PDF statement. PDF files themselves are not read (that needs a new package).

@@ -12,6 +12,7 @@ import { AccountSelect, accountValue, useFeatureRecords } from "./features/share
 
 const YEARS_OFFERED = 8;
 const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
 const COLUMN_FIELDS = [
   ["date", "Date"], ["name", "Description"], ["amount", "Amount (minus for spending)"],
@@ -85,7 +86,8 @@ function ImportCard() {
   const [pasted, setPasted] = useState("");
   const [layout, setLayout] = useState(null);
   const [changing, setChanging] = useState(false);
-  const [skipped, setSkipped] = useState(0);
+  // Null unless the lines were read from a PDF or pasted text, which need checking.
+  const [skipped, setSkipped] = useState(null);
   const loadBatches = () => get("/api/import/batches/").then(setBatches).catch((e) => setError(e.message));
   useEffect(() => { loadBatches(); }, []);
 
@@ -110,7 +112,7 @@ function ImportCard() {
     setFileName("");
     setLayout(null);
     setChanging(false);
-    setSkipped(0);
+    setSkipped(null);
     if (inputRef.current) inputRef.current.value = "";
   }
 
@@ -123,7 +125,7 @@ function ImportCard() {
       const result = await api("/api/import/preview/", { method: "POST", body });
       setLayout(result.columns ? result : null);
       setChanging(false);
-      setSkipped(result.skipped || 0);
+      setSkipped(result.skipped ?? null);
       setRows(result.rows ?? null);
       // Likely duplicates start unticked so a second import does not double up.
       setChosen(new Set((result.rows ?? []).filter((r) => !r.error && !r.duplicate).map((r) => r.line)));
@@ -146,8 +148,9 @@ function ImportCard() {
     reset();
     setError("");
     setCreated(null);
-    if (file.size > MAX_BYTES) {
-      setError("That file is larger than 2 MB. Split it into smaller files and import them one at a time.");
+    const limit = file.name.toLowerCase().endsWith(".pdf") ? MAX_PDF_BYTES : MAX_BYTES;
+    if (file.size > limit) {
+      setError(`That file is larger than ${limit / (1024 * 1024)} MB. Split it into smaller files and import them one at a time.`);
       return;
     }
     setFileName(file.name);
@@ -198,9 +201,10 @@ function ImportCard() {
           <ul className="list-disc pl-5 text-default-500">
             <li>CSV files from any bank. If the column names are new, you say which is which, once.</li>
             <li>OFX, QFX and QIF files, which many banks offer beside CSV.</li>
-            <li>PDF statements: open the PDF, select the transaction lines, copy them and use Paste statement text.</li>
+            <li>PDF statements downloaded from your bank. Check the rows, as every bank lays them out differently. Scans and photos cannot be read.</li>
+            <li>If a PDF will not read, copy its transaction lines and use Paste statement text.</li>
             <li>A line without a category gets the one you last used for that payee, otherwise Other.</li>
-            <li>Up to 2,000 rows and 2 MB. Amounts are read in your household currency.</li>
+            <li>Up to 2,000 rows and 2 MB (10 MB for a PDF). Amounts are read in your household currency.</li>
           </ul>
         </div>
 
@@ -212,7 +216,7 @@ function ImportCard() {
           </p>
         )}
 
-        <input ref={inputRef} type="file" accept=".csv,.ofx,.qfx,.qif,text/csv" className="hidden" tabIndex={-1} aria-hidden="true"
+        <input ref={inputRef} type="file" accept=".csv,.ofx,.qfx,.qif,.pdf,text/csv,application/pdf" className="hidden" tabIndex={-1} aria-hidden="true"
           onChange={(e) => preview(e.target.files[0])} />
         <div className="flex flex-wrap items-center gap-3">
           <Button color="primary" radius="full" isDisabled={Boolean(busy)} onPress={() => inputRef.current?.click()}>
@@ -247,10 +251,10 @@ function ImportCard() {
             Something in the wrong column? Change columns
           </Button>
         )}
-        {skipped > 0 && (
+        {skipped !== null && (
           <p role="status" className="rounded-2xl bg-warning/10 px-4 py-3 text-sm">
-            {skipped} {skipped === 1 ? "line has" : "lines have"} an amount but no date, so {skipped === 1 ? "it was" : "they were"} left
-            out. Check the list against your statement, and check money in and money out are the right way round.
+            {skipped > 0 && `${skipped} ${skipped === 1 ? "line has" : "lines have"} an amount but no date, so ${skipped === 1 ? "it was" : "they were"} left out. `}
+            Check the list against your statement, and check money in and money out are the right way round.
           </p>
         )}
 
