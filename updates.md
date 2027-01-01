@@ -1,5 +1,18 @@
 # Updates
 
+## 2027-01-01 - Audit fixes, PDF statement text, forecast, debts, renewals and more (Windows)
+
+- Added: statement import reads any CSV (choose the columns once per bank), OFX, QFX, QIF and text copied from a PDF statement. PDF files themselves are not read (that needs a new package).
+- Added: bills can be paid automatically, and old unpaid bills can be cleared together ("I have already paid these").
+- Added: Forecast (/forecast), Debt payoff (/debts), Renewals (/renewals), Monthly summary (/summary, printable) and splitting a purchase across categories.
+- Added: sign-out after 30 minutes left alone (Settings, Profile), and an optional recovery code for Forgot password.
+- Added: desktop tray icon with "Keep running when closed" and "Start with Windows", and a bill pop-up while signed out.
+- Changed: backups keep 14 days plus the first copy of each of the last 12 months, and include receipt photos.
+- Changed: Home on a phone shows the essentials first. Reports compare part of a year with the same part of last year.
+- Fixed: "today" follows the computer's clock, slow All entries, Income and Calendar pages, and the overlapping Currency label on Income.
+- Other OS: copy db.sqlite3 first, run `python manage.py migrate` (accounts 0003, ledger 0017 to 0019), `python manage.py test accounts ledger`, then `npm test` and `npm run build` in frontend. No new packages. Rebuild the desktop app.
+- Windows: 217 back end and 19 screen tests pass and the build succeeds; new screens checked in a browser on a throwaway database. The tray menu and start with Windows were not tried in an installed build.
+
 ## 2026-12-30 - Shorter menu, setup guide and ways back (Windows)
 
 - Changed: the sidebar has 10 links; related pages are tabs inside them (components/nav.js, SectionTabs.jsx). All page addresses and hidden-page choices are unchanged.
