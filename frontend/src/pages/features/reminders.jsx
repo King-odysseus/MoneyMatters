@@ -30,6 +30,8 @@ export function RemindersCard({ reminders, onDone, onError, error }) {
   const visible = showAll ? sorted : sorted.slice(0, 5);
   const canWrite = useCanWrite();
   const lateBills = reminders.filter((r) => r.type === "bill" && r.status === "overdue").length;
+  // A lone reminder sits beside the heading instead of taking a block of its own.
+  const single = sorted.length === 1;
 
   async function clearLate() {
     if (!(await confirmDialog("Mark every bill that has already fallen due as paid? Account balances are not changed."))) return;
@@ -43,7 +45,7 @@ export function RemindersCard({ reminders, onDone, onError, error }) {
 
   return (
     <Card shadow="md" radius="lg" className="mb-4">
-      <CardBody className="gap-1 p-5">
+      <CardBody className={single ? "flex-row flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2.5" : "gap-1 px-5 py-4"}>
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-lg font-bold">Reminders</h2>
           {overdue > 0 && <Chip size="sm" color="danger">{overdue} overdue</Chip>}
@@ -64,8 +66,8 @@ export function RemindersCard({ reminders, onDone, onError, error }) {
           // A phone shows three before asking; there is less room than on a desktop.
           return (
             <div key={`${r.type}-${r.date}-${i}`}
-              className={`flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100 ${!showAll && i >= 3 ? "max-md:hidden" : ""}`}>
-              <AppLink to={r.link || "/calendar"} className="block min-w-32 flex-1 text-foreground no-underline">
+              className={`flex flex-wrap items-center gap-3 rounded-xl px-2 py-1 hover:bg-default-100 ${single ? "flex-1" : ""} ${!showAll && i >= 3 ? "max-md:hidden" : ""}`}>
+              <AppLink to={r.link || "/calendar"} className="flex min-w-32 flex-1 flex-wrap items-baseline gap-x-2 text-foreground no-underline">
                 <p className="text-sm font-semibold">{r.title}</p>
                 <p className="text-xs text-default-500">
                   {isBudget(r) ? `${currency(r.amount, r.currency)} of ${currency(r.limit, r.currency)} spent this month` : shortDate(r.date)}

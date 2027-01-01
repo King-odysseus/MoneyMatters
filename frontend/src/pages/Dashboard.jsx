@@ -142,9 +142,9 @@ export default function Dashboard() {
       {data.payday && (
         <Card shadow="md" radius="lg" className="mb-4">
           <CardBody className="flex-row flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
-            <div>
-              <p className="text-xs text-default-500">Left until payday</p>
-              <p className={`text-2xl font-bold tabular-nums ${Number(data.payday.left) < 0 ? "text-danger" : ""}`}>
+            <div className="flex items-baseline gap-2">
+              <p className="text-sm text-default-500">Left until payday</p>
+              <p className={`text-xl font-bold tabular-nums ${Number(data.payday.left) < 0 ? "text-danger" : ""}`}>
                 {signedMoney(data.payday.left)}
               </p>
             </div>
@@ -160,30 +160,33 @@ export default function Dashboard() {
 
       <RemindersCard reminders={reminders} onDone={refresh} onError={setPayError} error={payError} />
 
-      {data.imported_recently === false && canWrite && (
-        <Card shadow="md" radius="lg" className="mb-4">
-          <CardBody className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-2.5">
-            <p className="text-sm">No bank statement imported in the last month.</p>
-            <AppLink className="text-sm text-primary" to="/data">Import one now</AppLink>
-          </CardBody>
-        </Card>
-      )}
-      {backup && !backup.folder && (
-        <Card shadow="md" radius="lg" className="mb-4 bg-warning/10">
-          <CardBody className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-2.5">
-            <p className="text-sm">Your backups are only on this computer. Choose a second folder, such as a USB drive or cloud folder.</p>
-            <AppLink className="text-sm text-primary" to="/settings?tab=backup">Choose a folder</AppLink>
-          </CardBody>
-        </Card>
-      )}
-      {backup?.folder && !backup.connected && (
-        <Card shadow="md" radius="lg" className="mb-4 bg-warning/10">
-          <CardBody className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-2.5">
-            <p className="text-sm">Your second backup folder cannot be reached.</p>
-            <AppLink className="text-sm text-primary" to="/settings?tab=backup">Open backup settings</AppLink>
-          </CardBody>
-        </Card>
-      )}
+      {/* Short notices share a row when there is room. */}
+      <div className="mb-4 flex flex-wrap gap-4 empty:hidden">
+        {data.imported_recently === false && canWrite && (
+          <Card shadow="md" radius="lg" className="flex-1 basis-96">
+            <CardBody className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-2.5">
+              <p className="text-sm">No bank statement imported in the last month.</p>
+              <AppLink className="text-sm text-primary" to="/data">Import one now</AppLink>
+            </CardBody>
+          </Card>
+        )}
+        {backup && !backup.folder && (
+          <Card shadow="md" radius="lg" className="flex-1 basis-96 bg-warning/10">
+            <CardBody className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-2.5">
+              <p className="text-sm">Backups are only on this computer.</p>
+              <AppLink className="text-sm text-primary" to="/settings?tab=backup">Add a second folder</AppLink>
+            </CardBody>
+          </Card>
+        )}
+        {backup?.folder && !backup.connected && (
+          <Card shadow="md" radius="lg" className="flex-1 basis-96 bg-warning/10">
+            <CardBody className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-2.5">
+              <p className="text-sm">Your second backup folder cannot be reached.</p>
+              <AppLink className="text-sm text-primary" to="/settings?tab=backup">Open backup settings</AppLink>
+            </CardBody>
+          </Card>
+        )}
+      </div>
 
       <div className={`mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2 ${extra}`}>
         <Card shadow="md" radius="lg">

@@ -1,5 +1,10 @@
 # Updates
 
+## 2027-01-01 - Overview notices on single lines (Windows)
+
+- Changed: the payday figure and a lone reminder each take one line, and the two short notices share a row (frontend/src/pages/Dashboard.jsx, features/reminders.jsx).
+- Other OS: no migrations, no new packages. Run `npm test` and `npm run build` in frontend. Rebuild the desktop app.
+
 ## 2027-01-01 - Tighter Overview page (Windows)
 
 - Changed: notices are single rows, cards take the height of their contents, the account cards and Last month lay figures side by side, dials are smaller, and a negative amount kept shows in red (frontend/src/pages/Dashboard.jsx).
