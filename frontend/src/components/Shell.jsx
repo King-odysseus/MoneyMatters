@@ -2,8 +2,8 @@
 // mockup (frontend/src/mockup/main.jsx) to the real react-router routes.
 // No assistant panel here yet; that arrives in a later phase.
 import { Fragment, useEffect, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import {
+import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
+import { Drawer, DrawerBody, DrawerContent,
   Avatar, Button, Checkbox, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Tooltip,
 } from "@heroui/react";
 import { currency, get, toIsoDate } from "../api";
@@ -13,6 +13,7 @@ import { ALWAYS_SHOWN, NAV, SECTIONS, visiblePages } from "./nav";
 import SectionTabs from "./SectionTabs";
 import BackLinks from "./BackLinks";
 import useIdleLock from "./IdleLock";
+import { AppLink } from "./ui";
 
 function readList(key) {
   try {
@@ -42,15 +43,17 @@ function useStoredList(key) {
 // Group heading that folds its links away.
 function GroupToggle({ group, closed, onToggle }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="light"
+      radius="sm"
+      disableRipple
       aria-expanded={!closed}
-      onClick={() => onToggle(group)}
-      className="flex w-full items-center justify-between rounded-lg px-3 pb-1 text-[11px] font-bold uppercase tracking-widest text-default-400 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
+      onPress={() => onToggle(group)}
+      className="h-auto min-h-6 w-full shrink-0 justify-between px-3 pb-1 pt-0 text-[11px] font-bold uppercase tracking-widest text-default-400 data-[hover=true]:bg-transparent data-[hover=true]:text-foreground"
     >
       {group}
       <IconChevronRight className={`h-3 w-3 transition-transform ${closed ? "" : "rotate-90"}`} />
-    </button>
+    </Button>
   );
 }
 
@@ -185,21 +188,19 @@ function Sidebar({ collapsed, onToggle, narrow, menu }) {
               const { to, label, Icon } = item;
               const active = onSection(item, pathname);
               const link = (
-                <Link
+                <AppLink
                   to={to}
                   aria-label={label}
                   aria-current={active ? "page" : undefined}
                   title={collapsed ? label : undefined}
-                  // mm-nav-link is a stable CSS hook (tokens.css) that keeps
-                  // the browser underline off these links in every state.
-                  className={`mm-nav-link relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary ${collapsed ? "justify-center" : ""} ${active ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100 hover:text-foreground"}`}
+                  className={`relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary ${collapsed ? "justify-center" : ""} ${active ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100 hover:text-foreground"}`}
                 >
                   {active && (
                     <span className="absolute -left-3 top-1/4 h-1/2 w-1 rounded-r bg-primary" />
                   )}
                   <Icon className="h-5 w-5 shrink-0" />
                   {!collapsed && label}
-                </Link>
+                </AppLink>
               );
               return collapsed ? (
                 <Tooltip key={label} content={label} placement="right" delay={150}>
@@ -310,16 +311,6 @@ function MobileNav({ menu }) {
     setOpen(false);
   }, [location.pathname]);
 
-  // Escape closes the drawer, as an off-canvas panel should.
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
-
   const pinned = visibleItems(SECTIONS.filter((item) => item.label in PINNED),
     { hidden: menu.hidden, closed: false, pathname: location.pathname });
   // Hidden pages sit in their own folded list, so everything stays reachable.
@@ -327,15 +318,15 @@ function MobileNav({ menu }) {
     .filter((p) => menu.hidden.includes(p.to) && !ALWAYS_SHOWN.includes(p.to));
   const [showHidden, setShowHidden] = useState(false);
   const drawerLink = ({ to, label, Icon }, active) => (
-    <Link
+    <AppLink
       key={to}
       to={to}
       aria-current={active ? "page" : undefined}
-      className={`mm-nav-link flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium ${active ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100"}`}
+      className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium ${active ? "bg-primary-50 font-semibold text-primary" : "text-default-500 hover:bg-default-100"}`}
     >
       <Icon className="h-5 w-5 shrink-0" />
       {label}
-    </Link>
+    </AppLink>
   );
 
   // Raised centre button, deliberately not one of the bar's flat slots: it
@@ -343,30 +334,36 @@ function MobileNav({ menu }) {
   // another page. Rendered after the second pinned link (Money) so it
   // occupies the centre of the five-control pill.
   const moreButton = (
-    <button
-      type="button"
-      className={`mm-more-btn${open ? " open" : ""}`}
+    <Button
+      color="primary"
+      radius="full"
+      disableRipple
+      className={`-mt-5 mx-1 h-auto min-w-0 flex-col gap-0.5 px-3.5 pb-2 pt-2.5 text-[10.5px] font-bold shadow-lg ${open ? "translate-y-0.5 shadow-md" : ""}`}
       aria-label={open ? "Close menu" : "Open menu"}
       aria-expanded={open}
-      onClick={() => setOpen((o) => !o)}
+      onPress={() => setOpen((o) => !o)}
     >
       <IconMore className="h-5 w-5" />
       <span>More</span>
-    </button>
+    </Button>
   );
 
   return (
     <>
-      <nav className="mm-bottom-nav" aria-label="Main">
+      <nav className="fixed bottom-[calc(10px+env(safe-area-inset-bottom,0px))] left-1/2 z-40 flex max-w-[calc(100vw-16px)] -translate-x-1/2 items-center gap-0.5 rounded-full border border-divider bg-content1 p-1.5 shadow-large" aria-label="Main">
         {pinned.map((item, i) => (
           <Fragment key={item.label}>
-            <Link
+            <Button
+              as={RouterLink}
               to={item.to}
-              className={`mm-bottom-item${onSection(item, location.pathname) ? " active" : ""}`}
+              variant={onSection(item, location.pathname) ? "flat" : "light"}
+              color={onSection(item, location.pathname) ? "primary" : "default"}
+              radius="full"
+              className={`h-auto min-w-0 flex-col gap-0.5 whitespace-nowrap px-2.5 py-1.5 text-[10.5px] font-semibold ${onSection(item, location.pathname) ? "" : "text-default-500"}`}
             >
               <item.Icon className="h-5 w-5" />
               <span>{PINNED[item.label]}</span>
-            </Link>
+            </Button>
             {/* Centre slot: four pinned links plus More make five controls,
                 so inserting after the second one (Money) puts More in the
                 middle, between Money and Budgets. */}
@@ -375,17 +372,11 @@ function MobileNav({ menu }) {
         ))}
       </nav>
 
-      {open && (
-        <div className="mm-drawer-root">
-          {/* Backdrop click is the second way out; Escape and route change
-              are handled by the effects above. */}
-          <div
-            className="mm-drawer-backdrop"
-            aria-hidden="true"
-            onClick={() => setOpen(false)}
-          />
-          <aside className="mm-drawer" aria-label="Menu">
-            <div className="mm-drawer-head">
+      <Drawer isOpen={open} onOpenChange={setOpen} placement="right" radius="none" backdrop="opaque"
+        classNames={{ base: "w-[min(320px,86vw)] max-w-none" }}>
+        <DrawerContent aria-label="Menu">
+          <DrawerBody className="gap-4 px-3.5 pb-[calc(20px+env(safe-area-inset-bottom,0px))] pt-5">
+            <div className="mr-8 flex items-center gap-2.5 rounded-2xl bg-default-100 p-2.5">
               <Avatar size="sm" name={initials} color="primary" />
               <div className="min-w-0 leading-tight">
                 <p className="truncate text-sm font-semibold">
@@ -422,13 +413,13 @@ function MobileNav({ menu }) {
                 Customise menu
               </Button>
             </nav>
-            <a
-              href="/settings?tab=profile#password"
-              className="mm-nav-link flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-default-500 hover:bg-default-100"
+            <AppLink
+              to="/settings?tab=profile#password"
+              className="flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-default-500 hover:bg-default-100"
             >
               <IconLock className="h-5 w-5 shrink-0" />
               Change password
-            </a>
+            </AppLink>
             <Button
               className="w-full shrink-0"
               variant="flat"
@@ -438,9 +429,9 @@ function MobileNav({ menu }) {
             >
               Sign out
             </Button>
-          </aside>
-        </div>
-      )}
+          </DrawerBody>
+        </DrawerContent>
+      </Drawer>
     </>
   );
 }

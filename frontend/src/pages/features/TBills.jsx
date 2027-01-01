@@ -8,6 +8,7 @@ import {
   ErrorNote, FormModal, RowActions, SectionTitle, ViewerNote, accountFields, accountValue, cleanAmount, isoDate, num,
   shortDate, todayIso, useAccounts, useCanWrite, useFeatureRecords, useLoad, withCurrent,
 } from "./shared";
+import { confirmDialog } from "../../components/confirm";
 
 const estimate = (v) => (num(cleanAmount(v.face)) * num(cleanAmount(v.rate)) * num(v.days)) / 36500;
 
@@ -65,7 +66,7 @@ export function TBills() {
   };
 
   async function uncash(bill) {
-    if (!window.confirm(`Undo cashing ${bill.payload?.name}? Any profit recorded is removed.`)) return;
+    if (!(await confirmDialog(`Undo cashing ${bill.payload?.name}? Any profit recorded is removed.`))) return;
     try {
       await save(bill, { ...bill.payload, cashed_on: null, record: false });
     } catch (e) {

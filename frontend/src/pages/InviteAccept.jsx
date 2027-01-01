@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Button, Input } from "@heroui/react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { get, post } from "../api";
 import { useAuth } from "../auth";
 import AuthLayout, { PasswordInput } from "../components/AuthLayout";
+import { AppLink, ErrorNote } from "../components/ui";
 
 // /invite/:token - the link an admin shares. Shows which household you are
 // joining, then collects your details and creates the account.
@@ -53,17 +54,17 @@ export default function InviteAccept() {
         : "That invite did not work out."}
       footer={!invite || !invite.valid ? (
         <div className="mt-6 text-center text-sm text-(--muted)">
-          <Link to="/signin" className="font-medium text-primary">Go to sign in</Link>
+          <AppLink to="/signin" className="font-medium text-primary">Go to sign in</AppLink>
         </div>
       ) : null}
     >
       {!invite ? (
         <p className="text-sm text-(--muted)">One moment while we check the link.</p>
       ) : !invite.valid ? (
-        <div className="auth-error" role="alert">{invite.detail}</div>
+        <ErrorNote message={invite.detail} />
       ) : (
         <>
-          {error && <div className="auth-error" role="alert">{error}</div>}
+          <ErrorNote message={error} />
           <form onSubmit={onSubmit} className="flex flex-col gap-4">
             <Input id="full_name" label="Full name" value={form.full_name} onValueChange={set("full_name")} required variant="faded" />
             <Input id="email" label="Email" type="email" value={form.email} onValueChange={set("email")} required variant="faded" />

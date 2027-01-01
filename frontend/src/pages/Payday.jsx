@@ -1,10 +1,9 @@
 // A single question: how much is left to live on until the next pay comes in.
 // The maths happens server-side; this page only presents the numbers the
 // endpoint worked out, so nothing here can disagree with the API.
-import { Link } from "react-router-dom";
 import { Card, CardBody, Chip } from "@heroui/react";
 import { currency, signedMoney, formatDate, toIsoDate } from "../api";
-import { ErrorNote, Loading, PageHead, useLoad } from "../components/ui";
+import { AppLink, ErrorNote, Loading, PageHead, useLoad } from "../components/ui";
 
 export default function Payday() {
   const { data, error, reload } = useLoad("/api/payday/");
@@ -35,7 +34,7 @@ export default function Payday() {
         <Card shadow="md" radius="lg">
           <CardBody className="p-5">
             <p className="text-sm">Set a pay day on a regular income to see this.</p>
-            <Link className="text-sm text-primary" to="/income">Go to income</Link>
+            <AppLink className="text-sm text-primary" to="/income">Go to income</AppLink>
           </CardBody>
         </Card>
       </>

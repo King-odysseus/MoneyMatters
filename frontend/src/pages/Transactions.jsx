@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Link,
   Autocomplete,
   AutocompleteItem,
   Button,
@@ -27,12 +28,13 @@ import {
   Tabs,
 } from "@heroui/react";
 import { CalendarDate } from "@internationalized/date";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { api, currentFinancialYear, get, getAllPages, signedMoney } from "../api";
 import { useAuth } from "../auth";
-import { ErrorNote, PageHead } from "../components/ui";
+import { ErrorNote, Loading, PageHead } from "../components/ui";
 import { ManageCategories, useCategories } from "./features/categories";
 import { AccountSelect, accountValue, cleanAmount, sourceLabel } from "./features/shared";
+import { confirmDialog } from "../components/confirm";
 
 // Kinds whose money flows in; they suggest income categories.
 const INCOME_KINDS = new Set(["INCOME", "REFUND", "POT_REFUND", "POT_INTEREST"]);
@@ -536,7 +538,7 @@ export default function Transactions() {
   }
 
   async function removeTransaction(tx) {
-    if (!window.confirm(`Delete the ${tx.date} ${tx.category} entry (${signedMoney(tx.signed_amount, tx.currency)})?`)) return;
+    if (!(await confirmDialog(`Delete the ${tx.date} ${tx.category} entry (${signedMoney(tx.signed_amount, tx.currency)})?`))) return;
     setError("");
     try {
       await api(`/api/transactions/${tx.id}/`, { method: "DELETE" });
@@ -560,7 +562,7 @@ export default function Transactions() {
       && (!kindFilter || t.kind === kindFilter);
   }), [items, query, flow, monthFilter, potFilter, categoryFilter, kindFilter]);
 
-  if (error && !items) return <p className="text-danger" role="alert">{error}</p>;
+  if (error && !items) return <ErrorNote message={error} />;
   if (!items) return <p className="text-default-500">Loading transactions...</p>;
 
   const usedCategories = [...new Set(items.map((t) => t.category))].sort((a, b) => a.localeCompare(b));
@@ -581,7 +583,7 @@ export default function Transactions() {
       <PageHead title="Transactions" sub="Search and filter everything. Every entry flows straight into the ledger.">
         <ManageCategories categories={categories} onSaved={reloadAll} />
         {canWrite && (
-          <Button as={Link} to="/data" color="primary" variant="flat" radius="full">Import statement</Button>
+          <Button as={RouterLink} to="/data" color="primary" variant="flat" radius="full">Import statement</Button>
         )}
         {/* A plain link so the browser saves the file instead of the app routing to it. */}
         <Button as="a" download variant="bordered" radius="full"
@@ -592,7 +594,7 @@ export default function Transactions() {
 
       {/* One tab bar shared by the three money pages; the routes stay. */}
 
-      {error && <p className="mb-4 text-danger" role="alert">{error}</p>}
+      <ErrorNote message={error} />
       {!canWrite && (
         <p className="mb-4 text-sm text-default-500">You have view-only access, so transactions are read-only for you.</p>
       )}
@@ -669,10 +671,10 @@ export default function Transactions() {
                     <div className="mt-1"><Chip size="sm" variant="flat">Paid by {tx.paid_by_name}</Chip></div>
                   )}
                   {tx.has_receipt && (
-                    <a className="mt-1 block text-xs text-primary" href={`/api/transactions/${tx.id}/receipt/`}
+                    <Link className="mt-1 block text-xs" href={`/api/transactions/${tx.id}/receipt/`}
                       target="_blank" rel="noopener"
                       // The row opens the edit window; the link must not.
-                      onClick={(e) => e.stopPropagation()}>Receipt</a>
+                      onClick={(e) => e.stopPropagation()}>Receipt</Link>
                   )}
                 </TableCell>
                 <TableCell className="font-semibold">{tx.category}</TableCell>
@@ -935,7 +937,7 @@ export function LiveExpenses() {
 
   async function removeExpense(tx) {
     const label = tx.name || `${tx.date} ${tx.category}`;
-    if (!window.confirm(`Delete "${label}" (${signedMoney(tx.signed_amount, tx.currency)})?`)) return;
+    if (!(await confirmDialog(`Delete "${label}" (${signedMoney(tx.signed_amount, tx.currency)})?`))) return;
     setError("");
     try {
       await api(`/api/transactions/${tx.id}/`, { method: "DELETE" });
@@ -963,7 +965,7 @@ export function LiveExpenses() {
 
       {/* One tab bar shared by the three money pages; the routes stay. */}
 
-      {error && <p className="mb-4 text-danger" role="alert">{error}</p>}
+      <ErrorNote message={error} />
       {!canWrite && (
         <p className="mb-4 text-sm text-default-500">You have view-only access, so expenses are read-only for you.</p>
       )}
@@ -1016,7 +1018,7 @@ export function LiveExpenses() {
           </div>
 
           {rows === null && !error && (
-            <p className="text-default-500" role="status">Loading expenses...</p>
+            <Loading label="Loading expenses..." />
           )}
 
           {rows !== null && (
@@ -1047,10 +1049,10 @@ export function LiveExpenses() {
                           <div className="mt-1"><Chip size="sm" variant="flat">Paid by {tx.paid_by_name}</Chip></div>
                         )}
                         {tx.has_receipt && (
-                          <a className="mt-1 block text-xs text-primary" href={`/api/transactions/${tx.id}/receipt/`}
+                          <Link className="mt-1 block text-xs" href={`/api/transactions/${tx.id}/receipt/`}
                             target="_blank" rel="noopener"
                       // The row opens the edit window; the link must not.
-                      onClick={(e) => e.stopPropagation()}>Receipt</a>
+                      onClick={(e) => e.stopPropagation()}>Receipt</Link>
                         )}
                       </TableCell>
                       <TableCell>{tx.category}</TableCell>
@@ -1215,7 +1217,7 @@ export function QuickAddModal({ isOpen, onClose, onSaved }) {
         <form onSubmit={save} className="flex min-h-0 flex-col">
           <ModalHeader>Add an entry</ModalHeader>
           <ModalBody className="max-h-[65vh] overflow-y-auto">
-            {error && <p className="text-sm text-danger" role="alert">{error}</p>}
+            <ErrorNote message={error} className="" />
             <div className="grid gap-4 sm:grid-cols-2">
               <EntryFields form={form} setForm={setForm} pots={pots} categories={categories}
                 currencies={currencyInfo?.currencies} dateValue={dateValue} setDateValue={setDateValue} />

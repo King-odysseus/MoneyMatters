@@ -7,7 +7,7 @@ import {
 import { api, get, currency, signedMoney } from "../api";
 import { useAuth } from "../auth";
 import { AreaLines, DonutChart, Gauge, Ring, Spark, TONE } from "../components/charts";
-import { PageHead, Stat, StatRow } from "../components/ui";
+import { AppLink, PageHead, Stat, StatRow, ErrorNote } from "../components/ui";
 import { MONTH_LONG, shortDate } from "./features/shared";
 import { RemindersCard } from "./features/reminders";
 import { QuickAddModal } from "./Transactions";
@@ -71,7 +71,7 @@ export default function Dashboard() {
     }
   }
 
-  if (error) return <p className="text-danger" role="alert">{error}</p>;
+  if (error) return <ErrorNote message={error} />;
   if (!data) return <p className="text-default-500">Loading dashboard...</p>;
 
   const extra = everything ? "" : "max-md:hidden";
@@ -139,7 +139,7 @@ export default function Dashboard() {
                 ? "Bills due before payday are more than the money available."
                 : `About ${currency(data.payday.per_day)} a day for ${data.payday.days} ${data.payday.days === 1 ? "day" : "days"}`}
             </p>
-            <Link className="text-sm text-primary" to="/payday">See how</Link>
+            <AppLink className="text-sm text-primary" to="/payday">See how</AppLink>
           </CardBody>
         </Card>
       )}
@@ -150,7 +150,7 @@ export default function Dashboard() {
         <Card shadow="md" radius="lg" className="mb-4">
           <CardBody className="flex flex-wrap items-center gap-x-3 gap-y-1 p-4">
             <p className="text-sm">No bank statement imported in the last month.</p>
-            <Link className="text-sm text-primary" to="/data">Import one now</Link>
+            <AppLink className="text-sm text-primary" to="/data">Import one now</AppLink>
           </CardBody>
         </Card>
       )}
@@ -158,7 +158,7 @@ export default function Dashboard() {
         <Card shadow="md" radius="lg" className="mb-4 bg-warning/10">
           <CardBody className="flex flex-wrap items-center gap-x-3 gap-y-1 p-4">
             <p className="text-sm">Your backups are only on this computer. Choose a second folder, such as a USB drive or cloud folder.</p>
-            <Link className="text-sm text-primary" to="/settings?tab=backup">Choose a folder</Link>
+            <AppLink className="text-sm text-primary" to="/settings?tab=backup">Choose a folder</AppLink>
           </CardBody>
         </Card>
       )}
@@ -166,7 +166,7 @@ export default function Dashboard() {
         <Card shadow="md" radius="lg" className="mb-4 bg-warning/10">
           <CardBody className="flex flex-wrap items-center gap-x-3 gap-y-1 p-4">
             <p className="text-sm">Your second backup folder cannot be reached.</p>
-            <Link className="text-sm text-primary" to="/settings?tab=backup">Open backup settings</Link>
+            <AppLink className="text-sm text-primary" to="/settings?tab=backup">Open backup settings</AppLink>
           </CardBody>
         </Card>
       )}
@@ -191,7 +191,7 @@ export default function Dashboard() {
                   <span className="text-default-500">In pots</span>{" "}
                   <span className="font-semibold tabular-nums">{currency(data.pot_total)}</span>
                 </p>
-                <Link className="mt-2 inline-block text-sm text-primary" to="/networth">See net worth</Link>
+                <AppLink className="mt-2 inline-block text-sm text-primary" to="/networth">See net worth</AppLink>
               </>
             ) : (
               <p className="mt-2 text-sm text-default-500">Loading...</p>
@@ -223,14 +223,14 @@ export default function Dashboard() {
                   The balance only moves for entries that name this account. Use Set balance to match your bank.
                 </p>
                 <p className="mt-2 flex flex-wrap gap-x-3">
-                  <Link className="text-sm text-primary" to="/accounts">Manage accounts</Link>
-                  <Link className="text-sm text-primary" to="/payday">Until payday</Link>
+                  <AppLink className="text-sm text-primary" to="/accounts">Manage accounts</AppLink>
+                  <AppLink className="text-sm text-primary" to="/payday">Until payday</AppLink>
                 </p>
               </>
             ) : (
               <p className="mt-2 text-sm text-default-500">
                 Choose which account is your joint account to see it here.{" "}
-                <Link className="text-primary" to="/accounts">Pick an account</Link>
+                <AppLink className="text-primary" to="/accounts">Pick an account</AppLink>
               </p>
             )}
           </CardBody>
@@ -306,7 +306,7 @@ export default function Dashboard() {
                 <p className="text-xs text-default-500">
                   {currency(data.mortgage.monthly_payment)} a month, paid off by {data.mortgage.payoff_date.slice(0, 7)}.
                 </p>
-                <Link className="text-sm text-primary" to="/mortgage">Open mortgage</Link>
+                <AppLink className="text-sm text-primary" to="/mortgage">Open mortgage</AppLink>
               </>
             ) : (
               <>
@@ -314,7 +314,7 @@ export default function Dashboard() {
                   <span className="text-2xl font-bold">--</span>
                 </Gauge>
                 <p className="text-sm text-default-500">No mortgage tracked yet.</p>
-                <Link className="text-sm text-primary" to="/mortgage">Set it up</Link>
+                <AppLink className="text-sm text-primary" to="/mortgage">Set it up</AppLink>
               </>
             )}
           </CardBody>
@@ -413,7 +413,7 @@ export default function Dashboard() {
               })
             ) : (
               <p className="text-sm text-default-500">
-                <Link className="text-primary" to="/budgets">Set a budget</Link> to compare it with what you spend.
+                <AppLink className="text-primary" to="/budgets">Set a budget</AppLink> to compare it with what you spend.
               </p>
             )}
           </CardBody>
@@ -447,7 +447,7 @@ export default function Dashboard() {
                 })}
               </div>
             ) : (
-              <p className="text-sm text-default-500">No pots yet. <Link className="text-primary" to="/pots">Add one</Link>.</p>
+              <p className="text-sm text-default-500">No pots yet. <AppLink className="text-primary" to="/pots">Add one</AppLink>.</p>
             )}
           </CardBody>
         </Card>
@@ -461,7 +461,7 @@ export default function Dashboard() {
             <Button as={Link} to="/bills" size="sm" variant="flat" color="primary" radius="full">Manage</Button>
           </CardHeader>
           <CardBody className="gap-1 px-3 pb-4">
-            {payError && <p className="px-2 text-sm text-danger" role="alert">{payError}</p>}
+            <ErrorNote message={payError} />
             {data.coming_up.length > 0 ? (
               data.coming_up.map((e) => (
                 <div key={e.id} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">

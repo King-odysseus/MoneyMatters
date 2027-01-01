@@ -7,6 +7,7 @@ import {
   useAccounts, useCanWrite, useFeatureRecords, withCurrent,
 } from "./shared";
 import { ManageCategories, useCategories } from "./categories";
+import { confirmDialog } from "../../components/confirm";
 
 const feeName = (fee) => fee.payload?.child ?? fee.payload?.name;
 const paidOf = (fee) => (fee.payload?.payments ?? []).reduce((s, p) => s + num(p.amount), 0);
@@ -69,7 +70,7 @@ export function Fees() {
   };
 
   async function removePayment(fee, index) {
-    if (!window.confirm("Delete this payment?")) return;
+    if (!(await confirmDialog("Delete this payment?"))) return;
     try {
       await save(fee, { ...fee.payload, payments: fee.payload.payments.filter((_, i) => i !== index) });
     } catch (e) {

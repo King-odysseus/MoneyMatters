@@ -2,8 +2,9 @@ import { useState } from "react";
 import { Button, Card, CardBody, Input } from "@heroui/react";
 import { del, get, post, put } from "../../api";
 import { useAuth } from "../../auth";
-import { PageHead } from "../../components/ui";
+import { Notice, PageHead } from "../../components/ui";
 import { ErrorNote, SectionTitle, useCanWrite, useLoad } from "./shared";
+import { confirmDialog } from "../../components/confirm";
 
 // One chip per topic the assistant can answer from the household's figures.
 const SUGGESTIONS = [
@@ -63,7 +64,7 @@ function AiModel({ current, onChange }) {
   }
 
   async function remove() {
-    if (!window.confirm("Disconnect the AI model and forget its key?")) return;
+    if (!(await confirmDialog("Disconnect the AI model and forget its key?"))) return;
     try {
       onChange(await del("/api/assistant/settings/"));
       setOpen(false);
@@ -111,7 +112,7 @@ function AiModel({ current, onChange }) {
           </>
         )}
         <ErrorNote message={error} className="mb-0" />
-        {note && <p role="status" className="text-sm text-success">{note}</p>}
+        <Notice>{note}</Notice>
       </CardBody>
     </Card>
   );
@@ -144,7 +145,7 @@ export function Assistant() {
   }
 
   async function clear() {
-    if (!window.confirm("Clear all earlier questions and answers?")) return;
+    if (!(await confirmDialog("Clear all earlier questions and answers?"))) return;
     try {
       await del("/api/assistant/ask/");
       history.setData([]);

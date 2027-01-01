@@ -1,5 +1,5 @@
 import { useState } from "react";
-import {
+import { Progress,
   Button, Card, CardBody, Select, SelectItem, Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/react";
 import { currency, currentFinancialYear, formatDate, signedMoney } from "../api";
@@ -165,10 +165,8 @@ export default function Reports() {
                     <span className="min-w-0 truncate font-semibold">{c.category}</span>
                     <span className="tabular-nums">{money(c.total)}</span>
                   </div>
-                  <div className="my-1 h-2 rounded-full bg-default-100">
-                    <div className="h-2 rounded-full bg-primary"
-                      style={{ width: `${Math.max(0, Number(c.total) / biggest) * 100}%` }} />
-                  </div>
+                  <Progress aria-label={`${c.category} spending`} size="sm" className="my-1"
+                    value={Math.max(0, Number(c.total) / biggest) * 100} />
                   <p className="text-xs text-default-500">Year before: {money(c.previous)}</p>
                 </div>
               ))}

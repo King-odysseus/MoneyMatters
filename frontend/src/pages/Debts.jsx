@@ -1,10 +1,9 @@
 // Paying off cards and loans: what each costs, and what paying extra saves.
 // The balances are the "Money I owe" accounts; the mortgage has its own page.
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { Button, Card, CardBody, Input, Select, SelectItem } from "@heroui/react";
 import { currency, get, patch } from "../api";
-import { ErrorNote, Loading, PageHead, Stat, StatRow } from "../components/ui";
+import { AppLink, ErrorNote, Loading, PageHead, Stat, StatRow } from "../components/ui";
 import { cleanAmount, FormModal, num, SectionTitle, useCanWrite, useLoad } from "./features/shared";
 import { monthsText, planDebts } from "./debtPlan";
 
@@ -57,7 +56,7 @@ export default function Debts() {
             <CardBody className="gap-2 px-5 pb-5">
               {debts.length === 0 && (
                 <p className="text-sm text-default-500">
-                  No debts recorded. Add a card or loan on <Link to="/accounts" className="text-primary">Accounts</Link>.
+                  No debts recorded. Add a card or loan on <AppLink to="/accounts" className="text-primary">Accounts</AppLink>.
                 </p>
               )}
               {debts.map((d) => (
@@ -87,9 +86,7 @@ export default function Debts() {
                 </Select>
               </div>
               {plan.months === null ? (
-                <p role="alert" className="text-sm text-danger">
-                  These payments do not cover the interest, so the debt never clears. Pay more each month.
-                </p>
+                <ErrorNote className="" message="These payments do not cover the interest, so the debt never clears. Pay more each month." />
               ) : (
                 <StatRow cols={3}>
                   <Stat label="Clear of debt in" value={monthsText(plan.months)} />

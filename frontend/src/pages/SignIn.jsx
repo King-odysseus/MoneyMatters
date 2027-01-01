@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Button, Input } from "@heroui/react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { get } from "../api";
 import { useAuth } from "../auth";
 import AuthLayout, { PasswordInput } from "../components/AuthLayout";
+import { AppLink, ErrorNote } from "../components/ui";
 
 export default function SignIn() {
   const { signIn } = useAuth();
@@ -41,11 +42,11 @@ export default function SignIn() {
       subtitle="Sign in to your household."
       footer={signupOpen && (
         <div className="mt-6 text-center text-sm text-(--muted)">
-          <Link to="/signup" className="font-medium text-primary">Create an account</Link>
+          <AppLink to="/signup" className="font-medium text-primary">Create an account</AppLink>
         </div>
       )}
     >
-      {error && <div className="auth-error" role="alert">{error}</div>}
+      <ErrorNote message={error} />
       <form onSubmit={onSubmit} className="flex flex-col gap-5">
         <Input id="email" label="Email" type="email" value={email} autoComplete="email"
                onValueChange={setEmail} required variant="faded" />
@@ -54,7 +55,7 @@ export default function SignIn() {
                          autoComplete="current-password" />
           {/* The recovery link stays tight under the field it relates to. */}
           <div className="mt-1.5 flex justify-end">
-            <Link to="/forgot-password" className="text-sm font-medium text-primary">Forgot password?</Link>
+            <AppLink to="/forgot-password" className="text-sm font-medium text-primary">Forgot password?</AppLink>
           </div>
         </div>
         <Button className="w-full" size="lg" color="primary" radius="full" type="submit" isLoading={busy}>

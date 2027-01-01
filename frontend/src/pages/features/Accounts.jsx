@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { Button, Card, CardBody, Chip, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from "@heroui/react";
 import { currency, get } from "../../api";
-import { PageHead, Stat, StatRow } from "../../components/ui";
+import { AppLink, PageHead, Stat, StatRow } from "../../components/ui";
 import {
   ErrorNote, FormModal, RowActions, ViewerNote, num, shortDate, useCanWrite, useFeatureRecords, useLoad,
 } from "./shared";
@@ -162,7 +161,7 @@ export function Accounts() {
         {column("Money you have", ownedList, "Nothing recorded yet.")}
         {column("Money you owe", owedList, "Nothing recorded yet.", (
           <p className="mt-1 border-t border-default-200 px-2 pt-2 text-sm text-default-500">
-            The mortgage balance is tracked on the <Link className="font-semibold text-primary" to="/mortgage">Mortgage</Link> page.
+            The mortgage balance is tracked on the <AppLink className="font-semibold text-primary" to="/mortgage">Mortgage</AppLink> page.
           </p>
         ))}
       </div>

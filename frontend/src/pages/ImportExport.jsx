@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import {
   Button, Card, CardBody, Checkbox, Chip, Input, Select, SelectItem,
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow, Textarea,
 } from "@heroui/react";
 import { api, currency, currentFinancialYear, del, formatDate, get, post } from "../api";
 import { useAuth } from "../auth";
-import { ErrorNote, Loading, PageHead } from "../components/ui";
+import { AppLink, ErrorNote, Loading, Notice, PageHead } from "../components/ui";
 import { useCategories } from "./features/categories";
 import { AccountSelect, accountValue, useFeatureRecords } from "./features/shared";
+import { confirmDialog } from "../components/confirm";
 
 const YEARS_OFFERED = 8;
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -19,7 +19,6 @@ const COLUMN_FIELDS = [
   ["money_in", "Money in"], ["money_out", "Money out"], ["category", "Category (optional)"],
 ];
 const DATE_ORDERS = [["auto", "Work it out"], ["dmy", "Day first"], ["mdy", "Month first"], ["ymd", "Year first"]];
-const SELECT = "rounded-lg bg-content1 px-2 py-1.5 text-sm";
 
 // Says which column is which. Asked once: the answer is remembered for the next
 // file with the same column names.
@@ -42,25 +41,23 @@ function ColumnChoices({ layout, busy, onUse }) {
       </p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {COLUMN_FIELDS.map(([field, label]) => (
-          <label key={field} className="flex flex-col gap-1 text-xs text-default-500">
-            {label}
-            <select aria-label={label} className={SELECT} value={mapping[field] ?? ""}
-              onChange={(e) => set(field, e.target.value === "" ? "" : Number(e.target.value))}>
-              <option value="">Not in this file</option>
-              {layout.columns.map((name, index) => (
-                <option key={index} value={index}>
-                  {name || `Column ${index + 1}`}{example(index) ? ` (e.g. ${example(index).slice(0, 30)})` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select key={field} label={label} size="sm" disallowEmptySelection
+            selectedKeys={[String(mapping[field] ?? "none")]}
+            onSelectionChange={(keys) => {
+              const [value] = keys;
+              set(field, value === "none" ? "" : Number(value));
+            }}>
+            {[<SelectItem key="none">Not in this file</SelectItem>,
+              ...layout.columns.map((name, index) => {
+                const text = `${name || `Column ${index + 1}`}${example(index) ? ` (e.g. ${example(index).slice(0, 30)})` : ""}`;
+                return <SelectItem key={String(index)} textValue={text}>{text}</SelectItem>;
+              })]}
+          </Select>
         ))}
-        <label className="flex flex-col gap-1 text-xs text-default-500">
-          Dates are written
-          <select aria-label="Dates are written" className={SELECT} value={mapping.date_order ?? "auto"} onChange={(e) => set("date_order", e.target.value)}>
-            {DATE_ORDERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
+        <Select label="Dates are written" size="sm" disallowEmptySelection selectedKeys={[mapping.date_order ?? "auto"]}
+          onSelectionChange={(keys) => set("date_order", [...keys][0])}>
+          {DATE_ORDERS.map(([value, label]) => <SelectItem key={value}>{label}</SelectItem>)}
+        </Select>
       </div>
       <Button className="self-start" color="primary" radius="full" size="sm" isDisabled={!complete || busy}
         onPress={() => onUse(mapping)}>
@@ -95,7 +92,7 @@ function ImportCard() {
     setRows((all) => all.map((r) => (r.line === line ? { ...r, ...fields, remembered: false } : r)));
 
   async function undo(batch) {
-    if (!window.confirm(`Remove all ${batch.count} entries from this import?`)) return;
+    if (!(await confirmDialog(`Remove all ${batch.count} entries from this import?`))) return;
     setError("");
     try {
       await del(`/api/import/batches/${batch.batch}/`);
@@ -210,10 +207,10 @@ function ImportCard() {
 
         <ErrorNote message={error} />
         {created !== null && (
-          <p role="status" className="rounded-2xl bg-success/10 px-4 py-3 text-sm text-success">
+          <Notice>
             {importedText(created)}{" "}
-            <Link to="/transactions" className="font-semibold underline">View transactions</Link>
-          </p>
+            <AppLink to="/transactions" className="font-semibold underline">View transactions</AppLink>
+          </Notice>
         )}
 
         <input ref={inputRef} type="file" accept=".csv,.ofx,.qfx,.qif,.pdf,text/csv,application/pdf" className="hidden" tabIndex={-1} aria-hidden="true"
@@ -252,10 +249,10 @@ function ImportCard() {
           </Button>
         )}
         {skipped !== null && (
-          <p role="status" className="rounded-2xl bg-warning/10 px-4 py-3 text-sm">
+          <Notice color="warning">
             {skipped > 0 && `${skipped} ${skipped === 1 ? "line has" : "lines have"} an amount but no date, so ${skipped === 1 ? "it was" : "they were"} left out. `}
             Check the list against your statement, and check money in and money out are the right way round.
-          </p>
+          </Notice>
         )}
 
         {rows && rows.length === 0 && <p className="text-sm text-default-500">No rows were found in that file.</p>}
@@ -289,23 +286,21 @@ function ImportCard() {
                     <TableCell>{r.name}</TableCell>
                     <TableCell>
                       {r.error ? r.category : (
-                        <select aria-label={`Category for line ${r.line}`} value={r.category}
-                          onChange={(e) => change(r.line, { category: e.target.value })}
-                          className="rounded-lg bg-default-100 px-2 py-1 text-sm">
+                        <Select aria-label={`Category for line ${r.line}`} size="sm" className="min-w-40" disallowEmptySelection
+                          selectedKeys={[r.category]} onSelectionChange={(keys) => change(r.line, { category: [...keys][0] })}>
                           {[...new Set([r.category, ...categories[r.kind === "INCOME" ? "income" : "expense"]])]
-                            .map((c) => <option key={c} value={c}>{c}</option>)}
-                        </select>
+                            .map((c) => <SelectItem key={c}>{c}</SelectItem>)}
+                        </Select>
                       )}
                       {r.remembered && <Chip size="sm" variant="flat" color="primary" className="ml-2">Remembered</Chip>}
                     </TableCell>
                     <TableCell>
                       {r.kind && !r.error ? (
-                        <select aria-label={`Type for line ${r.line}`} value={r.kind}
-                          onChange={(e) => change(r.line, { kind: e.target.value })}
-                          className="rounded-lg bg-default-100 px-2 py-1 text-sm">
-                          <option value="INCOME">Money in</option>
-                          <option value="EXPENSE">Spending</option>
-                        </select>
+                        <Select aria-label={`Type for line ${r.line}`} size="sm" className="min-w-36" disallowEmptySelection
+                          selectedKeys={[r.kind]} onSelectionChange={(keys) => change(r.line, { kind: [...keys][0] })}>
+                          <SelectItem key="INCOME">Money in</SelectItem>
+                          <SelectItem key="EXPENSE">Spending</SelectItem>
+                        </Select>
                       ) : null}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{r.error ? r.amount : currency(r.amount)}</TableCell>

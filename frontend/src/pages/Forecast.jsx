@@ -30,9 +30,7 @@ export default function Forecast() {
       {data?.source && (
         <div className="flex flex-col gap-4">
           {data.short && (
-            <p role="alert" className="rounded-2xl bg-danger/10 px-4 py-3 text-sm font-semibold text-danger">
-              On these figures the money runs short in {monthName(data.short, "long")}.
-            </p>
+            <ErrorNote className="" message={`On these figures the money runs short in ${monthName(data.short, "long")}.`} />
           )}
           <StatRow cols={3}>
             <Stat label="Starting from" value={money(data.months[0].start)} hint={`In ${data.source}, not counting pots`} />

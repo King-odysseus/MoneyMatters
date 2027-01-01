@@ -503,7 +503,7 @@ export default function Onboarding() {
           </div>
           <Progress aria-label="Setup progress" size="sm" value={pct} color="primary" />
           <ErrorNote message={error} />
-          {notice && index === 0 && <p className="text-sm text-success" role="status">{notice}</p>}
+          {index === 0 && <Notice>{notice}</Notice>}
           {backup && index === 0 && (
             <Button size="sm" variant="flat" color="danger" radius="full" className="self-start"
               onPress={() => setUndoOpen(true)}>

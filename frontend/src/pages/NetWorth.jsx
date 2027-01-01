@@ -1,8 +1,7 @@
-import { Link } from "react-router-dom";
 import { Card, CardBody } from "@heroui/react";
 import { currency, formatDate, signedMoney } from "../api";
 import { AreaLines, TONE } from "../components/charts";
-import { Empty, ErrorNote, Loading, PageHead, Stat, StatRow, useLoad } from "../components/ui";
+import { AppLink, Empty, ErrorNote, Loading, PageHead, Stat, StatRow, useLoad } from "../components/ui";
 
 // Where each kind of line is edited.
 const PAGES = { account: "/accounts", pot: "/pots", "t-bill": "/tbills", investment: "/investments", mortgage: "/mortgage" };
@@ -14,11 +13,11 @@ function Side({ title, rows, total, code, emptyText }) {
         <h2 className="px-2 pb-1 text-lg font-bold">{title}</h2>
         {rows.length === 0 && <p className="px-2 text-sm text-default-500">{emptyText}</p>}
         {rows.map((row, i) => (
-          <Link key={`${row.kind}-${row.label}-${i}`} to={PAGES[row.kind] || "/networth"}
+          <AppLink key={`${row.kind}-${row.label}-${i}`} to={PAGES[row.kind] || "/networth"}
             className="flex items-center justify-between gap-3 rounded-xl px-2 py-2 text-foreground no-underline hover:bg-default-100">
             <span className="min-w-0 truncate">{row.label}</span>
             <span className="font-semibold tabular-nums">{signedMoney(row.amount, code)}</span>
-          </Link>
+          </AppLink>
         ))}
         <div className="mt-2 flex justify-between gap-3 border-t border-default-200 px-2 pt-3 font-bold">
           <span>Total</span>

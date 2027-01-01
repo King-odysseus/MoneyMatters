@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Button, Input, Radio, RadioGroup } from "@heroui/react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { get, post } from "../api";
 import { useAuth } from "../auth";
 import AuthLayout, { PasswordInput } from "../components/AuthLayout";
+import { AppLink, ErrorNote } from "../components/ui";
 
 // Password recovery without email: the reset happens right here on the
 // computer that runs MoneyMatters. The server says which accounts exist;
@@ -55,7 +56,7 @@ export default function ForgotPassword() {
 
   const footer = (
     <div className="mt-6 text-center text-sm text-(--muted)">
-      <Link to="/signin" className="font-medium text-primary">Back to sign in</Link>
+      <AppLink to="/signin" className="font-medium text-primary">Back to sign in</AppLink>
     </div>
   );
 
@@ -63,7 +64,7 @@ export default function ForgotPassword() {
   if (loadError) {
     body = (
       <>
-        <div className="auth-error" role="alert">{loadError}</div>
+        <ErrorNote message={loadError} />
         <p className="text-sm text-(--muted)">Password recovery could not be checked just now. Try again, or go back to sign in.</p>
       </>
     );
@@ -81,13 +82,13 @@ export default function ForgotPassword() {
     body = (
       <div className="flex flex-col gap-3 text-sm text-(--muted)">
         <p>There are no accounts on this computer yet.</p>
-        <p><Link to="/signup" className="text-primary">Create an account</Link> to get started.</p>
+        <p><AppLink to="/signup" className="text-primary">Create an account</AppLink> to get started.</p>
       </div>
     );
   } else {
     body = (
       <>
-        {error && <div className="auth-error" role="alert">{error}</div>}
+        <ErrorNote message={error} />
         <form onSubmit={onSubmit} className="flex flex-col gap-5">
           <RadioGroup
             label="Account"

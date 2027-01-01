@@ -3,11 +3,10 @@
 // the month off. The tick joins the same per-year checklist record used by
 // the Setup and Year close-out pages, keeping every string already in it.
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { Button, Card, CardBody, Checkbox, Chip, Input } from "@heroui/react";
 import { currency, get } from "../api";
 import { useAuth } from "../auth";
-import { PageHead } from "../components/ui";
+import { AppLink, PageHead } from "../components/ui";
 import {
   ErrorNote, FormModal, MONTH_LONG, SectionTitle, ViewerNote, fiscalYearOf, monthKey, shortDate,
   useCanWrite, useFeatureRecords, useLoad,
@@ -98,7 +97,7 @@ export default function CheckUp() {
           {list.length === 0 && (
             <p className="py-2 text-sm text-default-500">
               {accounts.records === null ? "Loading..." : (
-                <>No accounts yet. Add them on the <Link className="font-semibold text-primary" to="/accounts">Accounts</Link> page first.</>
+                <>No accounts yet. Add them on the <AppLink className="font-semibold text-primary" to="/accounts">Accounts</AppLink> page first.</>
               )}
             </p>
           )}
@@ -135,7 +134,7 @@ export default function CheckUp() {
             <div key={`${event.type}-${event.date}-${event.title}-${i}`} className="flex flex-wrap items-center gap-3 rounded-xl bg-default-50 px-3 py-2.5">
               <div className="min-w-0 flex-1">
                 {event.link?.startsWith("/")
-                  ? <Link to={event.link} className="block truncate text-sm font-semibold text-foreground no-underline">{event.title}</Link>
+                  ? <AppLink to={event.link} className="block truncate text-sm font-semibold text-foreground no-underline">{event.title}</AppLink>
                   : <p className="truncate text-sm font-semibold">{event.title}</p>}
                 <p className="text-xs text-default-500">{shortDate(event.date)}</p>
               </div>

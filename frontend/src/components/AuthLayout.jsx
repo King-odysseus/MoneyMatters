@@ -7,7 +7,7 @@
 // (tailwind.css) points HeroUI's primary at bronze for these pages only.
 import { useEffect, useState } from "react";
 import { forgetActivity } from "./IdleLock";
-import { Input } from "@heroui/react";
+import { Button, Input } from "@heroui/react";
 import { IconBills, IconBudgets, IconData, IconEye, IconEyeOff } from "./icons";
 
 const POINTS = [
@@ -122,14 +122,17 @@ export function PasswordInput({ id, value, onValueChange, autoComplete, label = 
       required
       {...rest}
       endContent={
-        <button
-          type="button"
+        <Button
+          isIconOnly
+          size="sm"
+          radius="full"
+          variant="light"
           aria-label={show ? "Hide password" : "Show password"}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-(--muted) transition-colors hover:text-(--text)"
-          onClick={() => setShow((s) => !s)}
+          className="text-default-500"
+          onPress={() => setShow((s) => !s)}
         >
           {show ? <IconEyeOff className="h-[18px] w-[18px]" /> : <IconEye className="h-[18px] w-[18px]" />}
-        </button>
+        </Button>
       }
     />
   );

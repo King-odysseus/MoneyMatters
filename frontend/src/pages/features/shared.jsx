@@ -6,6 +6,10 @@ import {
 } from "@heroui/react";
 import { del, get, patch, post } from "../../api";
 import { useAuth } from "../../auth";
+import { ErrorNote } from "../../components/ui";
+
+export { ErrorNote };
+import { confirmDialog } from "../../components/confirm";
 
 export const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -98,7 +102,7 @@ export function useFeatureRecords(kind) {
     await state.reload();
   };
   const remove = async (record, question) => {
-    if (!window.confirm(question)) return;
+    if (!(await confirmDialog(question))) return;
     try {
       await del(`/api/features/${kind}/${record.id}/`);
       await state.reload();
@@ -107,11 +111,6 @@ export function useFeatureRecords(kind) {
     }
   };
   return { ...state, records: state.data, save, remove };
-}
-
-export function ErrorNote({ message, className = "mb-4" }) {
-  if (!message) return null;
-  return <p className={`${className} text-sm text-danger`} role="alert">{message}</p>;
 }
 
 export function ViewerNote({ canWrite }) {

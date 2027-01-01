@@ -6,6 +6,7 @@ import {
   ErrorNote, FormModal, MONTH_LONG, RowActions, ViewerNote, num, todayIso, useCanWrite, useLoad, withCurrent,
 } from "./features/shared";
 import { ManageCategories, useCategories } from "./features/categories";
+import { confirmDialog } from "../components/confirm";
 
 export default function Budgets() {
   const canWrite = useCanWrite();
@@ -61,7 +62,7 @@ export default function Budgets() {
   });
 
   async function remove(row) {
-    if (!window.confirm(`Remove the ${row.category} budget? Spending records are not affected.`)) return;
+    if (!(await confirmDialog(`Remove the ${row.category} budget? Spending records are not affected.`))) return;
     setError("");
     try {
       await del(`/api/budgets/${row.id}/`);

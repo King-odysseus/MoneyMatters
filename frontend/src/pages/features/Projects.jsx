@@ -7,6 +7,7 @@ import {
   useFeatureRecords, withCurrent,
 } from "./shared";
 import { ManageCategories, useCategories } from "./categories";
+import { confirmDialog } from "../../components/confirm";
 
 // Keeps exactly what is typed and saves only on blur or Enter, so a half
 // typed "12." is never rewritten under the user's cursor.
@@ -160,8 +161,8 @@ export function Projects() {
                           value={stage.due_date ?? ""} onValueChange={(date) => changeStage(project, i, { due_date: date || null })} />
                         {canWrite && (
                           <Button size="sm" variant="light" color="danger" radius="full"
-                            onPress={() => {
-                              if (!window.confirm(`Remove ${stage.label || "this stage"}?`)) return;
+                            onPress={async () => {
+                              if (!(await confirmDialog(`Remove ${stage.label || "this stage"}?`))) return;
                               change(project, (p) => ({ ...p, stages: p.stages.filter((_, n) => n !== i) }));
                             }}>
                             Remove

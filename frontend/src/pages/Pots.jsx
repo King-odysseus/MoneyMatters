@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { Button, Card, CardBody, Progress } from "@heroui/react";
 import { currency, del, get, patch, post } from "../api";
-import { PageHead, Stat, StatRow } from "../components/ui";
+import { AppLink, PageHead, Stat, StatRow } from "../components/ui";
 import {
   ErrorNote, FormModal, ViewerNote, accountFields, accountValue, shortDate, todayIso, useAccounts, useCanWrite,
   useLoad,
 } from "./features/shared";
 import { useCategories } from "./features/categories";
 import { TransferHistory, moveMoneyForm, useTransfers } from "./features/transfers";
+import { confirmDialog } from "../components/confirm";
 
 // Mirrors Pot.PALETTE in ledger/models.py.
 const POT_COLORS = [["#3d5a99", "Blue"], ["#7c5cc4", "Purple"], ["#e08a3c", "Orange"], ["#e3c04b", "Yellow"],
@@ -113,7 +113,7 @@ export default function Pots() {
   });
 
   async function removePot(pot) {
-    if (!window.confirm(`Remove the pot "${pot.name}"? Its transactions stay, but lose the pot link.`)) return;
+    if (!(await confirmDialog(`Remove the pot "${pot.name}"? Its transactions stay, but lose the pot link.`))) return;
     setError("");
     try {
       await del(`/api/pots/${pot.id}/`);
@@ -167,7 +167,7 @@ export default function Pots() {
                 {p.account_id && accountName(p.account_id) && (
                   <p className="text-xs text-default-500">Kept in {accountName(p.account_id)}</p>
                 )}
-                <Link className="text-sm text-primary" to={`/transactions?pot=${p.id}`}>See its entries</Link>
+                <AppLink className="text-sm text-primary" to={`/transactions?pot=${p.id}`}>See its entries</AppLink>
                 {canWrite && (
                   <div className="mt-2 flex flex-wrap justify-center gap-2">
                     <Button size="sm" variant="flat" radius="full" onPress={() => addMoney(p)}>Add money</Button>

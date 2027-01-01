@@ -2,8 +2,15 @@
 // (frontend/src/mockup/ui.jsx) to the live app. No Logo here: the app uses
 // IconLogo from ./icons instead.
 import { useCallback, useEffect, useState } from "react";
-import { Button, Card, CardBody, Spinner } from "@heroui/react";
+import { Alert, Button, Card, CardBody, Link, Spinner, cn } from "@heroui/react";
+import { Link as RouterLink } from "react-router-dom";
 import { get } from "../api";
+
+// A HeroUI link that moves around the app without reloading it. It takes the
+// size of the text around it unless the caller says otherwise.
+export function AppLink({ className, ...props }) {
+  return <Link as={RouterLink} className={cn("text-[length:inherit]", className)} {...props} />;
+}
 
 export function PageHead({ title, sub, children }) {
   return (
@@ -65,13 +72,23 @@ export function Loading({ label = "Loading..." }) {
   );
 }
 
-export function ErrorNote({ message, onRetry }) {
+export function ErrorNote({ message, onRetry, className = "mb-4" }) {
   if (!message) return null;
   return (
-    <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-danger/10 px-4 py-3 text-sm text-danger">
-      <span className="min-w-0 flex-1">{message}</span>
-      {onRetry && <Button size="sm" variant="flat" color="danger" radius="full" onPress={onRetry}>Try again</Button>}
-    </div>
+    <Alert color="danger" radius="lg" className={className} title={message}
+      classNames={{ title: "text-sm font-medium" }}
+      endContent={onRetry && (
+        <Button size="sm" variant="flat" color="danger" radius="full" onPress={onRetry}>Try again</Button>
+      )} />
+  );
+}
+
+// A short confirmation or caution, such as "Saved".
+export function Notice({ color = "success", className, children }) {
+  if (!children) return null;
+  return (
+    <Alert role="status" color={color} radius="lg" className={className} title={children}
+      classNames={{ title: "text-sm font-medium" }} />
   );
 }
 

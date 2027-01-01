@@ -1,3 +1,4 @@
+import { Spinner } from "@heroui/react";
 import { Suspense, lazy } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Shell from "./components/Shell";
@@ -46,7 +47,7 @@ const YearEnd = feature("YearEnd");
 function Loading() {
   return (
     <div className="auth-main">
-      <div className="note">Loading...</div>
+      <Spinner label="Loading..." />
     </div>
   );
 }

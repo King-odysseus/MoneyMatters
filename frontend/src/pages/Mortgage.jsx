@@ -7,11 +7,12 @@ import {
 import { CalendarDate } from "@internationalized/date";
 import { currency, del, get, post, put } from "../api";
 import { useAuth } from "../auth";
-import { PageHead, Stat, StatRow } from "../components/ui";
+import { PageHead, Stat, StatRow, ErrorNote } from "../components/ui";
 import {
   FormModal, MONTH_LONG, RowActions, SectionTitle, accountFields, accountValue, shortDate, todayIso, useAccounts,
   useCanWrite, useLoad,
 } from "./features/shared";
+import { confirmDialog } from "../components/confirm";
 
 const EMPTY_FORM = {
   loan_amount: "", start_date: "", term_years: 30,
@@ -154,7 +155,7 @@ export default function Mortgage() {
   ], { date: todayIso(), amount: schedule?.monthly_payment, record: true });
 
   async function removeMortgage() {
-    if (!window.confirm("Remove the mortgage, its payment log and rate changes? Spending already recorded stays.")) return;
+    if (!(await confirmDialog("Remove the mortgage, its payment log and rate changes? Spending already recorded stays."))) return;
     setError("");
     try {
       await del("/api/mortgage/");
@@ -170,7 +171,7 @@ export default function Mortgage() {
   ], { effective_date: todayIso() });
 
   async function removeRecord(path, row) {
-    if (!window.confirm("Delete this entry?")) return;
+    if (!(await confirmDialog("Delete this entry?"))) return;
     setError("");
     try {
       await del(`${path}${row.id}/`);
@@ -195,7 +196,7 @@ export default function Mortgage() {
     loadSchedule();
   }
 
-  if (error && mortgage === null) return <p className="text-danger" role="alert">{error}</p>;
+  if (error && mortgage === null) return <ErrorNote message={error} />;
   if (mortgage === null) return <p className="text-default-500">Loading mortgage...</p>;
 
   // One form body serves both the first-time setup card and the edit modal.
@@ -223,7 +224,7 @@ export default function Mortgage() {
     return (
       <>
         <PageHead title="Mortgage" sub="Track the loan, the fixed-rate switch and what-if scenarios." />
-        {error && <p className="mb-4 text-danger" role="alert">{error}</p>}
+        <ErrorNote message={error} />
         <Card shadow="md" radius="lg" className="max-w-3xl">
           {canWrite ? (
             <form onSubmit={save}>
@@ -257,7 +258,7 @@ export default function Mortgage() {
 
   const recordList = (items, empty, render) => (
     <CardBody className="gap-1 px-3 pb-4">
-      {logs.error && <p className="px-2 text-sm text-danger" role="alert">{logs.error}</p>}
+      <ErrorNote message={logs.error} />
       {!logs.data && !logs.error && <p className="px-2 text-sm text-default-500">Loading...</p>}
       {logs.data && items.length === 0 && <p className="px-2 text-sm text-default-500">{empty}</p>}
       {items.map(render)}
@@ -272,7 +273,7 @@ export default function Mortgage() {
         {canWrite && <Button variant="light" color="danger" radius="full" onPress={removeMortgage}>Remove mortgage</Button>}
       </PageHead>
 
-      {error && <p className="mb-4 text-danger" role="alert">{error}</p>}
+      <ErrorNote message={error} />
 
       {schedule && (
         <>

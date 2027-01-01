@@ -119,12 +119,12 @@ export default function Setup() {
               <div key={stage} className="flex flex-col">
                 <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-widest text-default-400">{stage}</p>
                 {steps.map((s) => (
-                  <button key={s.key} type="button" aria-current={s.key === step.key ? "step" : undefined}
-                    onClick={() => show(STEPS.findIndex((x) => x.key === s.key))}
-                    className={`flex items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary ${s.key === step.key ? "bg-primary-50 font-semibold text-primary" : "hover:bg-default-100"}`}>
+                  <Button key={s.key} variant="light" aria-current={s.key === step.key ? "step" : undefined}
+                    onPress={() => show(STEPS.findIndex((x) => x.key === s.key))}
+                    className={`h-auto min-h-8 justify-between whitespace-normal px-2 py-1.5 text-left ${s.key === step.key ? "bg-primary-50 font-semibold text-primary" : ""}`}>
                     <span>{s.title}</span>
                     {isDone(s) && <span className="text-xs font-medium text-success">Done</span>}
-                  </button>
+                  </Button>
                 ))}
               </div>
             ))}

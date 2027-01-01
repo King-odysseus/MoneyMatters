@@ -3,6 +3,7 @@
 import { Button, Card, CardBody } from "@heroui/react";
 import { currency, del, get, post } from "../../api";
 import { ErrorNote, SectionTitle, fetchAll, shortDate, todayIso, useLoad } from "./shared";
+import { confirmDialog } from "../../components/confirm";
 
 const MAIN = "main";
 const endpoint = (value) => {
@@ -54,7 +55,7 @@ export function TransferHistory({ transfers, canWrite, onDone }) {
   const { data, error, setError } = transfers;
 
   async function undo(row) {
-    if (!window.confirm("Delete this move? The balances go back to how they were.")) return;
+    if (!(await confirmDialog("Delete this move? The balances go back to how they were."))) return;
     try {
       await del(`/api/transfers/${row.id}/`);
       await onDone();

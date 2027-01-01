@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, useNavigate } from "react-router-dom";
 import { HeroUIProvider } from "@heroui/react";
 import App from "./App";
+import { ConfirmHost } from "./components/confirm";
 import { AuthProvider } from "./auth";
 import "./tailwind.css";
 import "./tokens.css";
@@ -22,6 +23,7 @@ createRoot(document.getElementById("root")).render(
       <AuthProvider>
         <AppProviders>
           <App />
+          <ConfirmHost />
         </AppProviders>
       </AuthProvider>
     </BrowserRouter>

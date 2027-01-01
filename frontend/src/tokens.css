@@ -270,18 +270,7 @@ a:hover { text-decoration: underline; }
    .sidebar mockup classes, so the rules above never reach it: the base
    "a:hover { text-decoration: underline; }" would underline the nav links,
    and the flex footer row can squash the profile avatar into an ellipse.
-   These hooks (mm-nav-link, mm-sidebar-avatar) fix both without touching
-   any other avatar or link in the app. */
-/* Sidebar nav links (mm-nav-link, applied in Shell.jsx): no browser
-   underline in the normal, hover, focus or active states. The rule is
-   scoped to the hook and sets no colors or backgrounds, so the HeroUI
-   text color, hover fill and focus ring utilities keep full control of
-   the link look. */
-a.mm-nav-link,
-a.mm-nav-link:hover,
-a.mm-nav-link:focus,
-a.mm-nav-link:focus-visible,
-a.mm-nav-link:active { text-decoration: none; }
+   The mm-sidebar-avatar hook fixes the avatar without touching any other. */
 /* Sidebar profile avatar (mm-sidebar-avatar, applied in Shell.jsx): a true
    circle at its rendered size, never flex-shrunk by the footer row, equal
    width and height, fully round. Scoped to this hook, so it does not restyle
@@ -577,37 +566,6 @@ tr.current-month td { background: var(--primary-soft); }
    HeroUI component, which draws its own bordered box. Element-level rules
    here used to reach the raw <input> inside a HeroUI wrapper and add a
    second border and extra padding on top of the component's own. */
-
-/* Badges: soft tinted pills */
-.badge {
-  display: inline-block;
-  padding: 2px var(--sp-2);
-  border-radius: 999px;
-  font-size: var(--fs-xs);
-  background: var(--surface-2);
-  color: var(--muted);
-  border: 1px solid var(--border);
-  white-space: nowrap;
-}
-.badge.bronze {
-  background: var(--primary-soft);
-  color: var(--primary);
-  border-color: transparent;
-  font-weight: 600;
-}
-:root[data-theme="dark"] .badge.bronze { color: var(--primary-strong); }
-.badge.success { background: var(--green-soft); color: var(--green); border-color: transparent; font-weight: 600; }
-.badge.danger { background: var(--red-soft); color: var(--red); border-color: transparent; font-weight: 600; }
-.badge.info { background: var(--secondary-soft); color: var(--secondary); border-color: transparent; font-weight: 600; }
-.badge .dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  margin-right: 4px;
-  vertical-align: middle;
-}
 
 /* Tabs: HeroUI-style pill segmented control */
 .tabs {

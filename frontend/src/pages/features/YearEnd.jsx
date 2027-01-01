@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import {
   Button, Card, CardBody, Checkbox, Chip, Select, SelectItem, Table, TableBody, TableCell, TableColumn,
   TableHeader, TableRow,
@@ -7,11 +6,12 @@ import {
 import { currency, get, post } from "../../api";
 import { useAuth } from "../../auth";
 import { rememberReturn } from "../../components/BackLinks";
-import { PageHead, Stat, StatRow } from "../../components/ui";
+import { AppLink, PageHead, Stat, StatRow } from "../../components/ui";
 import {
   ErrorNote, MONTH_LONG, SectionTitle, ViewerNote, fiscalYearOf, num, useCanWrite, useFeatureRecords, useLoad,
   yearLabel,
 } from "./shared";
+import { confirmDialog } from "../../components/confirm";
 
 const CHECKS = [
   ["Review unpaid bills", "/bills"],
@@ -76,14 +76,14 @@ export function YearEnd() {
     }
   }
 
-  function close() {
+  async function close() {
     const early = year === current ? "This year has not finished yet. " : "";
-    if (!window.confirm(`${early}Close ${label}? Nothing dated in it can be added or changed until an admin reopens it.`)) return;
+    if (!(await confirmDialog(`${early}Close ${label}? Nothing dated in it can be added or changed until an admin reopens it.`))) return;
     act(() => post("/api/year-end/close/", { year, carry: {} }));
   }
 
-  function reopen() {
-    if (!window.confirm(`Reopen ${label} so its entries can be changed again?`)) return;
+  async function reopen() {
+    if (!(await confirmDialog(`Reopen ${label} so its entries can be changed again?`))) return;
     act(() => post(`/api/year-end/${year}/reopen/`));
   }
 
@@ -120,8 +120,8 @@ export function YearEnd() {
               <Checkbox isSelected={checks.has(item)} isDisabled={!saved.records} onValueChange={(v) => tick(item, v)}>
                 <span className="text-sm font-medium">{item}</span>
               </Checkbox>
-              <Link className="text-sm text-primary" to={link}
-                onClick={() => rememberReturn("/yearend", "Year close-out")}>Open</Link>
+              <AppLink className="text-sm text-primary" to={link}
+                onClick={() => rememberReturn("/yearend", "Year close-out")}>Open</AppLink>
             </div>
           ))}
           <div className="flex flex-wrap items-center justify-end gap-3">

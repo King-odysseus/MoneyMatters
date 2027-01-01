@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { Button, Card, CardBody, Chip, Select, SelectItem } from "@heroui/react";
 import { currency, formatDate, toIsoDate } from "../api";
-import { Empty, ErrorNote, Loading, PageHead, useLoad } from "../components/ui";
+import { AppLink, Empty, ErrorNote, Loading, PageHead, useLoad } from "../components/ui";
 import { EventAction } from "./features/eventActions";
 
 const TYPES = [
@@ -42,7 +41,7 @@ function EventRow({ event, onDone, onError }) {
     <div className="flex flex-wrap items-center gap-2">
       <div className="min-w-0 flex-1">
         {event.link?.startsWith("/")
-          ? <Link to={event.link} className="block text-foreground no-underline">{body}</Link>
+          ? <AppLink to={event.link} className="block text-foreground no-underline">{body}</AppLink>
           : body}
       </div>
       <EventAction event={event} onDone={onDone} onError={onError} />

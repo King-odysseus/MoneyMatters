@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Button, Input } from "@heroui/react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { get, post } from "../api";
 import { useAuth } from "../auth";
 import AuthLayout, { PasswordInput } from "../components/AuthLayout";
+import { AppLink, ErrorNote } from "../components/ui";
 
 export default function SignUp() {
   const { setMe } = useAuth();
@@ -53,7 +54,7 @@ export default function SignUp() {
   const footer = (
     <div className="mt-6 text-center text-sm text-(--muted)">
       Already have an account?{" "}
-      <Link to="/signin" className="font-medium text-primary">Sign in</Link>
+      <AppLink to="/signin" className="font-medium text-primary">Sign in</AppLink>
     </div>
   );
 
@@ -80,7 +81,7 @@ export default function SignUp() {
         : "A few details and you are in."}
       footer={footer}
     >
-      {error && <div className="auth-error" role="alert">{error}</div>}
+      <ErrorNote message={error} />
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         <Input id="full_name" label="Full name" value={form.full_name} onValueChange={set("full_name")}
                autoComplete="name" required variant="faded" />

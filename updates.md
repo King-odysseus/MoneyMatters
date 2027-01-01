@@ -1,5 +1,12 @@
 # Updates
 
+## 2027-01-01 - HeroUI controls throughout and calmer light mode (Windows)
+
+- Changed: links, buttons, dropdowns, the year ledger table, messages, the phone menu and "are you sure" pop-ups are now HeroUI components. Hidden file pickers and the hand-drawn charts stay.
+- Changed: light mode is dimmer, and pop-ups dim the page instead of covering it with a white sheet.
+- Other OS: no migrations, no new packages. Run `npm test` and `npm run build` in frontend. Rebuild the desktop app.
+- Windows: 19 screen tests pass and the build succeeds; pages checked in a browser on a throwaway database. The installed app has not been rebuilt.
+
 ## 2027-01-01 - Connect an OpenAI-compatible model to the Assistant (Windows)
 
 - Added: an admin can enter an address, model and key on the Assistant page (GET/PUT/DELETE /api/assistant/settings/, ledger/ai.py). Off by default; the built-in answers stay as the fallback.

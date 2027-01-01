@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import {
+import { Link,
   Avatar, Button, Card, CardBody, Chip, Input, Modal, ModalBody, ModalContent,
   ModalHeader, Select, SelectItem, Switch, Tab, Tabs,
 } from "@heroui/react";
 import { api, del, formatDate, get, getAllPages, patch, post, put, setBaseCurrency, toIsoDate } from "../api";
 import { useAuth } from "../auth";
-import { ErrorNote, Loading, PageHead, useLoad } from "../components/ui";
+import { ErrorNote, Loading, Notice as Success, PageHead, useLoad } from "../components/ui";
 import { DISPLAY_SIZES, SizeControl } from "../components/Shell";
 import { LOCK_CHOICES, lockMinutes, setLockMinutes } from "../components/IdleLock";
 import { CategoryEditor, useCategories } from "./features/categories";
+import { confirmDialog } from "../components/confirm";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"];
@@ -33,11 +34,6 @@ function Panel({ title, sub, children }) {
       </CardBody>
     </Card>
   );
-}
-
-function Success({ children }) {
-  if (!children) return null;
-  return <p role="status" className="rounded-2xl bg-success/10 px-4 py-3 text-sm text-success">{children}</p>;
 }
 
 // Shared "run one request" state: busy flag, error text and a success message.
@@ -347,8 +343,8 @@ function MoneyTab({ household, onSaved, isAdmin, canWrite }) {
     if (ok) setForm(emptyRate());
   }
 
-  function removeRate(row) {
-    if (!window.confirm(`Delete the ${row.currency} rate dated ${formatDate(row.date)}?`)) return;
+  async function removeRate(row) {
+    if (!(await confirmDialog(`Delete the ${row.currency} rate dated ${formatDate(row.date)}?`))) return;
     rateAction.run(async () => {
       await del(`/api/exchange-rates/${row.id}/`);
       await loadRates();
@@ -439,8 +435,8 @@ function PotRow({ pot, canWrite, onPatch, onDelete }) {
     <div className="rounded-xl px-2 py-2 hover:bg-default-100">
       <div className="flex flex-wrap items-center gap-3">
         {canWrite ? (
-          <button type="button" className="h-5 w-5 shrink-0 rounded-full border border-default-300" style={{ background: pot.color }}
-            aria-label={`Change colour of ${pot.name}`} aria-expanded={picking} onClick={() => setPicking((v) => !v)} />
+          <Button isIconOnly radius="full" className="h-5 w-5 min-w-5 shrink-0 border border-default-300" style={{ background: pot.color }}
+            aria-label={`Change colour of ${pot.name}`} aria-expanded={picking} onPress={() => setPicking((v) => !v)} />
         ) : (
           <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{ background: pot.color }} />
         )}
@@ -466,10 +462,10 @@ function PotRow({ pot, canWrite, onPatch, onDelete }) {
       {picking && (
         <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={`Colours for ${pot.name}`}>
           {POT_COLORS.map((color) => (
-            <button key={color} type="button" aria-label={`Use colour ${color}`} aria-pressed={pot.color.toLowerCase() === color}
-              className={`h-7 w-7 rounded-full ${pot.color.toLowerCase() === color ? "ring-2 ring-foreground ring-offset-2" : ""}`}
+            <Button key={color} isIconOnly radius="full" aria-label={`Use colour ${color}`} aria-pressed={pot.color.toLowerCase() === color}
+              className={`h-7 w-7 min-w-7 ${pot.color.toLowerCase() === color ? "ring-2 ring-foreground ring-offset-2" : ""}`}
               style={{ background: color }}
-              onClick={async () => { if (await onPatch(pot, { color })) setPicking(false); }} />
+              onPress={async () => { if (await onPatch(pot, { color })) setPicking(false); }} />
           ))}
         </div>
       )}
@@ -493,8 +489,8 @@ function PotsTab({ canWrite }) {
 
   const patchPot = (pot, body) => run(async () => { await patch(`/api/pots/${pot.id}/`, body); await load(); });
 
-  function deletePot(pot) {
-    if (!window.confirm(`Delete the pot "${pot.name}"? Its transactions stay, but the pot disappears from balances.`)) return;
+  async function deletePot(pot) {
+    if (!(await confirmDialog(`Delete the pot "${pot.name}"? Its transactions stay, but the pot disappears from balances.`))) return;
     run(async () => { await del(`/api/pots/${pot.id}/`); await load(); });
   }
 
@@ -581,6 +577,7 @@ function Invites() {
   const [invites, setInvites] = useState(null);
   const [role, setRole] = useState("MEMBER");
   const [copiedId, setCopiedId] = useState(null);
+  const [shownLink, setShownLink] = useState("");
   const { busy, error, run } = useAction();
   useEffect(() => { run(async () => setInvites(await get("/api/invites/"))); }, []);
 
@@ -592,8 +589,8 @@ function Invites() {
     });
   }
 
-  function cancel(invite) {
-    if (!window.confirm("Cancel this invite link? It will stop working.")) return;
+  async function cancel(invite) {
+    if (!(await confirmDialog("Cancel this invite link? It will stop working."))) return;
     run(async () => {
       await del(`/api/invites/${invite.id}/`);
       setInvites((prev) => prev.filter((i) => i.id !== invite.id));
@@ -608,13 +605,14 @@ function Invites() {
       setTimeout(() => setCopiedId(null), 1500);
     } catch {
       // Clipboard can be blocked; show the link so it can be copied by hand.
-      window.prompt("Copy this invite link:", link);
+      setShownLink(link);
     }
   }
 
   return (
     <Panel title="Invite by link" sub="The person opens the link and chooses their own password.">
       <ErrorNote message={error} />
+      {shownLink && <Input readOnly label="Copy this invite link" value={shownLink} onFocus={(e) => e.target.select()} />}
       <form onSubmit={create} className="flex flex-wrap items-end gap-3">
         <Select label="Role for the new person" className="max-w-56" disallowEmptySelection selectedKeys={[role]}
           onSelectionChange={(keys) => setRole([...keys][0])}>
@@ -665,8 +663,8 @@ function PeopleTab({ members, reload, isAdmin }) {
     await reload();
   }, `Sign-in details for ${member.display_name} saved.`);
 
-  function remove(member) {
-    if (!window.confirm(`Remove ${member.display_name}? They will no longer be able to sign in.`)) return;
+  async function remove(member) {
+    if (!(await confirmDialog(`Remove ${member.display_name}? They will no longer be able to sign in.`))) return;
     run(async () => {
       await del(`/api/members/${member.id}/`);
       await reload();
@@ -781,7 +779,7 @@ function PhoneAccessPanel() {
           {access.data.url && (
             <p className="break-all text-sm text-default-500">
               On your phone, join the same Wi-Fi and open{" "}
-              <a className="font-semibold text-primary underline" href={access.data.url}>{access.data.url}</a>
+              <Link className="text-[length:inherit] font-semibold" underline="always" href={access.data.url}>{access.data.url}</Link>
             </p>
           )}
           <p className="text-xs text-default-500">

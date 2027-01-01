@@ -19,12 +19,13 @@ import {
 import { CalendarDate } from "@internationalized/date";
 import { api, currency, del, get, getAllPages, patch, post, put } from "../api";
 import { useAuth } from "../auth";
-import { PageHead, Stat, StatRow } from "../components/ui";
+import { PageHead, Stat, StatRow, ErrorNote } from "../components/ui";
 import {
   AccountSelect, FormModal, RowActions, SectionTitle, accountFields, accountValue, cleanAmount, fiscalMonths,
   fiscalYearOf, monthKey, shortDate, sourceLabel, todayIso, useAccounts, useLoad, withCurrent, yearLabel,
 } from "./features/shared";
 import { ManageCategories, useCategories } from "./features/categories";
+import { confirmDialog } from "../components/confirm";
 
 // Money in: regular sources that are ticked off as they arrive, plus one-off
 // entries. Only money that has arrived is counted, so ticking a source creates
@@ -170,7 +171,7 @@ export default function Income() {
   });
 
   async function sourceAction(question, request) {
-    if (!window.confirm(question)) return;
+    if (!(await confirmDialog(question))) return;
     setError("");
     try {
       await request();
@@ -198,7 +199,7 @@ export default function Income() {
     },
   });
 
-  if (error && !rows) return <p className="text-danger" role="alert">{error}</p>;
+  if (error && !rows) return <ErrorNote message={error} />;
   if (!rows) return <p className="text-default-500">Loading money in...</p>;
 
   const visible = view === "month" ? inMonth : inYear;
@@ -242,7 +243,7 @@ export default function Income() {
   }
 
   async function removeEntry(tx) {
-    if (!canWrite || !window.confirm(`Delete ${tx.category} ${currency(tx.amount, tx.currency)}?`)) return;
+    if (!canWrite || !(await confirmDialog(`Delete ${tx.category} ${currency(tx.amount, tx.currency)}?`))) return;
     setError("");
     try {
       await api(`/api/transactions/${tx.id}/`, { method: "DELETE" });
@@ -292,7 +293,7 @@ export default function Income() {
               Regular income
             </SectionTitle>
             <CardBody className="gap-1 px-3 pb-4">
-              {sources.error && <p className="px-2 text-sm text-danger" role="alert">{sources.error}</p>}
+              <ErrorNote message={sources.error} />
               {!sources.data && !sources.error && <p className="px-2 text-sm text-default-500">Loading...</p>}
               {sources.data?.list.length === 0 && (
                 <p className="px-2 text-sm text-default-500">No regular income set up yet.</p>
@@ -343,7 +344,7 @@ export default function Income() {
             <Button size="sm" variant="bordered" radius="full" onPress={() => step(1)}>Later</Button>
           </div>
 
-          {error && <div className="auth-error" role="alert">{error}</div>}
+          <ErrorNote message={error} />
 
           <Card shadow="md" radius="lg">
             <CardHeader className="px-5 pt-5">

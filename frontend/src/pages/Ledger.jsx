@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
-import { Button, Select, SelectItem } from "@heroui/react";
-import { Link } from "react-router-dom";
+import {
+  Button, Card, CardBody, Chip, Select, SelectItem, Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
+} from "@heroui/react";
 import { currency, get, signedMoney } from "../api";
 import { useAuth } from "../auth";
 import { fiscalYearOf, yearLabel } from "./features/shared";
+import { AppLink, ErrorNote, Loading, PageHead } from "../components/ui";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"];
 
-const DASH = <span className="note-inline">-</span>;
+const DASH = <span className="text-default-400">-</span>;
+const tone = (n) => (n < 0 ? "text-danger" : "text-success");
 
 // The ledger is derived, not entered: every figure below is aggregated
 // server-side from the household's transactions, so this page only reads.
@@ -28,8 +31,8 @@ export default function Ledger() {
     return () => { alive = false; };
   }, [year]);
 
-  if (error && !data) return <div className="auth-error" role="alert">{error}</div>;
-  if (!data) return <div className="note">Loading ledger...</div>;
+  if (error && !data) return <ErrorNote message={error} />;
+  if (!data) return <Loading label="Loading ledger..." />;
 
   const pots = data.pots;
   const opening = Number(data.opening_balance ?? 0);
@@ -43,104 +46,86 @@ export default function Ledger() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Ledger {yearLabel(year, startMonth)}</h1>
-          <p className="sub">
-            Worked out from your transactions and bills. Savings is income minus expenses, and the running total
-            adds each month to what you started the year with. Press a month to see its entries.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            aria-label="Ledger year"
-            selectedKeys={[String(year)]}
-            onSelectionChange={(keys) => setYear(Number([...keys][0]))}
-            className="w-28"
-            size="sm"
-            variant="bordered"
-          >
-            {/* HeroUI's Select trigger renders the selected item's label only
-                when the child is a string; a numeric child leaves the closed
-                trigger blank. */}
-            {years.map((y) => (
-              <SelectItem key={String(y)}>{String(y)}</SelectItem>
-            ))}
-          </Select>
-          <Button size="sm" variant="bordered" isIconOnly radius="full"
-            aria-label="Previous year" onPress={() => setYear(year - 1)}>
-            &larr;
-          </Button>
-          <Button size="sm" variant="bordered" isIconOnly radius="full"
-            aria-label="Next year" onPress={() => setYear(year + 1)}>
-            &rarr;
-          </Button>
-          <Button as="a" href={`/api/export/ledger.csv?year=${year}`} download size="sm" variant="flat" radius="full">
-            Download spreadsheet
-          </Button>
-        </div>
-      </div>
+      <PageHead title={`Ledger ${yearLabel(year, startMonth)}`}
+        sub="Worked out from your transactions and bills. Savings is income minus expenses, and the running total adds each month to what you started the year with. Press a month to see its entries.">
+      <Select
+        aria-label="Ledger year"
+        selectedKeys={[String(year)]}
+        onSelectionChange={(keys) => setYear(Number([...keys][0]))}
+        className="w-28"
+        size="sm"
+        variant="bordered"
+      >
+        {/* HeroUI's Select trigger renders the selected item's label only
+            when the child is a string; a numeric child leaves the closed
+            trigger blank. */}
+        {years.map((y) => (
+          <SelectItem key={String(y)}>{String(y)}</SelectItem>
+        ))}
+      </Select>
+      <Button size="sm" variant="bordered" isIconOnly radius="full"
+        aria-label="Previous year" onPress={() => setYear(year - 1)}>
+        &larr;
+      </Button>
+      <Button size="sm" variant="bordered" isIconOnly radius="full"
+        aria-label="Next year" onPress={() => setYear(year + 1)}>
+        &rarr;
+      </Button>
+      <Button as="a" href={`/api/export/ledger.csv?year=${year}`} download size="sm" variant="flat" radius="full">
+        Download spreadsheet
+      </Button>
+      </PageHead>
 
-      {error && <div className="auth-error" role="alert">{error}</div>}
+      <ErrorNote message={error} />
 
-      <div className="card">
-        <div className="table-scroll">
-          <table className="ledger-table">
-            <thead>
-              <tr>
-                <th>Month</th>
-                <th>Income</th>
-                <th>Expenses</th>
-                <th>Savings</th>
-                <th>Running total</th>
-                {pots.map((p) => <th key={p.id}>{p.name}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Opening balance</td>
-                <td />
-                <td />
-                <td />
-                <td className={opening < 0 ? "negative" : undefined}>{currency(opening)}</td>
-                {pots.map((p) => <td key={p.id} />)}
-              </tr>
-              {rows.map(({ number, year: calendarYear, entry, is_current, running: total }) => {
-                const savings = entry ? Number(entry.savings) : 0;
-                const rowYear = calendarYear ?? year;
-                return (
-                  <tr key={number} className={is_current ? "current-month" : undefined}>
-                    <td>
-                      <Link to={`/transactions?month=${rowYear}-${String(number).padStart(2, "0")}`}>
-                        {MONTH_NAMES[number - 1]}{rowYear !== year ? ` ${rowYear}` : ""}
-                      </Link>
-                      {is_current ? <span className="badge bronze ml-1.5">now</span> : null}
-                    </td>
-                    <td>{entry ? currency(entry.joint_income) : DASH}</td>
-                    <td>{entry ? currency(entry.expenses) : DASH}</td>
-                    <td className={entry ? (savings < 0 ? "negative" : "positive") : "note-inline"}>
-                      {entry ? currency(savings) : DASH}
-                    </td>
-                    <td className={total < 0 ? "negative" : undefined}>{entry ? currency(total) : DASH}</td>
-                    {pots.map((p) => {
-                      const move = data.pot_rows[`${p.id}:${rowYear}-${String(number).padStart(2, "0")}`];
-                      return (
-                        <td key={p.id}>
-                          {move !== undefined ? (
-                            <span className={Number(move) < 0 ? "negative" : "positive"}>
-                              {signedMoney(move)}
-                            </span>
-                          ) : DASH}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Card shadow="md" radius="lg">
+        <CardBody className="p-3">
+          <div className="overflow-x-auto">
+            <Table aria-label={`Ledger ${yearLabel(year, startMonth)}`} removeWrapper isCompact>
+              <TableHeader>
+                {["Month", "Income", "Expenses", "Savings", "Running total", ...pots.map((p) => p.name)].map((title, i) => (
+                  <TableColumn key={i} align={i ? "end" : "start"}>{title}</TableColumn>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {[
+                  <TableRow key="opening">
+                    {["Opening balance", "", "", "",
+                      <span className={opening < 0 ? "text-danger" : undefined}>{currency(opening)}</span>,
+                      ...pots.map(() => "")].map((cell, i) => <TableCell key={i} className="whitespace-nowrap">{cell}</TableCell>)}
+                  </TableRow>,
+                  ...rows.map(({ number, year: calendarYear, entry, is_current, running: total }) => {
+                    const savings = entry ? Number(entry.savings) : 0;
+                    const rowYear = calendarYear ?? year;
+                    const month = `${rowYear}-${String(number).padStart(2, "0")}`;
+                    const cells = [
+                      <>
+                        <AppLink to={`/transactions?month=${month}`}>
+                          {MONTH_NAMES[number - 1]}{rowYear !== year ? ` ${rowYear}` : ""}
+                        </AppLink>
+                        {is_current ? <Chip size="sm" variant="flat" color="primary" className="ml-1.5">now</Chip> : null}
+                      </>,
+                      entry ? currency(entry.joint_income) : DASH,
+                      entry ? currency(entry.expenses) : DASH,
+                      entry ? <span className={tone(savings)}>{currency(savings)}</span> : DASH,
+                      entry ? <span className={total < 0 ? "text-danger" : undefined}>{currency(total)}</span> : DASH,
+                      ...pots.map((p) => {
+                        const move = data.pot_rows[`${p.id}:${month}`];
+                        return move !== undefined ? <span className={tone(Number(move))}>{signedMoney(move)}</span> : DASH;
+                      }),
+                    ];
+                    return (
+                      <TableRow key={number} className={is_current ? "bg-default-100" : undefined}>
+                        {cells.map((cell, i) => <TableCell key={i} className="whitespace-nowrap tabular-nums">{cell}</TableCell>)}
+                      </TableRow>
+                    );
+                  }),
+                ]}
+              </TableBody>
+            </Table>
+          </div>
+        </CardBody>
+      </Card>
     </>
   );
 }

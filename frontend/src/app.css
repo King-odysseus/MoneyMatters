@@ -10,7 +10,6 @@ main > * { min-width: 0; }
    (App.jsx); the auth pages themselves are styled by AuthLayout.jsx with
    Tailwind utilities and the tokens.css variables. */
 .auth-main { display: flex; align-items: center; justify-content: center; padding: var(--sp-6) var(--sp-4); }
-.auth-error { background: var(--red-soft); color: var(--red); border-radius: var(--radius-sm); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); margin-bottom: var(--sp-4); }
 .auth-success { background: var(--green-soft); color: var(--green); border-radius: var(--radius-sm); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); margin-bottom: var(--sp-4); }
 .steps { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-6); }
 .steps .step { flex: 1; height: 4px; border-radius: var(--radius-full); background: var(--surface-2); }
@@ -114,9 +113,6 @@ main > * { min-width: 0; }
 .pie-stats .stat .value.keep { color: var(--green); }
 
 /* ---------- Ledger page ---------- */
-.ledger-table td, .ledger-table th { text-align: right; }
-.ledger-table td:first-child, .ledger-table th:first-child { text-align: left; }
-.ledger-table tr.current-month td { background: var(--surface-2); }
 
 /* ---------- Expenses month grid ---------- */
 .month-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--sp-1); }
@@ -157,7 +153,6 @@ th.col-actions, td.col-actions { text-align: right; padding-right: 0; }
   width: 22px; height: 22px; border-radius: 50%;
   border: 1px solid var(--border); cursor: pointer;
 }
-.note-inline { color: var(--muted); }
 
 /* Expenses page: one dot per month; solid when the expense applies. */
 .mcell-dot {
@@ -210,92 +205,6 @@ th.col-actions, td.col-actions { text-align: right; padding-right: 0; }
 
 /* Mortgage schedule can run to hundreds of rows: cap the height, keep it scrollable. */
 .schedule-scroll { max-height: 420px; overflow-y: auto; }
-
-/* ---------- Mobile navigation (below 720px) ----------
-   The sidebar is hidden at this width (see Shell.jsx), so a pill-shaped
-   bottom bar carries the four pinned pages plus a raised centre "More"
-   button that opens an off-canvas drawer with the full menu and sign-out. */
-.mm-bottom-nav {
-  position: fixed;
-  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 6px;
-  border-radius: var(--radius-full, 999px);
-  background: var(--surface, #fff);
-  border: 1px solid var(--border);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
-  max-width: calc(100vw - 16px);
-}
-.mm-bottom-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 10px;
-  border-radius: var(--radius-full, 999px);
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.mm-bottom-item.active { color: var(--primary); background: rgb(61 90 153 / 0.10); }
-:root[data-theme="dark"] .mm-bottom-item.active { background: rgb(122 151 212 / 0.16); }
-/* The raised centre button sits half above the pill so it reads as "open
-   everything else" rather than another flat slot. */
-.mm-more-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  margin: -22px 4px 0;
-  padding: 10px 14px 8px;
-  border-radius: var(--radius-full, 999px);
-  background: var(--primary);
-  color: #fff;
-  border: none;
-  font-size: 10.5px;
-  font-weight: 700;
-  cursor: pointer;
-  box-shadow: 0 6px 16px rgb(61 90 153 / 0.4);
-}
-.mm-more-btn.open { transform: translateY(2px); box-shadow: 0 3px 8px rgb(61 90 153 / 0.4); }
-
-/* Off-canvas drawer opened by More. */
-.mm-drawer-root { position: fixed; inset: 0; z-index: 60; }
-.mm-drawer-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgb(15 23 42 / 0.45);
-}
-.mm-drawer {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(320px, 86vw);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4, 16px);
-  padding: 20px 14px calc(20px + env(safe-area-inset-bottom, 0px));
-  background: var(--surface, #fff);
-  border-left: 1px solid var(--border);
-  box-shadow: -12px 0 32px rgb(0 0 0 / 0.18);
-  overflow-y: auto;
-}
-.mm-drawer-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px;
-  border-radius: 16px;
-  background: var(--surface-2, #f1f3f7);
-}
 
 /* ---------- Responsive: same breakpoints as the mockups ---------- */
 @media (max-width: 1100px) {

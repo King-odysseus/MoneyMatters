@@ -11,6 +11,7 @@ import {
   yearLabel,
 } from "./features/shared";
 import { ManageCategories, useCategories } from "./features/categories";
+import { confirmDialog } from "../components/confirm";
 
 const FREQUENCIES = { weekly: "Weekly", monthly: "Monthly", quarterly: "Every 3 months", yearly: "Yearly" };
 // Older rows stored codes instead of member names.
@@ -103,7 +104,7 @@ export default function Expenses() {
 
   async function removeBill(bill) {
     const question = `Delete "${bill.name}"? If it applied in earlier months it is ended instead, so past figures stay right.`;
-    if (!window.confirm(question)) return;
+    if (!(await confirmDialog(question))) return;
     setError("");
     try {
       await del(`/api/recurring-expenses/${bill.id}/`);
