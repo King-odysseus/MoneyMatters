@@ -121,7 +121,7 @@ export function Assistant() {
   return (
     <div className="mx-auto flex h-[calc(100dvh-12rem)] min-h-[30rem] w-full max-w-3xl flex-col gap-3">
       {history.data?.length > 0 && canWrite && (
-        <Button size="sm" variant="light" color="danger" radius="full" className="shrink-0 self-end"
+        <Button size="sm" variant="light" color="danger" radius="full" className="mr-14 shrink-0 self-end xl:mr-0"
           onPress={chat.clear}>Clear chat</Button>
       )}
       {showModel && isAdmin && ai.data && (
