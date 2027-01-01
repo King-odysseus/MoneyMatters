@@ -1,5 +1,10 @@
 # Updates
 
+## 2027-01-01 - AI model card shadow (Windows)
+
+- Fixed: the AI model card's shadow was cut off into a grey band. While the settings are open they now take the conversation's place (features/Assistant.jsx).
+- Other OS: no migrations, no new packages. Run `npm run build` in frontend. Rebuild the desktop app.
+
 ## 2027-01-01 - Files and agent prompts in the assistant (Windows)
 
 - Added: attach an Excel, CSV, PDF or text file to a question; its text goes to the connected model and is not saved (ledger/attachments.py, features/assistantChat.jsx).

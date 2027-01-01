@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation } from "react-router-dom";
-import { Button, Card, CardBody, Input } from "@heroui/react";
+import { Button, Card, CardBody, Input, cn } from "@heroui/react";
 import { del, put } from "../../api";
 import { useAuth } from "../../auth";
 import { Notice, greeting } from "../../components/ui";
@@ -64,7 +64,7 @@ function AiModel({ current, onChange }) {
   }
 
   return (
-    <Card shadow="md" radius="lg" className="mb-4">
+    <Card shadow="md" radius="lg">
       <SectionTitle hint="Use any OpenAI-compatible service for fuller answers."
         action={!open && (
           <Button size="sm" variant="flat" color="primary" radius="full" onPress={edit}>
@@ -117,19 +117,19 @@ export function Assistant() {
   // The floating chat sends admins here with the settings already open.
   const [showModel, setShowModel] = useState(Boolean(useLocation().state?.model));
   const name = (me.profile.display_name || "").split(" ")[0] || "there";
+  // The settings stand in for the conversation and let the page scroll: a
+  // scrolling box around the card would cut its shadow off.
+  const modelOpen = showModel && isAdmin && Boolean(ai.data);
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-12rem)] min-h-[30rem] w-full max-w-3xl flex-col gap-3">
+    <div className={cn("mx-auto flex w-full max-w-3xl flex-col gap-3", !modelOpen && "h-[calc(100dvh-12rem)] min-h-[30rem]")}>
       {history.data?.length > 0 && canWrite && (
         <Button size="sm" variant="light" color="danger" radius="full" className="mr-14 shrink-0 self-end xl:mr-0"
           onPress={chat.clear}>Clear chat</Button>
       )}
-      {showModel && isAdmin && ai.data && (
-        <div className="mm-scroll max-h-full shrink-0 overflow-y-auto">
-          <AiModel current={ai.data} onChange={ai.setData} />
-        </div>
-      )}
-      {started ? (
+      {modelOpen ? (
+        <AiModel current={ai.data} onChange={ai.setData} />
+      ) : started ? (
         <ChatLog chat={chat} canWrite={canWrite} className="flex-1" />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center">
