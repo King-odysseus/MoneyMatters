@@ -4,9 +4,13 @@ from decimal import Decimal
 
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.models import Household
+
+from .autopay import apply_auto_payments
 from .common import money, payload_number
 from .figures import ZERO, month_totals
 from .fx import base_converter
@@ -99,7 +103,7 @@ def calendar_events(household, start, end):
                 mortgage.currency, status, "/mortgage")
 
     records = FeatureRecord.objects.filter(
-        household=household, kind__in=["fee", "t-bill", "project"]).order_by("id")
+        household=household, kind__in=["fee", "t-bill", "project", "renewal"]).order_by("id")
     for record in records:
         payload = record.payload
         currency = payload.get("currency") or base
@@ -114,6 +118,13 @@ def calendar_events(household, start, end):
             title = str(payload.get("child") or payload.get("name") or "Fee")
             add(due, "fee", f"{title} fee", left or total, currency,
                 _status(left == 0, due, today), "/fees")
+        elif record.kind == "renewal":
+            due = _parse_date(payload.get("due_date"))
+            if due is None:
+                continue
+            add(due, "renewal", f"{payload.get('name', 'Renewal')} renews",
+                payload_number(payload, "amount") or ZERO, currency,
+                "overdue" if due < today else "expected", "/renewals", record.id)
         elif record.kind == "t-bill":
             maturity = _parse_date(payload.get("maturity"))
             if maturity is None or payload.get("cashed_on"):
@@ -156,7 +167,27 @@ def reminders(household):
         return e["status"] == "expected" and today <= e["date"] <= soon
 
     events = calendar_events(household, today - timedelta(days=366), soon)
-    return serialise_events([e for e in events if wanted(e)]) + budget_alerts(household, today)
+    return (serialise_events([e for e in events if wanted(e) and e["type"] != "renewal"])
+            + renewal_alerts(household, today) + budget_alerts(household, today))
+
+
+def renewal_alerts(household, today):
+    """Renewals within the notice each one asks for, or already past."""
+    rows = []
+    for record in FeatureRecord.objects.filter(household=household,
+                                               kind=FeatureRecord.Kind.RENEWAL).order_by("id"):
+        payload = record.payload
+        due = _parse_date(payload.get("due_date"))
+        notice = int(payload_number(payload, "remind_days") or 30)
+        if due is None or due > today + timedelta(days=notice):
+            continue
+        rows.append({
+            "date": due.isoformat(), "type": "renewal",
+            "title": f"{payload.get('name', 'Renewal')} renews",
+            "amount": money(payload_number(payload, "amount")) if payload.get("amount") else None,
+            "currency": household.base_currency, "status": "overdue" if due < today else "due",
+            "link": "/renewals", "item_id": record.id, "month": month_key(due.year, due.month)})
+    return rows
 
 
 def budget_alerts(household, today):
@@ -191,6 +222,27 @@ def budget_alerts(household, today):
     return rows
 
 
+class BillsDueView(APIView):
+    """How many bills fall due today or tomorrow, for the desktop pop-up. It
+    answers without a sign-in so reminders still appear after the app has
+    locked, so it gives a count only, and only to this computer."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        if request.META.get("REMOTE_ADDR") not in ("127.0.0.1", "::1"):
+            return Response({"detail": "Not found."}, status=404)
+        household = Household.objects.first()
+        if household is None:
+            return Response({"count": 0})
+        apply_auto_payments(household)
+        today = timezone.localdate()
+        events = calendar_events(household, today, today + timedelta(days=1))
+        return Response({"count": sum(
+            1 for e in events if e["type"] == "bill" and e["status"] != "paid")})
+
+
 class CalendarView(APIView):
     permission_classes = [IsHouseholdMember]
 
@@ -221,14 +273,17 @@ def requested_year(request):
     return int(raw)
 
 
-def _category_totals(household, months, convert):
+def _category_totals(household, months, convert, until=None):
     totals = {}
+    last = day_in_month(*months[-1])
+    if until is not None:
+        last = min(last, until)
     for tx in Transaction.objects.filter(
             household=household, kind__in=Transaction.EXPENSE_KINDS,
-            date__range=(date(*months[0], 1), day_in_month(*months[-1]))):
+            date__range=(date(*months[0], 1), last)):
         totals[tx.category] = (totals.get(tx.category, ZERO)
                                + convert(tx.amount, tx.currency, tx.date))
-    today = timezone.localdate()
+    today = until or timezone.localdate()
     for bill in RecurringExpense.objects.filter(household=household):
         for year, month in months:
             if (year, month) <= (today.year, today.month) and bill.active_in(year, month):
@@ -283,11 +338,23 @@ class ReportsView(APIView):
         before = month_totals(household, earlier, convert)
         empty = {"income": ZERO, "expenses": ZERO, "savings": ZERO}
         categories = _category_totals(household, months, convert)
-        old_categories = _category_totals(household, earlier, convert)
+        # A year still running is set against the same stretch of the one before.
+        today = timezone.localdate()
+        running = year == fiscal_year_of(household, today)
+        cut = (day_in_month(today.year - 1, today.month, today.day)
+               if running else None)
+        old_categories = _category_totals(household, earlier, convert, cut)
+        to_date = None
+        if cut is not None:
+            partial = month_totals(household, earlier, convert, cut).values()
+            to_date = {
+                f"previous_{key}": money(sum((row[key] for row in partial), ZERO))
+                for key in ("income", "expenses", "savings")}
         names = sorted(set(categories) | set(old_categories),
                        key=lambda c: (-categories.get(c, ZERO), c))
         return Response({
             "year": year,
+            "to_date": to_date,
             "currency": household.base_currency,
             "months": [{
                 "number": month, "year": calendar_year,

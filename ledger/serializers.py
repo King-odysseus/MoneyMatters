@@ -130,7 +130,7 @@ class RecurringExpenseSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "amount", "currency", "owner", "category",
                   "budget", "skipped_months", "paid_months", "month_amounts",
                   "start_date", "end_date", "frequency", "due_day", "amount_history",
-                  "account_id"]
+                  "account_id", "auto_pay"]
         # Paid state and per-month amounts change only through the dedicated
         # actions, which validate the month key and the amount.
         read_only_fields = ["id", "paid_months", "month_amounts", "amount_history"]

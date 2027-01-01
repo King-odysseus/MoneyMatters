@@ -6,6 +6,7 @@ another household's object id 404s instead of leaking data. Writes follow
 the permission roles: VIEWERs are read-only, admin-only actions say so.
 """
 import re
+import secrets
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -23,6 +24,7 @@ from .figures import (ZERO, account_balances, joint_account_summary, month_revie
                       month_totals, payload_base, pot_balances, safe_to_spend,
                       savings_before, shared_balances, until_payday)
 from .fx import CURRENCIES, base_converter
+from .autopay import mark_past_bills_paid
 from . import linked
 from .insights import reminders
 from .wealth import net_worth
@@ -100,6 +102,45 @@ class TransactionViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet):
         ensure_open(self.request.household, instance.date)
         instance.delete()
 
+    @action(methods=["post"], detail=True, url_path="split")
+    def split(self, request, pk=None):
+        """Move parts of one purchase into other categories. The amounts given
+        come off this entry, which keeps the rest and its receipt."""
+        entry = self.get_object()
+        self._refuse_linked(entry)
+        ensure_open(request.household, entry.date)
+        if not entry.is_expense or entry.income_source_id:
+            raise ValidationError({"detail": "Only spending can be split."})
+        parts = request.data.get("parts")
+        if not isinstance(parts, list) or not 1 <= len(parts) <= 10:
+            raise ValidationError({"detail": "Give between one and ten parts."})
+        wanted = []
+        for part in parts:
+            category = str(part.get("category") or "").strip() if isinstance(part, dict) else ""
+            try:
+                amount = Decimal(str(part.get("amount"))).quantize(Decimal("0.01"))
+            except (InvalidOperation, AttributeError):
+                raise ValidationError({"detail": "Each part needs an amount."})
+            if not category or len(category) > 40 or not amount.is_finite() or amount <= 0:
+                raise ValidationError(
+                    {"detail": "Each part needs a category and an amount above zero."})
+            wanted.append((category, amount))
+        if sum(amount for _category, amount in wanted) >= entry.amount:
+            raise ValidationError(
+                {"detail": "The parts must add up to less than the whole purchase."})
+        with transaction.atomic():
+            entry.split_group = entry.split_group or secrets.token_hex(8)
+            entry.amount -= sum(amount for _category, amount in wanted)
+            entry.save(update_fields=["amount", "split_group"])
+            for category, amount in wanted:
+                Transaction.objects.create(
+                    household=entry.household, date=entry.date, kind=entry.kind,
+                    name=entry.name, category=category, amount=amount, currency=entry.currency,
+                    pot=entry.pot, account_id=entry.account_id, paid_by=entry.paid_by,
+                    notes=entry.notes, import_batch=entry.import_batch,
+                    split_group=entry.split_group, created_by=entry.created_by)
+        return Response(self.get_serializer(entry).data)
+
     def filter_queryset(self, queryset):
         """Optional ?month=YYYY-MM (and/or ?year=YYYY) and ?kind= filters on
         top of the household scoping. Filtering the queryset rather than the
@@ -155,6 +196,10 @@ class RecurringExpenseViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet
             for key in set(skipped) ^ set(bill.skipped_months):
                 ensure_month_open(self.request.household, key)
         bill = serializer.save()
+        if not bill.auto_pay and bill.auto_paid_through:
+            # Switched off: switching it on again starts afresh.
+            bill.auto_paid_through = ""
+            bill.save(update_fields=["auto_paid_through"])
         if bill.currency != old_currency:
             # Old figures in another currency would be misread as the new one.
             bill.amount_history = {}
@@ -191,6 +236,11 @@ class RecurringExpenseViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet
         if not 1 <= month <= 12 or not 1 <= year <= 9998:
             return None
         return f"{year}-{month:02d}"
+
+    @action(methods=["post"], detail=False, url_path="mark-past-paid")
+    def mark_past_paid(self, request):
+        """"I have already paid these": clear every bill that has fallen due."""
+        return Response({"marked": mark_past_bills_paid(request.household)})
 
     @action(methods=["post"], detail=True, url_path="paid")
     def paid(self, request, pk=None):
@@ -741,6 +791,19 @@ def validate_feature_payload(kind, payload):
             return "Give at least two letters to look for."
         if not isinstance(category, str) or not 0 < len(category.strip()) <= 40:
             return "Choose a category."
+    if kind == "renewal":
+        name = payload.get("name")
+        if not isinstance(name, str) or not name.strip():
+            return "A name is required."
+        if not payload.get("due_date") or not _is_optional_date(payload.get("due_date")):
+            return "The renewal date must look like 2026-01-31."
+        for key in ("amount", "every_months", "remind_days"):
+            if payload.get(key) not in (None, "") and not _is_non_negative_number(payload[key]):
+                return f"{key.replace('_', ' ')} must be a number."
+    if kind == "account":
+        for key in ("rate", "min_payment"):
+            if payload.get(key) not in (None, "") and not _is_non_negative_number(payload[key]):
+                return "The interest rate and minimum payment must be numbers."
     if kind == "settlement":
         # Member ids are checked when balances are worked out: a settlement
         # naming someone outside the household is simply not counted.

@@ -85,8 +85,10 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'accounts.middleware.CurrentHouseholdMiddleware',
+    'config.localtime.LocalTimeMiddleware',
     'accounts.backups.DailyBackupMiddleware',
     'ledger.history.HistoryActorMiddleware',
+    'ledger.autopay.AutoPayMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -192,7 +194,7 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],
-    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'DEFAULT_PAGINATION_CLASS': 'config.pagination.Pagination',
     'PAGE_SIZE': 50,
     # Slows down password guessing once the app is open to the home network.
     'DEFAULT_THROTTLE_RATES': {'signin': '20/min'},

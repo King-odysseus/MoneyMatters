@@ -442,7 +442,8 @@ class ExportImportTests(Base):
                          [(2, "INCOME", "1200.50"), (3, "EXPENSE", "12.00")])
         self.assertTrue(rows[2]["error"] and rows[3]["error"])
         self.assertFalse(Transaction.objects.exists())
-        self.assertEqual(self.upload("a,b\n1,2\n").status_code, 400)
+        # Unknown column names are asked about rather than refused.
+        self.assertTrue(self.upload("a,b\n1,2\n").json()["needs_mapping"])
         self.assertEqual(self.upload("").status_code, 400)
         many = "date,name,amount\n" + "2026-06-01,a,1\n" * 2001
         self.assertEqual(self.upload(many).status_code, 400)

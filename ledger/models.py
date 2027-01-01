@@ -151,6 +151,9 @@ class Transaction(models.Model):
         "accounts.UserProfile", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="+",
     )
+    # Shared by the entries one purchase was split into, so a statement import
+    # still recognises the whole amount.
+    split_group = models.CharField(max_length=16, blank=True, default="")
     # A photo or PDF of the receipt, kept in the data folder under a random
     # name and only ever served to this household (see receipts.py).
     receipt = models.FileField(upload_to="receipts/", blank=True, default="")
@@ -240,6 +243,11 @@ class RecurringExpense(models.Model):
     # {"YYYY-MM": import batch} for months a bank statement import marked
     # paid, so undoing that import also un-marks them.
     paid_by_import = models.JSONField(default=dict, blank=True)
+
+    # Paid by direct debit or standing order: ticked off on its due date.
+    auto_pay = models.BooleanField(default=False)
+    # Last "YYYY-MM" the automatic tick has dealt with (see autopay.py).
+    auto_paid_through = models.CharField(max_length=7, blank=True, default="")
 
     class Meta:
         ordering = ["category", "name"]
@@ -339,6 +347,8 @@ class FeatureRecord(models.Model):
         CHECKLIST = "checklist", "Year close-out checklist"
         IMPORT_RULE = "import-rule", "Bank import rule"
         SETTLEMENT = "settlement", "Shared costs settled up"
+        IMPORT_LAYOUT = "import-layout", "Bank statement columns"
+        RENEWAL = "renewal", "Renewal reminder"
 
     KINDS = [choice for choice, _label in Kind.choices]
 

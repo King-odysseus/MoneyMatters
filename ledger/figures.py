@@ -14,12 +14,13 @@ from .years import month_range, previous_month
 ZERO = Decimal("0")
 
 
-def month_totals(household, months, convert=None):
+def month_totals(household, months, convert=None, until=None):
     """{(year, month): {"income", "expenses", "savings"}} in base currency for
     the given consecutive months; months with nothing in them are left out.
 
     Expenses are the recorded transactions plus every bill active that month.
-    Bills only count once their month has begun.
+    Bills only count once their month has begun. `until` leaves out entries and
+    bill months after that day.
     """
     convert = convert or base_converter(household)
     totals = {}
@@ -30,6 +31,8 @@ def month_totals(household, months, convert=None):
     if not months:
         return totals
     first, last = date(*months[0], 1), day_in_month(*months[-1])
+    if until is not None:
+        last = min(last, until)
     for tx in Transaction.objects.filter(
             household=household, date__range=(first, last)).only(
             "date", "kind", "amount", "currency"):
@@ -40,7 +43,7 @@ def month_totals(household, months, convert=None):
         elif tx.kind in Transaction.EXPENSE_KINDS:
             row(key)["expenses"] += amount
 
-    today = timezone.localdate()
+    today = until or timezone.localdate()
     bills = list(RecurringExpense.objects.filter(household=household))
     for year, month in months:
         if (year, month) > (today.year, today.month):
@@ -257,6 +260,8 @@ def account_balances(household, convert=None):
             # Debts are never joint, whatever an old record says.
             "joint": side == "own" and record.payload.get("joint") is True,
             "opening": opening,
+            "rate": record.payload.get("rate"),
+            "min_payment": record.payload.get("min_payment"),
             "balance": (opening - change if side == "owe" else opening + change)
             + _adjustment(record.payload, convert),
         })
