@@ -1,5 +1,11 @@
 # Updates
 
+## 2027-01-01 - Files and agent prompts in the assistant (Windows)
+
+- Added: attach an Excel, CSV, PDF or text file to a question; its text goes to the connected model and is not saved (ledger/attachments.py, features/assistantChat.jsx).
+- Added: the assistant writes prompts for other agents, each in a box with a Copy button.
+- Other OS: no migrations, no new packages. Run `npm test` and `npm run build` in frontend. Rebuild the desktop app.
+
 ## 2027-01-01 - Prompt optimiser in the assistant (Windows)
 
 - Added: a wand button in the message box rewrites what was typed into a clearer request, with Undo (features/assistantChat.jsx, POST /api/assistant/improve/). Needs a connected AI model; only the typed text is sent.

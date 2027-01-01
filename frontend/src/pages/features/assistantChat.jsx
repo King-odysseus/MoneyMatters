@@ -1,7 +1,7 @@
 // The conversation itself, shared by the Assistant page and the floating chat.
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, Textarea, cn } from "@heroui/react";
+import { Button, Chip, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, Textarea, cn } from "@heroui/react";
 import { del, get, post } from "../../api";
 import { ErrorNote, useLoad } from "./shared";
 import { ProposedChange } from "./ProposedChange";
@@ -26,7 +26,10 @@ const TASKS = [
   "Help me record what I spent today",
   "Help me set up my budgets",
   "Help me add a savings pot",
+  "Write a prompt for my spreadsheet assistant",
 ];
+
+const ATTACHABLE = ".xlsx,.xlsm,.xltx,.csv,.tsv,.pdf,.txt,.md,.json,.ofx,.qfx,.qif";
 
 // Suggested changes by chat turn. Held only while the app is open, so an old
 // suggestion cannot be saved a second time after a restart.
@@ -39,16 +42,25 @@ export function useAssistantChat() {
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
+  // Stays attached for follow-up questions until removed; the server keeps no copy.
+  const [file, setFile] = useState(null);
 
   async function send(text) {
-    const trimmed = (text ?? question).trim();
+    const typed = (text ?? question).trim();
+    const trimmed = typed || (file ? "What is in this file, and how can you help with it?" : "");
     if (!trimmed || sending || !history.data) return;
     setSending(true);
     setSendError("");
     try {
-      const turn = await post("/api/assistant/ask/", { question: trimmed });
+      let body = { question: trimmed };
+      if (file) {
+        body = new FormData();
+        body.append("question", trimmed);
+        body.append("file", file);
+      }
+      const turn = await post("/api/assistant/ask/", body);
       if (turn.actions?.length) proposals.set(turn.id, turn.actions);
-      history.setData((turns) => [...turns, { id: turn.id, question: turn.question, answer: turn.answer }]);
+      history.setData((turns) => [...turns, { id: turn.id, question: turn.question, answer: turn.answer, file: turn.file }]);
       setQuestion("");
     } catch (e) {
       setSendError(e.message);
@@ -62,6 +74,7 @@ export function useAssistantChat() {
     try {
       await del("/api/assistant/ask/");
       proposals.clear();
+      setFile(null);
       history.setData([]);
     } catch (e) {
       setSendError(e.message);
@@ -69,7 +82,38 @@ export function useAssistantChat() {
   }
 
   const started = sending || history.data?.length > 0;
-  return { ai, history, question, setQuestion, sending, sendError, send, clear, started };
+  return { ai, history, question, setQuestion, file, setFile, sending, sendError, send, clear, started };
+}
+
+// A prompt written for another agent, ready to take elsewhere.
+function PromptBlock({ text }) {
+  const [label, setLabel] = useState("Copy");
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setLabel("Copied");
+    } catch {
+      // Browsers block copying on a plain http address, such as from a phone.
+      setLabel("Select the text to copy");
+    }
+  }
+
+  return (
+    <div className="my-1 rounded-xl border border-divider bg-default-100 p-3">
+      <p className="select-text whitespace-pre-wrap">{text}</p>
+      <div className="mt-2 flex justify-end">
+        <Button size="sm" variant="flat" radius="full" onPress={copy}>{label}</Button>
+      </div>
+    </div>
+  );
+}
+
+// Fenced blocks in a reply become prompt boxes; every other line is plain text.
+function Reply({ text }) {
+  return text.split(/```[a-z]*\n?([\s\S]*?)```/).map((part, i) =>
+    i % 2 ? <PromptBlock key={i} text={part.trim()} />
+      : part.trim() && <p key={i} className="whitespace-pre-line">{part.trim()}</p>);
 }
 
 export function ChatLog({ chat, canWrite, className }) {
@@ -81,7 +125,7 @@ export function ChatLog({ chat, canWrite, className }) {
   }, [history.data, sending]);
 
   const messages = (history.data ?? []).flatMap((turn) => [
-    { from: "you", text: turn.question },
+    { from: "you", text: turn.question, file: turn.file },
     { from: "assistant", text: turn.answer, id: turn.id, forms: proposals.get(turn.id) },
   ]);
 
@@ -89,12 +133,13 @@ export function ChatLog({ chat, canWrite, className }) {
     <div ref={log} role="log" className={cn("mm-scroll flex min-h-0 flex-col gap-3 overflow-y-auto py-2", className)}>
       {messages.map((message, i) => (
         <Fragment key={message.id ? `${message.id}-${message.from}` : i}>
-          <div className={`max-w-[85%] shrink-0 whitespace-pre-line rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
+          <div className={`max-w-[85%] shrink-0 rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
             message.from === "you"
               ? "self-end rounded-br-md bg-primary text-primary-foreground"
               : "self-start rounded-bl-md bg-content1"
           }`}>
-            {message.text}
+            {message.file && <p className="text-xs opacity-80">Attached: {message.file}</p>}
+            {message.from === "you" ? <p className="whitespace-pre-line">{message.text}</p> : <Reply text={message.text} />}
           </div>
           {canWrite && message.forms?.map((form, n) => <ProposedChange key={`${message.id}-${n}`} form={form} />)}
         </Fragment>
@@ -114,7 +159,8 @@ const Icon = ({ className = "h-5 w-5", children }) => (
 // given to admins only, who may change which model answers.
 export function Composer({ chat, canWrite, onModel, inputRef }) {
   const navigate = useNavigate();
-  const { ai, history, question, setQuestion, sending, send, sendError } = chat;
+  const { ai, history, question, setQuestion, file, setFile, sending, send, sendError } = chat;
+  const picker = useRef(null);
   const model = ai.data?.enabled ? ai.data.model : "Built-in answers";
   // The prompt optimiser. What it did or said applies only to the text it was
   // about, so editing or sending the message puts both away.
@@ -156,6 +202,15 @@ export function Composer({ chat, canWrite, onModel, inputRef }) {
           value={question} onValueChange={setQuestion} onKeyDown={onKeyDown} isDisabled={!canWrite}
           isReadOnly={improving}
           classNames={{ inputWrapper: "!bg-transparent !shadow-none", input: "text-base" }} />
+        {file && (
+          <Chip variant="flat" className="mb-2 max-w-full" onClose={() => setFile(null)}>{file.name}</Chip>
+        )}
+        <input ref={picker} type="file" accept={ATTACHABLE} aria-label="Attach a file" className="hidden"
+          onChange={(e) => {
+            setFile(e.target.files[0] ?? null);
+            // So the same file can be picked again after it is removed.
+            e.target.value = "";
+          }} />
         <div className="flex items-center gap-2">
           <Dropdown placement="top-start">
             <DropdownTrigger>
@@ -165,7 +220,12 @@ export function Composer({ chat, canWrite, onModel, inputRef }) {
               </Button>
             </DropdownTrigger>
             <DropdownMenu aria-label="Things to ask" className="max-h-72 overflow-y-auto"
-              onAction={(key) => (key === "import" ? navigate("/data") : send(String(key)))}>
+              onAction={(key) => {
+                if (key === "attach") picker.current.click();
+                else if (key === "import") navigate("/data");
+                else send(String(key));
+              }}>
+              <DropdownItem key="attach">Attach a file</DropdownItem>
               <DropdownItem key="import" showDivider>Import a bank statement</DropdownItem>
               {shortcuts.map((text) => <DropdownItem key={text}>{text}</DropdownItem>)}
             </DropdownMenu>
@@ -187,7 +247,7 @@ export function Composer({ chat, canWrite, onModel, inputRef }) {
               <Icon><path d="M3 21l11-11M15 4V2M15 14v-2M10 7H8M22 7h-2M18.5 3.5L19.5 2.5M18.5 10.5l1 1" /></Icon>
             </Button>
             <Button isIconOnly radius="full" color="primary" aria-label="Send" isLoading={sending}
-              isDisabled={!ready || !question.trim()} onPress={() => send()}>
+              isDisabled={!ready || !(question.trim() || file)} onPress={() => send()}>
               <Icon><path d="M12 19V5M5 12l7-7 7 7" /></Icon>
             </Button>
           </div>
@@ -195,6 +255,10 @@ export function Composer({ chat, canWrite, onModel, inputRef }) {
       </div>
       <p className="text-center text-xs text-default-500">
         {!canWrite ? "You have view-only access, so you cannot ask new questions."
+          : file
+            ? ai.data?.enabled
+              ? `The file goes to ${ai.data.at_home ? "your own model" : ai.data.host} with each question until you remove it. It is not saved.`
+              : "Reading a file needs a connected AI model."
           : ai.data?.enabled
             ? `The assistant can make mistakes. Check important answers. Nothing changes until you press Save.${
               ai.data.at_home ? "" : ` Your figures are sent to ${ai.data.host}.`}`

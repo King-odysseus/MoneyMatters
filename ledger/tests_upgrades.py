@@ -1,7 +1,9 @@
 """Automatic bills, statement formats, splitting, forecast, summary and reminders."""
+import io
 import json
 import tempfile
 import threading
+import zipfile
 from datetime import date
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -205,6 +207,30 @@ class OutlookTests(Base):
         self.assertEqual(away.status_code, 404)
 
 
+def workbook(sheet=None):
+    """A one-sheet .xlsx holding text, a figure and a date."""
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    parts = {
+        "xl/workbook.xml": f'<workbook xmlns="{main}" xmlns:r="{office}"><sheets>'
+                           '<sheet name="Bills &amp; fees" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId1" '
+                                      'Target="worksheets/sheet1.xml"/></Relationships>',
+        "xl/sharedStrings.xml": f'<sst xmlns="{main}"><si><t>Rent</t></si></sst>',
+        "xl/styles.xml": f'<styleSheet xmlns="{main}"><cellXfs><xf numFmtId="0"/>'
+                         '<xf numFmtId="14"/></cellXfs></styleSheet>',
+        "xl/worksheets/sheet1.xml": sheet or (
+            f'<worksheet xmlns="{main}"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c>'
+            '<c r="B1"><v>950.50000000000001</v></c><c r="C1" s="1"><v>46388</v></c>'
+            '</row></sheetData></worksheet>'),
+    }
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as book:
+        for name, text in parts.items():
+            book.writestr(name, text)
+    return out.getvalue()
+
+
 class StandInModel(BaseHTTPRequestHandler):
     """A tiny OpenAI-compatible service that records what it was sent."""
     seen = []
@@ -268,6 +294,32 @@ class AiModelTests(Base):
         with mock.patch.object(ai, "chat", return_value='"What bills are due?"'):
             reply = self.post("/api/assistant/improve/", {"text": "bills"})
         self.assertEqual(reply.json(), {"text": "What bills are due?"})
+
+    def attach(self, name, content, question="Help with this"):
+        return self.client.post("/api/assistant/ask/", {
+            "question": question, "file": SimpleUploadedFile(name, content)}, format="multipart")
+
+    def test_an_attached_workbook_is_read_for_the_model(self):
+        self.connect()
+        reply = self.attach("Budget.xlsx", workbook())
+        self.assertEqual((reply.status_code, reply.json()["file"]), (201, "Budget.xlsx"))
+        sent = StandInModel.seen[-1][2]["messages"][-1]["content"]
+        self.assertIn("Sheets: Bills & fees", sent)
+        self.assertIn("1: A=Rent | B=950.5 | C=2027-01-01", sent)
+        saved = FeatureRecord.objects.get(kind=FeatureRecord.Kind.ASSISTANT).payload
+        self.assertEqual((saved["file"], saved["question"]), ("Budget.xlsx", "Help with this"))
+
+    def test_a_file_that_cannot_be_used_says_why(self):
+        self.assertIn("needs an AI model", self.attach("a.csv", b"a,b").json()["detail"])
+        self.connect()
+        self.assertIn("Excel", self.attach("photo.png", b"\x89PNG").json()["detail"])
+        self.assertIn("could not be read", self.attach("a.xlsx", b"not a zip").json()["detail"])
+        bomb = workbook(sheet='<!DOCTYPE x [<!ENTITY a "a">]><x/>')
+        self.assertIn("could not be read", self.attach("b.xlsx", bomb).json()["detail"])
+        with mock.patch.object(ai, "chat", side_effect=ai.AiError("No answer.")):
+            reply = self.attach("a.csv", b"a,b")
+        self.assertEqual((reply.status_code, reply.json()["detail"]), (502, "No answer."))
+        self.assertFalse(FeatureRecord.objects.filter(kind=FeatureRecord.Kind.ASSISTANT).exists())
 
     def test_rewriting_says_why_it_cannot(self):
         reply = self.post("/api/assistant/improve/", {"text": "bills"})

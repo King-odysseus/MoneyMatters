@@ -21,6 +21,7 @@ from rest_framework.views import APIView
 from . import ai
 from .assistant import answer_question
 from .assistant_actions import read_reply
+from .attachments import AttachmentError, read_attachment
 from .common import HouseholdScopedViewSetMixin, display_name, money, payload_number
 from .figures import (ZERO, account_balances, joint_account_summary, month_review,
                       month_totals, payload_base, pot_balances, safe_to_spend,
@@ -1071,6 +1072,17 @@ class AssistantAskView(APIView):
                             status=status.HTTP_400_BAD_REQUEST)
         question = " ".join(raw.split())[:MAX_QUESTION]
         config = ai.load_settings()
+        attached = None
+        upload = request.FILES.get("file")
+        if upload:
+            if not config:
+                return Response({"detail": "Reading a file needs an AI model. An admin can "
+                                           "connect one on the Assistant page."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            try:
+                attached = read_attachment(upload)
+            except AttachmentError as problem:
+                return Response({"detail": str(problem)}, status=status.HTTP_400_BAD_REQUEST)
         answer = None
         forms, proposed = [], ""
         if config:
@@ -1079,8 +1091,12 @@ class AssistantAskView(APIView):
                 .order_by("-created_at", "-id")[:ai.HISTORY_TURNS]][::-1]
             try:
                 answer, forms, proposed = read_reply(
-                    request.household, ai.ask(config, request.household, question, turns))
+                    request.household,
+                    ai.ask(config, request.household, question, turns, attached))
             except ai.AiError as problem:
+                if attached:
+                    # The built-in answers cannot read files; keep the question to retry.
+                    return Response({"detail": str(problem)}, status=status.HTTP_502_BAD_GATEWAY)
                 # Still answer, and say why the model did not.
                 answer = (f"{problem}\n\nBuilt-in answer: "
                           f"{answer_question(request.household, question)}")
@@ -1090,13 +1106,15 @@ class AssistantAskView(APIView):
             household=request.household,
             kind=FeatureRecord.Kind.ASSISTANT,
             payload={"question": question, "answer": answer,
-                     **({"proposed": proposed} if proposed else {})},
+                     **({"proposed": proposed} if proposed else {}),
+                     **({"file": attached[0]} if attached else {})},
             created_by=request.user,
         )
         return Response({
             "id": record.id,
             "question": question,
             "answer": answer,
+            **({"file": attached[0]} if attached else {}),
             # Forms to check and save; not kept, so an old one is never saved twice.
             "actions": forms,
             "created_at": record.created_at,

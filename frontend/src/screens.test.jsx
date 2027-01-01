@@ -379,6 +379,7 @@ describe("Assistant", () => {
   beforeEach(() => {
     server.reads["/api/assistant/settings/"] = { enabled: false };
     server.reads["/api/features/assistant/"] = [];
+    server.replies["/api/assistant/ask/"] = { id: 9, question: "Asked", answer: "Answered" };
   });
 
   it("greets you before a chat and opens the model settings from the composer", async () => {
@@ -421,6 +422,32 @@ describe("Assistant", () => {
     await press("Undo");
     expect(box.value).toBe("bills wen");
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("sends an attached file with the question", async () => {
+    server.reads["/api/assistant/settings/"] = { enabled: true, model: "stand-in", at_home: true };
+    show(<Assistant />);
+    await screen.findByText("What are we working on?");
+    const file = new File(["a,b"], "Budget.csv", { type: "text/csv" });
+    fireEvent.change(screen.getByLabelText("Attach a file"), { target: { files: [file] } });
+    await screen.findByText("Budget.csv");
+    await press("Send");
+    const { path, body } = await lastWrite();
+    expect(path).toBe("/api/assistant/ask/");
+    expect(body.get("file").name).toBe("Budget.csv");
+    expect(body.get("question")).toContain("What is in this file");
+  });
+
+  it("puts a prompt for another agent in its own box to copy", async () => {
+    server.reads["/api/features/assistant/"] = [
+      { id: 1, payload: { question: "Prompt please", answer: "Try this:\n```text\nTotal column C.\n```" } }];
+    show(<Assistant />);
+    await screen.findByText("Total column C.");
+    const writeText = vi.fn().mockResolvedValue();
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await press("Copy");
+    await screen.findByRole("button", { name: "Copied" });
+    expect(writeText).toHaveBeenCalledWith("Total column C.");
   });
 
   it("opens and closes as a floating chat", async () => {
