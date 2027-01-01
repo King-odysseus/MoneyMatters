@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Radio, RadioGroup } from "@heroui/react";
+import { Button, Input, Radio, RadioGroup } from "@heroui/react";
 import { Link, useNavigate } from "react-router-dom";
 import { get, post } from "../api";
 import { useAuth } from "../auth";
@@ -17,6 +17,7 @@ export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -33,6 +34,8 @@ export default function ForgotPassword() {
   // Compared as typed: an empty confirm is simply not filled in yet.
   const mismatched = confirm !== "" && confirm !== password;
 
+  const needsCode = status?.needs_code?.includes(email) ?? false;
+
   async function onSubmit(e) {
     e.preventDefault();
     // Guard clauses: no point sending what the screen already refuses.
@@ -41,7 +44,7 @@ export default function ForgotPassword() {
     setError("");
     try {
       // Same "me" payload as sign-in, so the person lands signed in.
-      const me = await post("/api/auth/local-reset/", { email, new_password: password });
+      const me = await post("/api/auth/local-reset/", { email, new_password: password, ...(needsCode && { recovery_code: code }) });
       setMe(me);
       navigate(me.onboarded ? "/" : "/onboarding", { replace: true });
     } catch (err) {
@@ -108,6 +111,10 @@ export default function ForgotPassword() {
               </Radio>
             ))}
           </RadioGroup>
+          {needsCode && (
+            <Input label="Recovery code" value={code} onValueChange={setCode} autoComplete="off"
+                   description="The code you saved when you set it up. If it is lost, use the Reset password tool in the Start menu." />
+          )}
           <div>
             <PasswordInput id="password" label="New password" value={password} onValueChange={setPassword}
                            autoComplete="new-password" />

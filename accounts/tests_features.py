@@ -72,7 +72,7 @@ class OwnPasswordTests(APITestCase):
 
 
 class DailyBackupTests(SimpleTestCase):
-    def test_one_copy_a_day_and_only_the_newest_fourteen(self):
+    def test_one_copy_a_day_the_newest_fourteen_and_one_a_month(self):
         folder = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, folder)
         source = folder / "live.sqlite3"
@@ -89,7 +89,9 @@ class DailyBackupTests(SimpleTestCase):
             backups.daily_backup()
             backups.daily_backup()
             rows = backups.list_backups()
-        self.assertEqual(len(rows), backups.KEEP)
+        # The fourteen newest, and the first copy of the older month.
+        self.assertEqual(len(rows), backups.KEEP + 1)
+        self.assertIn("auto-2000-01-01.sqlite3", [r["name"] for r in rows])
         self.assertEqual(sorted(rows[0]), ["created", "kind", "name", "size"])
         self.assertGreater(rows[0]["size"], 3)
 
@@ -121,7 +123,7 @@ class SecondCopyTests(SimpleTestCase):
             (copies / "mine.txt").write_bytes(b"keep")
             backups.daily_backup()
             status = backups.second_copy_status()
-        self.assertEqual(len(list(copies.glob(backups.PATTERN))), backups.KEEP)
+        self.assertEqual(len(list(copies.glob(backups.PATTERN))), backups.KEEP + 1)
         self.assertTrue((copies / status["latest"]).stat().st_size > 3)
         self.assertTrue((copies / "mine.txt").exists())
 
@@ -336,3 +338,23 @@ class RestoreNeedsPasswordTests(APITestCase):
         member, _hh, _p = make_household(username="member", role=UserProfile.Permission.MEMBER)
         self.client.force_login(member)
         self.assertEqual(self.saved("before-reset-2026-12-30-101500.sqlite3").status_code, 403)
+
+
+class RecoveryCodeTests(APITestCase):
+    """A recovery code stops whoever is at the computer from resetting a password."""
+
+    def test_reset_needs_the_code_once_one_is_made(self):
+        user, _household, _profile = make_household(username="owner")
+        user.email = "owner@example.com"
+        user.set_password("Old-pass-2026!")
+        user.save()
+        self.client.force_login(user)
+        code = self.client.post("/api/me/recovery-code/",
+                                {"current_password": "Old-pass-2026!"}, format="json").json()["code"]
+        self.client.logout()
+        body = {"email": user.email, "new_password": "New-pass-2026!"}
+        refused = self.client.post("/api/auth/local-reset/", body, format="json")
+        self.assertEqual(refused.status_code, 400)
+        allowed = self.client.post("/api/auth/local-reset/",
+                                   {**body, "recovery_code": code.lower()}, format="json")
+        self.assertLess(allowed.status_code, 300)

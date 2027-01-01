@@ -11,6 +11,10 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 KEEP = 14
+# Beyond the daily copies, the first copy of each of this many months is kept,
+# so a mistake noticed late can still be undone.
+KEEP_MONTHS = 12
+RECEIPTS = "receipts"
 PATTERN = "auto-*.sqlite3"
 SUBFOLDER = "MoneyMatters backups"
 # Two first requests of the day must not write the same file at once.
@@ -27,6 +31,7 @@ def daily_backup():
     target = folder / f"auto-{timezone.localdate().isoformat()}.sqlite3"
     if not target.exists():
         _write_copy(source_path, target)
+        mirror_receipts()
     # Checked every time, so a drive plugged in later still gets today's copy.
     try:
         _second_copy(target)
@@ -69,8 +74,51 @@ def safety_copy(reason):
 
 
 def _prune(folder):
-    for old in sorted(folder.glob(PATTERN))[:-KEEP]:
-        old.unlink()
+    copies = sorted(folder.glob(PATTERN))
+    first_of_month = {}
+    for copy in copies:
+        # "auto-YYYY-MM-DD": the month is characters 5 to 12.
+        first_of_month.setdefault(copy.stem[5:12], copy)
+    keep = set(copies[-KEEP:]) | set(sorted(first_of_month.values())[-KEEP_MONTHS:])
+    for old in copies:
+        if old not in keep:
+            old.unlink()
+
+
+def _copy_missing(source, target):
+    """Copy the files `target` does not have yet. Nothing is ever removed, so a
+    receipt deleted by mistake is still in the backup."""
+    if not source.is_dir():
+        return
+    target.mkdir(parents=True, exist_ok=True)
+    for file in source.iterdir():
+        copy = target / file.name
+        if file.is_file() and not copy.exists():
+            partial = copy.with_name(copy.name + ".partial")
+            shutil.copyfile(file, partial)
+            partial.replace(copy)
+
+
+def mirror_receipts():
+    """Receipt photos live outside the database, so they are backed up beside it."""
+    if not settings.BACKUPS_ENABLED:
+        return
+    saved = Path(settings.BACKUP_DIR) / RECEIPTS
+    try:
+        _copy_missing(Path(settings.MEDIA_ROOT) / RECEIPTS, saved)
+        chosen = second_folder()
+        if chosen is not None and chosen.is_dir():
+            _copy_missing(saved, chosen / SUBFOLDER / RECEIPTS)
+    except OSError:
+        logger.exception("The receipts could not be backed up.")
+
+
+def restore_receipts():
+    """Put back any receipt the restored records may point at."""
+    try:
+        _copy_missing(Path(settings.BACKUP_DIR) / RECEIPTS, Path(settings.MEDIA_ROOT) / RECEIPTS)
+    except OSError:
+        logger.exception("The receipts could not be restored.")
 
 
 def second_folder():

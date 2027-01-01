@@ -12,6 +12,7 @@ import { IconChevronLeft, IconChevronRight, IconLogo, IconMoon, IconSignOut, Ico
 import { ALWAYS_SHOWN, NAV, SECTIONS, visiblePages } from "./nav";
 import SectionTabs from "./SectionTabs";
 import BackLinks from "./BackLinks";
+import useIdleLock from "./IdleLock";
 
 function readList(key) {
   try {
@@ -502,6 +503,7 @@ function useBillAlerts() {
 
 export default function Shell({ children }) {
   useBillAlerts();
+  useIdleLock();
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem("mm-sidebar") === "collapsed",
   );
@@ -568,10 +570,13 @@ export default function Shell({ children }) {
 
   return (
     <div className="flex min-h-screen text-foreground">
-      {!narrow && (
-        <Sidebar collapsed={railCollapsed} onToggle={toggleSidebar} narrow={narrow} menu={menu} />
-      )}
-      {narrow && <MobileNav menu={menu} />}
+      {/* The menus stay off the paper when a page is printed. */}
+      <div className="contents print:hidden">
+        {!narrow && (
+          <Sidebar collapsed={railCollapsed} onToggle={toggleSidebar} narrow={narrow} menu={menu} />
+        )}
+        {narrow && <MobileNav menu={menu} />}
+      </div>
       <CustomiseMenu isOpen={customising} onClose={() => setCustomising(false)}
         hidden={hidden} onToggle={toggleHidden} onShowAll={() => setHidden([])} />
       <Tooltip
@@ -584,7 +589,7 @@ export default function Shell({ children }) {
           variant="flat"
           aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
           onPress={toggleDark}
-          className="mm-glass fixed right-5 top-5 z-40 h-11 w-11 min-w-0 shadow-medium"
+          className="mm-glass fixed right-5 top-5 z-40 h-11 w-11 min-w-0 shadow-medium print:hidden"
         >
           {dark ? <IconSun className="h-5 w-5" /> : <IconMoon className="h-5 w-5" />}
         </Button>
@@ -593,10 +598,12 @@ export default function Shell({ children }) {
           longer needs the reserved right gutter, so the page keeps a balanced
           16px on each side; from md up the wider pl/pr clear the sidebar and
           the fixed toggle, and the max-w-7xl wrapper stays centered. */}
-      <main className="min-w-0 flex-1 px-4 pb-24 pt-6 md:pl-8 md:pr-20">
+      <main className="min-w-0 flex-1 px-4 pb-24 pt-6 md:pl-8 md:pr-20 print:p-0">
         <div className="mx-auto w-full max-w-7xl">
-          <BackLinks />
-          <SectionTabs hidden={hidden} />
+          <div className="print:hidden">
+            <BackLinks />
+            <SectionTabs hidden={hidden} />
+          </div>
           {children}
         </div>
       </main>

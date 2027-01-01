@@ -72,6 +72,10 @@ class UserProfile(models.Model):
         default=Permission.MEMBER,
     )
 
+    # Set by someone who wants password recovery to need more than being at
+    # the computer (see LocalPasswordResetView).
+    recovery_code_hash = models.CharField(max_length=128, blank=True, default="")
+
     @property
     def display_name(self):
         """Name shown in the UI; falls back to the email for new accounts."""

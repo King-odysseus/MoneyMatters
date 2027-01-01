@@ -5,7 +5,8 @@
 //
 // Colours are the logo's: midnight navy and gold-bronze. The .mm-auth class
 // (tailwind.css) points HeroUI's primary at bronze for these pages only.
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { forgetActivity } from "./IdleLock";
 import { Input } from "@heroui/react";
 import { IconBills, IconBudgets, IconData, IconEye, IconEyeOff } from "./icons";
 
@@ -25,6 +26,8 @@ const SAMPLE = {
 };
 
 export default function AuthLayout({ title, subtitle, children, footer }) {
+  // Time spent signed out must not count against the next session.
+  useEffect(() => { forgetActivity(); }, []);
   return (
     <div className="mm-auth flex min-h-screen items-center justify-center bg-(--bg) p-4">
       <div className="w-full max-w-[920px] min-w-0">

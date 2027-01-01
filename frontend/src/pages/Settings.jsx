@@ -8,6 +8,7 @@ import { api, del, formatDate, get, getAllPages, patch, post, put, setBaseCurren
 import { useAuth } from "../auth";
 import { ErrorNote, Loading, PageHead, useLoad } from "../components/ui";
 import { DISPLAY_SIZES, SizeControl } from "../components/Shell";
+import { LOCK_CHOICES, lockMinutes, setLockMinutes } from "../components/IdleLock";
 import { CategoryEditor, useCategories } from "./features/categories";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June",
@@ -792,6 +793,53 @@ function PhoneAccessPanel() {
   );
 }
 
+// Two protections for a computer the household shares: signing out when left
+// alone, and a code that password recovery then asks for.
+function PrivacyPanel() {
+  const [minutes, setMinutes] = useState(() => String(lockMinutes()));
+  const [saved, setSaved] = useState(false);
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const { busy, error, message, run } = useAction();
+
+  useEffect(() => { get("/api/me/recovery-code/").then((r) => setSaved(r.set)).catch(() => {}); }, []);
+
+  const change = (remove) => run(async () => {
+    const answer = await post("/api/me/recovery-code/", { current_password: password, remove });
+    setSaved(answer.set);
+    setCode(answer.code || "");
+    setPassword("");
+  }, remove ? "Recovery code removed." : "Write the code down now. It is not shown again.");
+
+  return (
+    <Panel title="Privacy on a shared computer">
+      <Select label="Sign out when left alone for" className="max-w-xs" disallowEmptySelection selectedKeys={[minutes]}
+        onSelectionChange={(keys) => { const value = [...keys][0]; setMinutes(value); setLockMinutes(value); }}>
+        {LOCK_CHOICES.map(([value, label]) => <SelectItem key={value}>{label}</SelectItem>)}
+      </Select>
+      <p className="text-sm text-default-500">
+        {saved
+          ? "A recovery code is set: Forgot password asks for it before changing your password."
+          : "Without a recovery code, anyone at this computer can use Forgot password to change your password."}
+      </p>
+      <ErrorNote message={error} />
+      <Success>{message}</Success>
+      {code && <p className="rounded-2xl bg-default-100 px-4 py-3 font-mono text-lg tracking-widest">{code}</p>}
+      <Input type="password" label="Your password" autoComplete="current-password" value={password} onValueChange={setPassword} />
+      <div className="flex flex-wrap gap-2">
+        <Button color="primary" radius="full" isLoading={busy} isDisabled={!password} onPress={() => change(false)}>
+          {saved ? "Make a new code" : "Make a recovery code"}
+        </Button>
+        {saved && (
+          <Button variant="light" color="danger" radius="full" isDisabled={!password || busy} onPress={() => change(true)}>
+            Remove code
+          </Button>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
 function ProfileTab({ onSaved, isAdmin }) {
   const { me } = useAuth();
   useHashScroll();
@@ -884,6 +932,7 @@ function ProfileTab({ onSaved, isAdmin }) {
         </Panel>
       </div>
 
+      <PrivacyPanel />
       <TextSizePanel />
       {isAdmin && <PhoneAccessPanel />}
     </div>

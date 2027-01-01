@@ -530,7 +530,8 @@ class LocalPasswordResetTests(APITestCase):
 
     def test_lists_only_accounts_that_belong_to_the_household(self):
         self.assertEqual(self.client.get(self.URL).json(),
-                         {"allowed": True, "accounts": ["owner@example.com"]})
+                         {"allowed": True, "accounts": ["owner@example.com"],
+                          "needs_code": []})
 
     def test_sets_the_password_and_signs_in(self):
         response = self.reset(email="OWNER@example.com")

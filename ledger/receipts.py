@@ -16,6 +16,8 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.backups import mirror_receipts
+
 from .models import Transaction
 from .permissions import IsHouseholdMember
 from .years import ensure_open
@@ -99,6 +101,7 @@ class ReceiptView(APIView):
         _remove_file(entry)
         entry.receipt.save(f"{secrets.token_hex(16)}{kind[0]}", ContentFile(data), save=False)
         entry.save(update_fields=["receipt"])
+        mirror_receipts()
         return Response({"has_receipt": True}, status=status.HTTP_201_CREATED)
 
     def delete(self, request, pk):

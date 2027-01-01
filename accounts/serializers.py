@@ -126,3 +126,4 @@ class LocalPasswordResetSerializer(serializers.Serializer):
     email = serializers.EmailField()
     # Strength is checked in the view, which knows whose password it is.
     new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    recovery_code = serializers.CharField(required=False, allow_blank=True, default="")

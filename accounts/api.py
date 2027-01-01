@@ -3,6 +3,8 @@
 All endpoints live under /api/. Session auth with CSRF: the SPA reads the
 csrftoken cookie and sends it back as X-CSRFToken on every unsafe request.
 """
+from django.contrib.auth.hashers import check_password, make_password
+from django.core.management import call_command
 from django.contrib.auth import (authenticate, get_user_model, login, logout,
                                  update_session_auth_hash)
 from django.contrib.auth.password_validation import validate_password
@@ -24,13 +26,14 @@ from rest_framework.views import APIView
 
 import logging
 import os
+import secrets
 import shutil
 import sqlite3
 import tempfile
 import time
 from pathlib import Path
 
-from .backups import list_backups, safety_copy, saved_backup_path, second_copy_status
+from .backups import list_backups, restore_receipts, safety_copy, saved_backup_path, second_copy_status
 from .models import Household, Invite, UserProfile
 from .serializers import (
     HouseholdSerializer,
@@ -758,6 +761,9 @@ def _replace_database(db_path, source):
         shutil.copy2(db_path, db_path.with_name(f"{db_path.stem}-before-restore-{stamp}.sqlite3"))
     shutil.copy2(source, db_path)
     connection.close()
+    # A copy made before an update lacks the newer columns until brought up to date.
+    call_command("migrate", interactive=False, verbosity=0)
+    restore_receipts()
 
 
 RESTORED = {"detail": "Database restored. Sign in again if anything looks odd."}
@@ -856,8 +862,10 @@ class LocalPasswordResetView(APIView):
         if not _on_this_computer(request):
             return Response({"allowed": False, "accounts": []})
         get_token(request)  # plants the cookie the POST must send back
+        users = list(_recoverable_users().select_related("profile"))
         return Response({"allowed": True,
-                         "accounts": [user.email for user in _recoverable_users()]})
+                         "accounts": [user.email for user in users],
+                         "needs_code": [user.email for user in users if _code_hash(user)]})
 
     def post(self, request):
         if not _on_this_computer(request):
@@ -869,6 +877,13 @@ class LocalPasswordResetView(APIView):
         if user is None:
             return Response({"email": ["No account here uses that email."]},
                             status=status.HTTP_400_BAD_REQUEST)
+        # Someone who made a recovery code has asked that sitting at the computer
+        # should not be enough to get into their account.
+        stored = _code_hash(user)
+        if stored and not check_password(
+                _plain_code(serializer.validated_data["recovery_code"]), stored):
+            return Response({"recovery_code": ["That recovery code is not right."]},
+                            status=status.HTTP_400_BAD_REQUEST)
         password = serializer.validated_data["new_password"]
         try:
             validate_password(password, user=user)
@@ -879,6 +894,45 @@ class LocalPasswordResetView(APIView):
         user.save(update_fields=["password"])
         login(request, user)
         return Response(_me_payload(request))
+
+
+def _code_hash(user):
+    profile = getattr(user, "profile", None)
+    return profile.recovery_code_hash if profile else ""
+
+
+def _plain_code(text):
+    """Codes are shown in groups; spacing, dashes and case do not matter."""
+    return "".join(c for c in str(text).upper() if c.isalnum())
+
+
+class RecoveryCodeView(APIView):
+    """Your own recovery code: make a new one (shown once) or remove it. Both
+    need your password."""
+
+    permission_classes = [IsAuthenticated]
+    # No 0/O or 1/I, which are easily confused when copied by hand.
+    ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+    def get(self, request):
+        return Response({"set": bool(_code_hash(request.user))})
+
+    def post(self, request):
+        profile = getattr(request.user, "profile", None)
+        refused = _wrong_password(request)
+        if refused:
+            return refused
+        if profile is None:
+            return Response({"detail": "Finish setting up first."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if request.data.get("remove") is True:
+            profile.recovery_code_hash = ""
+            profile.save(update_fields=["recovery_code_hash"])
+            return Response({"set": False})
+        code = "".join(secrets.choice(self.ALPHABET) for _ in range(16))
+        profile.recovery_code_hash = make_password(code)
+        profile.save(update_fields=["recovery_code_hash"])
+        return Response({"set": True, "code": "-".join(code[i:i + 4] for i in range(0, 16, 4))})
 
 
 def _recoverable_users():

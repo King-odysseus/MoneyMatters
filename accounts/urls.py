@@ -10,6 +10,7 @@ urlpatterns = [
          name="api-local-reset"),
     path("auth/status/", api.AuthStatusView.as_view(), name="api-auth-status"),
     path("me/", api.MeView.as_view(), name="api-me"),
+    path("me/recovery-code/", api.RecoveryCodeView.as_view(), name="api-recovery-code"),
     path("me/password/", api.MyPasswordView.as_view(), name="api-my-password"),
     path("me/profile/", api.ProfileView.as_view(), name="api-profile"),
     path("onboard/", api.OnboardView.as_view(), name="api-onboard"),
