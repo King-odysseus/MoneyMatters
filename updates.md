@@ -1,5 +1,12 @@
 # Updates
 
+## 2027-01-01 - The assistant can fill in changes for you to check (Windows)
+
+- Added: with an AI model connected, the Assistant can suggest adding, changing or deleting entries, bills, regular income, budgets, pots and accounts (ledger/assistant_actions.py). Each suggestion is an editable form; nothing is saved until Save or Delete is pressed, through the usual endpoints.
+- Changed: the model is now sent the names and amounts of bills, income, budgets, pots and accounts. Individual entries are still not sent. Marking an already paid bill as paid no longer toggles it back.
+- Other OS: no migrations, no new packages. Run `python manage.py test accounts ledger`, then `npm test` and `npm run build` in frontend. Rebuild the desktop app.
+- Windows: server and screen tests pass and the build succeeds; tried in a browser with a stand-in model, not a real one. The installed app has not been rebuilt.
+
 ## 2027-01-01 - HeroUI controls throughout and calmer light mode (Windows)
 
 - Changed: links, buttons, dropdowns, the year ledger table, messages, the phone menu and "are you sure" pop-ups are now HeroUI components. Hidden file pickers and the hand-drawn charts stay.

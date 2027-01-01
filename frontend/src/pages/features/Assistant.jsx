@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Button, Card, CardBody, Input } from "@heroui/react";
 import { del, get, post, put } from "../../api";
 import { useAuth } from "../../auth";
 import { Notice, PageHead } from "../../components/ui";
 import { ErrorNote, SectionTitle, useCanWrite, useLoad } from "./shared";
+import { ProposedChange } from "./ProposedChange";
 import { confirmDialog } from "../../components/confirm";
 
 // One chip per topic the assistant can answer from the household's figures.
@@ -18,6 +19,18 @@ const SUGGESTIONS = [
   "How much is left on the mortgage?",
   "What is our net worth?",
 ];
+
+// Offered once a model is connected, as only it can fill in forms.
+const TASKS = [
+  "Help me add a recurring bill",
+  "Help me record what I spent today",
+  "Help me set up my budgets",
+  "Help me add a savings pot",
+];
+
+// Suggested changes by chat turn. Held only while the app is open, so an old
+// suggestion cannot be saved a second time after a restart.
+const proposals = new Map();
 
 // Addresses of common services, to save typing them.
 const PRESETS = [
@@ -100,8 +113,9 @@ function AiModel({ current, onChange }) {
                 ? "A key is saved. Leave empty to keep it for the same address."
                 : "Leave empty if your service does not need one."} />
             <p className="text-xs text-default-500">
-              Each question is sent to that address with your totals, balances, budgets, bill and pot names
-              and the recent chat, not your individual entries. A service outside your computer can see them.
+              Each question is sent to that address with your totals, balances, the names and amounts of your
+              bills, regular income, budgets, pots and accounts, and the recent chat, not your individual
+              entries. A service outside your computer can see them.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button color="primary" radius="full" isLoading={busy} isDisabled={!form.base_url.trim() || !form.model.trim()}
@@ -123,10 +137,15 @@ export function Assistant() {
   const ai = useLoad(() => get("/api/assistant/settings/"));
   const canWrite = useCanWrite();
   // The API lists newest first; a chat reads oldest first.
-  const history = useLoad(async () => (await get("/api/features/assistant/")).reverse().map((r) => r.payload ?? {}));
+  const history = useLoad(async () => (await get("/api/features/assistant/")).reverse().map((r) => ({ id: r.id, ...r.payload })));
   const [sendError, setSendError] = useState("");
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
+  // A long reply, or forms to check, must not be left below the fold.
+  const chat = useRef(null);
+  useEffect(() => {
+    if (chat.current) chat.current.scrollTop = chat.current.scrollHeight;
+  }, [history.data, sending]);
 
   async function send(text) {
     const trimmed = (text ?? question).trim();
@@ -135,7 +154,8 @@ export function Assistant() {
     setSendError("");
     try {
       const turn = await post("/api/assistant/ask/", { question: trimmed });
-      history.setData((turns) => [...turns, { question: turn.question, answer: turn.answer }]);
+      if (turn.actions?.length) proposals.set(turn.id, turn.actions);
+      history.setData((turns) => [...turns, { id: turn.id, question: turn.question, answer: turn.answer }]);
       setQuestion("");
     } catch (e) {
       setSendError(e.message);
@@ -148,6 +168,7 @@ export function Assistant() {
     if (!(await confirmDialog("Clear all earlier questions and answers?"))) return;
     try {
       await del("/api/assistant/ask/");
+      proposals.clear();
       history.setData([]);
     } catch (e) {
       setSendError(e.message);
@@ -158,27 +179,28 @@ export function Assistant() {
     { from: "assistant", text: "Ask me about your spending, income, bills, budgets, pots, mortgage or net worth." },
     ...(history.data ?? []).flatMap((turn) => [
       { from: "you", text: turn.question },
-      { from: "assistant", text: turn.answer },
+      { from: "assistant", text: turn.answer, id: turn.id, forms: proposals.get(turn.id) },
     ]),
   ];
 
   return (
     <>
-      <PageHead title="Assistant" sub="Ask questions in plain words about the money recorded in this household." />
+      <PageHead title="Assistant" sub="Ask about your money in plain words, or ask for help filling something in." />
       <ErrorNote message={history.error || ai.error} />
       {ai.data && isAdmin && <AiModel current={ai.data} onChange={ai.setData} />}
 
       <Card shadow="md" radius="lg">
         <SectionTitle hint={ai.data?.enabled
-          ? `Answers come from ${ai.data.model}${ai.data.at_home ? "" : `; your figures are sent to ${ai.data.host}`}. It never changes anything.`
-          : "It only reads your figures; it never changes anything."}
+          ? `Answers come from ${ai.data.model}${ai.data.at_home ? "" : `; your figures are sent to ${ai.data.host}`}. Nothing changes until you press Save.`
+          : "It only reads your figures. Connect an AI model to have it fill in changes for you."}
           action={canWrite && history.data?.length > 0 && (
             <Button size="sm" variant="light" color="danger" radius="full" onPress={clear}>Clear chat</Button>
           )}>MoneyMatters assistant</SectionTitle>
         <CardBody className="gap-4 px-5 pb-5">
-          <div className="flex max-h-[28rem] min-h-64 flex-col gap-3 overflow-y-auto rounded-2xl bg-default-50 p-4">
+          <div ref={chat} className="flex max-h-[34rem] min-h-64 flex-col gap-3 overflow-y-auto rounded-2xl bg-default-50 p-4">
             {messages.map((message, i) => (
-              <div key={i}
+              <Fragment key={message.id ? `${message.id}-${message.from}` : i}>
+              <div
                 className={`max-w-[85%] whitespace-pre-line rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                   message.from === "you"
                     ? "self-end rounded-br-md bg-primary text-primary-foreground"
@@ -186,13 +208,15 @@ export function Assistant() {
                 }`}>
                 {message.text}
               </div>
+              {canWrite && message.forms?.map((form, n) => <ProposedChange key={`${message.id}-${n}`} form={form} />)}
+              </Fragment>
             ))}
             {!history.data && !history.error && <p className="text-sm text-default-500">Loading earlier questions...</p>}
             {sending && <p className="text-sm text-default-500">Thinking...</p>}
           </div>
           {canWrite && (
             <div className="flex flex-wrap gap-2">
-              {SUGGESTIONS.map((s) => (
+              {[...(ai.data?.enabled ? TASKS : []), ...SUGGESTIONS].map((s) => (
                 <Button key={s} size="sm" variant="flat" color="primary" radius="full"
                   isDisabled={sending || !history.data} onPress={() => send(s)}>
                   {s}
@@ -201,7 +225,7 @@ export function Assistant() {
             </div>
           )}
           <div className="flex flex-wrap gap-2">
-            <Input aria-label="Question" placeholder="Ask about your money" radius="full" className="min-w-52 flex-1"
+            <Input aria-label="Question" placeholder={ai.data?.enabled ? "Ask, or say what to add or change" : "Ask about your money"} radius="full" className="min-w-52 flex-1"
               value={question} onValueChange={setQuestion} isDisabled={!canWrite}
               onKeyDown={(e) => e.key === "Enter" && send()} />
             <Button color="primary" radius="full" isDisabled={!canWrite || sending} onPress={() => send()}>Send</Button>

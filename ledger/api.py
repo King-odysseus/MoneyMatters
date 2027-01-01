@@ -20,6 +20,7 @@ from rest_framework.views import APIView
 
 from . import ai
 from .assistant import answer_question
+from .assistant_actions import read_reply
 from .common import HouseholdScopedViewSetMixin, display_name, money, payload_number
 from .figures import (ZERO, account_balances, joint_account_summary, month_review,
                       month_totals, payload_base, pot_balances, safe_to_spend,
@@ -252,6 +253,9 @@ class RecurringExpenseViewSet(HouseholdScopedViewSetMixin, viewsets.ModelViewSet
             return Response({"detail": "A valid year and month are required."},
                             status=status.HTTP_400_BAD_REQUEST)
         ensure_month_open(request.household, key)
+        # "paid": true asks for paid, so a second press cannot unmark it.
+        if request.data.get("paid") is True and key in expense.paid_months:
+            return Response(self.get_serializer(expense).data)
         marked = [k for k in expense.paid_months if k != key]
         paying = key not in expense.paid_months
         expense.paid_months = marked + [key] if paying else marked
@@ -1068,12 +1072,14 @@ class AssistantAskView(APIView):
         question = " ".join(raw.split())[:MAX_QUESTION]
         config = ai.load_settings()
         answer = None
+        forms, proposed = [], ""
         if config:
             turns = [r.payload for r in FeatureRecord.objects.filter(
                 household=request.household, kind=FeatureRecord.Kind.ASSISTANT)
                 .order_by("-created_at", "-id")[:ai.HISTORY_TURNS]][::-1]
             try:
-                answer = ai.ask(config, request.household, question, turns)
+                answer, forms, proposed = read_reply(
+                    request.household, ai.ask(config, request.household, question, turns))
             except ai.AiError as problem:
                 # Still answer, and say why the model did not.
                 answer = (f"{problem}\n\nBuilt-in answer: "
@@ -1083,13 +1089,16 @@ class AssistantAskView(APIView):
         record = FeatureRecord.objects.create(
             household=request.household,
             kind=FeatureRecord.Kind.ASSISTANT,
-            payload={"question": question, "answer": answer},
+            payload={"question": question, "answer": answer,
+                     **({"proposed": proposed} if proposed else {})},
             created_by=request.user,
         )
         return Response({
             "id": record.id,
             "question": question,
             "answer": answer,
+            # Forms to check and save; not kept, so an old one is never saved twice.
+            "actions": forms,
             "created_at": record.created_at,
         }, status=status.HTTP_201_CREATED)
 

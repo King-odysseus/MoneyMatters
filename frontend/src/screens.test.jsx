@@ -10,6 +10,7 @@ import Setup from "./pages/Setup";
 import CheckUp from "./pages/CheckUp";
 import Settings, { HouseholdAdminPanels } from "./pages/Settings";
 import SignUp from "./pages/SignUp";
+import { ProposedChange } from "./pages/features/ProposedChange";
 import ForgotPassword from "./pages/ForgotPassword";
 import SectionTabs from "./components/SectionTabs";
 import BackLinks, { rememberReturn } from "./components/BackLinks";
@@ -340,5 +341,33 @@ describe("Ways back", () => {
     at("/pots");
     await press("Dismiss");
     expect(screen.queryByText(/^Back to/)).toBeNull();
+  });
+});
+
+describe("A change the assistant suggests", () => {
+  const field = (key, type, value, extra) => ({ key, label: key, type, value, required: false, ...extra });
+  const form = (extra) => ({
+    title: "Change the Rent bill", page: "/bills", page_name: "Recurring bills", method: "PATCH",
+    path: "/api/recurring-expenses/4/", base: {}, note: "", danger: false, ...extra,
+  });
+
+  it("saves only what was changed, and only when pressed", async () => {
+    show(<ProposedChange form={form({ fields: [
+      field("name", "text", "Rent", { was: "Rent" }),
+      field("amount", "amount", "950", { was: "900.00" }),
+      field("due_day", "day", "", { was: "1" }),
+    ] })} />);
+    expect(server.writes).toEqual([]);
+    await press("Save");
+    expect(await lastWrite()).toEqual(
+      { method: "PATCH", path: "/api/recurring-expenses/4/", body: { amount: "950", due_day: null } });
+    await screen.findByText("Saved.");
+  });
+
+  it("writes nothing when skipped", async () => {
+    show(<ProposedChange form={form({ method: "DELETE", fields: [], danger: true })} />);
+    await press("Skip");
+    expect(server.writes).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   });
 });

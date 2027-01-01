@@ -12,7 +12,10 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from pypdf import PdfWriter
 
+from accounts.models import Household
+
 from . import ai
+from .assistant_actions import read_reply
 from .autopay import apply_auto_payments
 from .models import FeatureRecord, RecurringExpense, Transaction
 from .statements import read_text
@@ -273,3 +276,75 @@ class AiModelTests(Base):
         shown = self.client.get("/api/assistant/settings/").json()
         self.assertTrue(shown["enabled"])
         self.assertNotIn("base_url", shown)
+
+
+class AssistantActionTests(Base):
+    def read(self, *actions, text="Here you go."):
+        reply = f"{text}\n```actions\n{json.dumps(list(actions))}\n```"
+        return read_reply(self.household, reply)
+
+    def save(self, form, **typed):
+        body = {f["key"]: f["value"] for f in form["fields"] if f["value"] != ""}
+        body.update(typed)
+        base = dict(form["base"])
+        if base.pop("wrap", None):
+            body = {"payload": body}
+        send = getattr(self.client, form["method"].lower())
+        return send(form["path"], {**base, **body}, format="json")
+
+    def test_nothing_is_saved_until_the_form_is_sent(self):
+        text, forms, _ = self.read(
+            {"type": "add_entry", "kind": "EXPENSE", "amount": "12.5", "category": "food"})
+        self.assertEqual((text, Transaction.objects.count()), ("Here you go.", 0))
+        self.assertEqual(self.save(forms[0]).status_code, 201)
+        entry = Transaction.objects.get()
+        self.assertEqual((entry.category, entry.amount), ("Food", Decimal("12.50")))
+
+    def test_every_kind_of_new_record_is_accepted_by_its_page(self):
+        _, forms, _ = self.read(
+            {"type": "add_bill", "name": "Water", "amount": 30, "category": "Bills"},
+            {"type": "add_income", "name": "Pay", "amount": 100},
+            {"type": "set_budget", "category": "Food", "amount": 200},
+            {"type": "add_pot", "name": "Boat", "goal_amount": 500},
+            {"type": "add_account", "name": "Card", "side": "owe", "amount": 40})
+        self.assertEqual([self.save(f).status_code for f in forms], [201] * 5)
+
+    def test_a_described_entry_is_found_here_and_changed(self):
+        entry = self.tx(name="Corner Shop", amount=Decimal("25.00"))
+        _, forms, _ = self.read(
+            {"type": "change_entry", "find": {"name": "corner"}, "set": {"amount": 30}})
+        self.assertEqual(forms[0]["path"], f"/api/transactions/{entry.id}/")
+        self.assertEqual(self.save(forms[0]).status_code, 200)
+        entry.refresh_from_db()
+        self.assertEqual(entry.amount, Decimal("30.00"))
+
+    def test_an_unclear_or_unknown_change_is_explained_not_guessed(self):
+        text, forms, _ = self.read(
+            {"type": "delete_entry", "find": {}},
+            {"type": "change_bill", "name": "Nothing", "set": {"amount": 1}},
+            {"type": "wipe_everything"})
+        self.assertEqual(forms, [])
+        self.assertIn("Say which entry", text)
+        self.assertIn("no bill called Nothing", text)
+        self.assertIn("cannot do", text)
+
+    def test_marking_paid_twice_leaves_it_paid(self):
+        bill = self.bill(name="Rent")
+        _, forms, _ = self.read({"type": "mark_bill_paid", "name": "rent", "month": "2026-06"})
+        self.save(forms[0])
+        self.save(forms[0])
+        bill.refresh_from_db()
+        self.assertEqual(bill.paid_months, ["2026-06"])
+
+    def test_another_households_records_are_never_offered(self):
+        entry = self.tx(name="Mine")
+        entry.household = Household.objects.create(name="Other")
+        entry.save()
+        _, forms, _ = self.read({"type": "delete_entry", "find": {"name": "Mine"}})
+        self.assertEqual(forms, [])
+
+    def test_plain_answers_and_broken_blocks(self):
+        self.assertEqual(read_reply(self.household, "Fine."), ("Fine.", [], ""))
+        text, forms, _ = read_reply(self.household, "Sure.\n```actions\n[{oops\n```")
+        self.assertEqual(forms, [])
+        self.assertIn("could not be read", text)

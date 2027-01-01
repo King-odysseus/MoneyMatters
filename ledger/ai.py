@@ -2,8 +2,9 @@
 as one running on this computer (Ollama, LM Studio) or an online service.
 
 Off until an admin fills in the settings. What is sent is the question, the
-recent chat and a summary of the household's figures; never single entries or
-payee names.
+recent chat, a summary of the household's figures and the names of its bills,
+income, budgets, pots and accounts; never single entries. The model may suggest
+changes, which the person checks and saves (assistant_actions.py).
 """
 import ipaddress
 import json
@@ -21,6 +22,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .assistant import answer_question
+from .assistant_actions import GUIDE, records_text
 from .common import money
 from .figures import ZERO, month_totals
 from .fx import base_converter
@@ -33,14 +35,16 @@ logger = logging.getLogger(__name__)
 # A model loading for the first time on a home computer is slow.
 TIMEOUT_SECONDS = 120
 MAX_REPLY_BYTES = 1024 * 1024
-MAX_ANSWER = 4000
+# Room for a block of suggested changes after the words.
+MAX_ANSWER = 8000
 HISTORY_TURNS = 6
 MONTHS_OF_FIGURES = 6
 
 INSTRUCTIONS = (
     "You are the assistant in a household money app. Answer from the figures "
     "below and say so plainly when they do not hold the answer; never invent "
-    "numbers. You cannot change any records. Be brief and use plain words."
+    "numbers. Help the person put information in the right place. Be brief and "
+    "use plain words."
 )
 
 
@@ -163,16 +167,21 @@ def figures_text(household):
                           sorted(categories.items(), key=lambda item: -item[1]))
         lines.append(f"{year}-{month:02d}: money in {money(row.get('income', ZERO))}, spending "
                      f"and bills {money(row.get('expenses', ZERO))}. By category: {spent or 'none'}.")
+    lines.append(records_text(household))
     return "\n".join(lines)
 
 
 def ask(config, household, question, turns):
-    """`turns` are earlier {question, answer} payloads, oldest first."""
+    """`turns` are earlier {question, answer, proposed} payloads, oldest first."""
     messages = [{"role": "system",
-                 "content": f"{INSTRUCTIONS}\n\n{figures_text(household)}"}]
+                 "content": f"{INSTRUCTIONS}\n\n{GUIDE}\n\n{figures_text(household)}"}]
     for turn in turns[-HISTORY_TURNS:]:
         messages.append({"role": "user", "content": str(turn.get("question", ""))})
-        messages.append({"role": "assistant", "content": str(turn.get("answer", ""))})
+        said = str(turn.get("answer", ""))
+        if turn.get("proposed"):
+            # So "make that 50 instead" can be understood.
+            said += f"\n```actions\n{turn['proposed']}\n```"
+        messages.append({"role": "assistant", "content": said})
     messages.append({"role": "user", "content": question})
     return chat(config, messages)
 
