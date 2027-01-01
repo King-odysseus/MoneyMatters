@@ -122,7 +122,7 @@ export function Assistant() {
   const modelOpen = showModel && isAdmin && Boolean(ai.data);
 
   return (
-    <div className={cn("mx-auto flex w-full max-w-3xl flex-col gap-3", !modelOpen && "h-[calc(100dvh-12rem)] min-h-[30rem]")}>
+    <div className={cn("mx-auto flex w-full max-w-3xl flex-col gap-3", !modelOpen && "-mb-4 h-[calc(100dvh-9.5rem)] min-h-[30rem] md:-mb-20 md:h-[calc(100dvh-6rem)]")}>
       {history.data?.length > 0 && canWrite && (
         <Button size="sm" variant="light" color="danger" radius="full" className="mr-14 shrink-0 self-end xl:mr-0"
           onPress={chat.clear}>Clear chat</Button>

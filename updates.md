@@ -1,5 +1,10 @@
 # Updates
 
+## 2027-01-01 - Lower message box on the Assistant page (Windows)
+
+- Changed: the message box sits near the bottom of the window (features/Assistant.jsx).
+- Other OS: no migrations, no new packages. Run `npm run build` in frontend. Rebuild the desktop app.
+
 ## 2027-01-01 - AI model card shadow (Windows)
 
 - Fixed: the AI model card's shadow was cut off into a grey band. While the settings are open they now take the conversation's place (features/Assistant.jsx).
