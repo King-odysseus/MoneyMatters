@@ -1,7 +1,7 @@
 // New glass app shell: sidebar + theme toggle + <main>, ported from the
 // mockup (frontend/src/mockup/main.jsx) to the real react-router routes.
 // No assistant panel here yet; that arrives in a later phase.
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, Suspense, lazy, useEffect, useState } from "react";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import { Drawer, DrawerBody, DrawerContent,
   Avatar, Button, Checkbox, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Tooltip,
@@ -13,7 +13,11 @@ import { ALWAYS_SHOWN, NAV, SECTIONS, visiblePages } from "./nav";
 import SectionTabs from "./SectionTabs";
 import BackLinks from "./BackLinks";
 import useIdleLock from "./IdleLock";
+import { CHANGED } from "./events";
 import { AppLink } from "./ui";
+
+// Loaded apart so the chat does not slow the first page.
+const FloatingAssistant = lazy(() => import("./FloatingAssistant"));
 
 function readList(key) {
   try {
@@ -556,6 +560,21 @@ export default function Shell({ children }) {
   const [customising, setCustomising] = useState(false);
   const menu = { hidden, closed, toggleGroup, customise: () => setCustomising(true) };
 
+  const { me } = useAuth();
+  const { pathname } = useLocation();
+  // The Assistant page is the chat itself. Viewers cannot ask, and unticking
+  // the page in "Customise menu" removes the floating button too.
+  const floating = pathname !== "/assistant" && !hidden.includes("/assistant")
+    && me?.profile?.permission_role !== "VIEWER";
+
+  // A change saved from the floating chat must show on the page underneath.
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const refresh = () => { if (window.location.pathname !== "/assistant") setRevision((n) => n + 1); };
+    window.addEventListener(CHANGED, refresh);
+    return () => window.removeEventListener(CHANGED, refresh);
+  }, []);
+
   const toggleDark = () => setDark((d) => !d);
   const toggleSidebar = () => setCollapsed((c) => !c);
 
@@ -595,9 +614,14 @@ export default function Shell({ children }) {
             <BackLinks />
             <SectionTabs hidden={hidden} />
           </div>
-          {children}
+          <Fragment key={revision}>{children}</Fragment>
         </div>
       </main>
+      {floating && (
+        <Suspense fallback={null}>
+          <FloatingAssistant />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -12,6 +12,12 @@ export function AppLink({ className, ...props }) {
   return <Link as={RouterLink} className={cn("text-[length:inherit]", className)} {...props} />;
 }
 
+// Greeting follows the visitor's local clock.
+export function greeting() {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+}
+
 export function PageHead({ title, sub, children }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">

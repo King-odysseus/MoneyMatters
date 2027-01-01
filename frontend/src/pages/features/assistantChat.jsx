@@ -1,0 +1,174 @@
+// The conversation itself, shared by the Assistant page and the floating chat.
+import { Fragment, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Button, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, Textarea, cn } from "@heroui/react";
+import { del, get, post } from "../../api";
+import { ErrorNote, useLoad } from "./shared";
+import { ProposedChange } from "./ProposedChange";
+import { confirmDialog } from "../../components/confirm";
+
+// One per topic the assistant can answer from the household's figures.
+const SUGGESTIONS = [
+  "How much have we spent this month?",
+  "What income have we had?",
+  "How much have we saved?",
+  "How much is safe to spend?",
+  "What bills are due?",
+  "How are our budgets doing?",
+  "What is in our pots?",
+  "How much is left on the mortgage?",
+  "What is our net worth?",
+];
+
+// Offered once a model is connected, as only it can fill in forms.
+const TASKS = [
+  "Help me add a recurring bill",
+  "Help me record what I spent today",
+  "Help me set up my budgets",
+  "Help me add a savings pot",
+];
+
+// Suggested changes by chat turn. Held only while the app is open, so an old
+// suggestion cannot be saved a second time after a restart.
+const proposals = new Map();
+
+export function useAssistantChat() {
+  const ai = useLoad(() => get("/api/assistant/settings/"));
+  // The API lists newest first; a chat reads oldest first.
+  const history = useLoad(async () => (await get("/api/features/assistant/")).reverse().map((r) => ({ id: r.id, ...r.payload })));
+  const [question, setQuestion] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
+
+  async function send(text) {
+    const trimmed = (text ?? question).trim();
+    if (!trimmed || sending || !history.data) return;
+    setSending(true);
+    setSendError("");
+    try {
+      const turn = await post("/api/assistant/ask/", { question: trimmed });
+      if (turn.actions?.length) proposals.set(turn.id, turn.actions);
+      history.setData((turns) => [...turns, { id: turn.id, question: turn.question, answer: turn.answer }]);
+      setQuestion("");
+    } catch (e) {
+      setSendError(e.message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function clear() {
+    if (!(await confirmDialog("Clear all earlier questions and answers?"))) return;
+    try {
+      await del("/api/assistant/ask/");
+      proposals.clear();
+      history.setData([]);
+    } catch (e) {
+      setSendError(e.message);
+    }
+  }
+
+  const started = sending || history.data?.length > 0;
+  return { ai, history, question, setQuestion, sending, sendError, send, clear, started };
+}
+
+export function ChatLog({ chat, canWrite, className }) {
+  const { history, sending } = chat;
+  // A long reply, or forms to check, must not be left below the fold.
+  const log = useRef(null);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [history.data, sending]);
+
+  const messages = (history.data ?? []).flatMap((turn) => [
+    { from: "you", text: turn.question },
+    { from: "assistant", text: turn.answer, id: turn.id, forms: proposals.get(turn.id) },
+  ]);
+
+  return (
+    <div ref={log} role="log" className={cn("mm-scroll flex min-h-0 flex-col gap-3 overflow-y-auto py-2", className)}>
+      {messages.map((message, i) => (
+        <Fragment key={message.id ? `${message.id}-${message.from}` : i}>
+          <div className={`max-w-[85%] shrink-0 whitespace-pre-line rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
+            message.from === "you"
+              ? "self-end rounded-br-md bg-primary text-primary-foreground"
+              : "self-start rounded-bl-md bg-content1"
+          }`}>
+            {message.text}
+          </div>
+          {canWrite && message.forms?.map((form, n) => <ProposedChange key={`${message.id}-${n}`} form={form} />)}
+        </Fragment>
+      ))}
+      {!history.data && !history.error && <p className="text-sm text-default-500">Loading earlier questions...</p>}
+      {sending && <p className="text-sm text-default-500">Thinking...</p>}
+    </div>
+  );
+}
+
+const Icon = ({ className = "h-5 w-5", children }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+    strokeLinejoin="round" className={className} aria-hidden="true">{children}</svg>
+);
+
+// A rounded message box: the text on top, actions underneath. `onModel` is
+// given to admins only, who may change which model answers.
+export function Composer({ chat, canWrite, onModel, inputRef }) {
+  const navigate = useNavigate();
+  const { ai, history, question, setQuestion, sending, send, sendError } = chat;
+  const model = ai.data?.enabled ? ai.data.model : "Built-in answers";
+  const ready = canWrite && !sending && Boolean(history.data);
+
+  function onKeyDown(e) {
+    // Shift+Enter starts a new line; Enter while composing an accent does not send.
+    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    send();
+  }
+
+  const shortcuts = [...(ai.data?.enabled ? TASKS : []), ...SUGGESTIONS];
+
+  return (
+    <div className="flex shrink-0 flex-col gap-2">
+      <ErrorNote message={sendError || history.error || ai.error} className="mb-0" />
+      <div className="rounded-3xl border border-divider bg-content1 p-3 shadow-medium">
+        <Textarea ref={inputRef} aria-label="Question" placeholder="Ask MoneyMatters" minRows={1} maxRows={5}
+          value={question} onValueChange={setQuestion} onKeyDown={onKeyDown} isDisabled={!canWrite}
+          classNames={{ inputWrapper: "!bg-transparent !shadow-none", input: "text-base" }} />
+        <div className="flex items-center gap-2">
+          <Dropdown placement="top-start">
+            <DropdownTrigger>
+              <Button isIconOnly radius="full" variant="bordered" className="border-1 border-default-300" aria-label="More options"
+                isDisabled={!ready}>
+                <Icon><path d="M12 5v14M5 12h14" /></Icon>
+              </Button>
+            </DropdownTrigger>
+            <DropdownMenu aria-label="Things to ask" className="max-h-72 overflow-y-auto"
+              onAction={(key) => (key === "import" ? navigate("/data") : send(String(key)))}>
+              <DropdownItem key="import" showDivider>Import a bank statement</DropdownItem>
+              {shortcuts.map((text) => <DropdownItem key={text}>{text}</DropdownItem>)}
+            </DropdownMenu>
+          </Dropdown>
+          {onModel ? (
+            <Button variant="light" radius="full" size="sm" className="min-w-0 text-default-500" onPress={onModel}
+              endContent={<Icon className="h-4 w-4 shrink-0"><path d="M6 9l6 6 6-6" /></Icon>}>
+              <span className="truncate">{model}</span>
+            </Button>
+          ) : (
+            <span className="truncate text-sm text-default-500">{model}</span>
+          )}
+          <Button isIconOnly radius="full" color="primary" className="ml-auto" aria-label="Send" isLoading={sending}
+            isDisabled={!ready || !question.trim()} onPress={() => send()}>
+            <Icon><path d="M12 19V5M5 12l7-7 7 7" /></Icon>
+          </Button>
+        </div>
+      </div>
+      <p className="text-center text-xs text-default-500">
+        {!canWrite ? "You have view-only access, so you cannot ask new questions."
+          : ai.data?.enabled
+            ? `The assistant can make mistakes. Check important answers. Nothing changes until you press Save.${
+              ai.data.at_home ? "" : ` Your figures are sent to ${ai.data.host}.`}`
+            : "It only reads your figures. Connect an AI model to have it fill in changes."}
+      </p>
+    </div>
+  );
+}

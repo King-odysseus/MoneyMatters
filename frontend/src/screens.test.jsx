@@ -12,6 +12,7 @@ import Settings, { HouseholdAdminPanels } from "./pages/Settings";
 import SignUp from "./pages/SignUp";
 import { ProposedChange } from "./pages/features/ProposedChange";
 import { Assistant } from "./pages/features/Assistant";
+import FloatingAssistant from "./components/FloatingAssistant";
 import ForgotPassword from "./pages/ForgotPassword";
 import SectionTabs from "./components/SectionTabs";
 import BackLinks, { rememberReturn } from "./components/BackLinks";
@@ -374,25 +375,44 @@ describe("A change the assistant suggests", () => {
 });
 
 describe("Assistant", () => {
-  const PILL = "What bills are due?";
-  const withHistory = (turns) => {
+  beforeEach(() => {
     server.reads["/api/assistant/settings/"] = { enabled: false };
-    server.reads["/api/features/assistant/"] = turns;
-    show(<Assistant />);
-  };
+    server.reads["/api/features/assistant/"] = [];
+  });
 
-  it("offers the model settings and quick questions before a chat", async () => {
-    withHistory([]);
-    await screen.findByRole("button", { name: PILL });
+  it("greets you before a chat and opens the model settings from the composer", async () => {
+    show(<Assistant />);
+    await screen.findByText("What are we working on?");
+    expect(screen.queryByRole("button", { name: "Connect an AI model" })).toBeNull();
+    await press("Built-in answers");
     await screen.findByRole("button", { name: "Connect an AI model" });
   });
 
-  it("clears them away once there is a chat, keeping the settings reachable", async () => {
-    withHistory([{ id: 1, payload: { question: "Hello", answer: "Hi" } }]);
+  it("swaps the greeting for the conversation", async () => {
+    server.reads["/api/features/assistant/"] = [{ id: 1, payload: { question: "Hello", answer: "Hi" } }];
+    show(<Assistant />);
     await screen.findByText("Hi");
-    expect(screen.queryByRole("button", { name: PILL })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Connect an AI model" })).toBeNull();
-    await press("AI model");
-    await screen.findByRole("button", { name: "Connect an AI model" });
+    expect(screen.queryByText("What are we working on?")).toBeNull();
+  });
+
+  it("sends with Enter but not with Shift and Enter", async () => {
+    show(<Assistant />);
+    await screen.findByText("What are we working on?");
+    const box = screen.getByRole("textbox", { name: "Question" });
+    type("Question", "What bills are due?");
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(server.writes).toEqual([]);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await lastWrite()).toEqual(
+      { method: "POST", path: "/api/assistant/ask/", body: { question: "What bills are due?" } });
+  });
+
+  it("opens and closes as a floating chat", async () => {
+    show(<FloatingAssistant />);
+    await press("Open assistant");
+    await screen.findByRole("dialog", { name: "Assistant" });
+    await press("Close assistant");
+    expect(screen.queryByRole("dialog", { name: "Assistant" })).toBeNull();
+    await screen.findByRole("button", { name: "Open assistant" });
   });
 });

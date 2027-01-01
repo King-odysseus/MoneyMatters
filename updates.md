@@ -1,5 +1,11 @@
 # Updates
 
+## 2027-01-01 - Zuri-style composer and floating chat (Windows)
+
+- Changed: the Assistant page is now a greeting, the conversation and a rounded message box; quick questions moved under its + button and the model settings open from the model name (features/assistantChat.jsx).
+- Added: a floating chat on every other screen (components/FloatingAssistant.jsx). A change saved there reloads the page underneath.
+- Other OS: no migrations, no new packages. Run `npm test` and `npm run build` in frontend. Rebuild the desktop app.
+
 ## 2027-01-01 - Overview notices on single lines (Windows)
 
 - Changed: the payday figure and a lone reminder each take one line, and the two short notices share a row (frontend/src/pages/Dashboard.jsx, features/reminders.jsx).

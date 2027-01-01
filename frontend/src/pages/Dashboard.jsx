@@ -7,7 +7,7 @@ import {
 import { api, get, currency, signedMoney } from "../api";
 import { useAuth } from "../auth";
 import { AreaLines, DonutChart, Gauge, Ring, Spark, TONE } from "../components/charts";
-import { AppLink, PageHead, Stat, StatRow, ErrorNote } from "../components/ui";
+import { AppLink, PageHead, Stat, StatRow, ErrorNote, greeting } from "../components/ui";
 import { MONTH_LONG, shortDate } from "./features/shared";
 import { RemindersCard } from "./features/reminders";
 import { QuickAddModal } from "./Transactions";
@@ -22,12 +22,6 @@ const KIND_CHIP = {
   POT_REFUND: ["success", "To pot"],
   POT_INTEREST: ["primary", "Interest to pot"],
 };
-
-// Greeting follows the visitor's local clock, like the mockup's "Good evening".
-function greeting() {
-  const hour = new Date().getHours();
-  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-}
 
 // Short label and amount pairs that sit beside a card's headline figure.
 function Figures({ rows }) {

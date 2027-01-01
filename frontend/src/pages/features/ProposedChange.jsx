@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, Card, CardBody, Input, Select, SelectItem } from "@heroui/react";
 import { del, patch, post } from "../../api";
 import { AppLink, Notice } from "../../components/ui";
+import { CHANGED } from "../../components/events";
 import { ErrorNote, cleanAmount } from "./shared";
 
 const NUMBERS = ["amount", "day"];
@@ -42,6 +43,7 @@ export function ProposedChange({ form }) {
       if (form.method === "DELETE") await del(form.path);
       else await (form.method === "PATCH" ? patch : post)(form.path, changeBody(form, values));
       settle(form.method === "DELETE" ? "Deleted." : "Saved.");
+      window.dispatchEvent(new Event(CHANGED));
     } catch (e) {
       setError(e.message);
     } finally {
