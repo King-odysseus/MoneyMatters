@@ -116,23 +116,45 @@ export function Composer({ chat, canWrite, onModel, inputRef }) {
   const navigate = useNavigate();
   const { ai, history, question, setQuestion, sending, send, sendError } = chat;
   const model = ai.data?.enabled ? ai.data.model : "Built-in answers";
-  const ready = canWrite && !sending && Boolean(history.data);
+  // The prompt optimiser. What it did or said applies only to the text it was
+  // about, so editing or sending the message puts both away.
+  const [improving, setImproving] = useState(false);
+  const [rewrite, setRewrite] = useState(null);
+  const [refused, setRefused] = useState(null);
+  const ready = canWrite && !sending && !improving && Boolean(history.data);
+
+  async function improve() {
+    setImproving(true);
+    setRewrite(null);
+    setRefused(null);
+    try {
+      const { text } = await post("/api/assistant/improve/", { text: question });
+      setRewrite({ before: question, after: text });
+      setQuestion(text);
+    } catch (e) {
+      setRefused({ text: question, message: e.message });
+    } finally {
+      setImproving(false);
+    }
+  }
 
   function onKeyDown(e) {
     // Shift+Enter starts a new line; Enter while composing an accent does not send.
     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
     e.preventDefault();
-    send();
+    if (!improving) send();
   }
 
   const shortcuts = [...(ai.data?.enabled ? TASKS : []), ...SUGGESTIONS];
 
   return (
     <div className="flex shrink-0 flex-col gap-2">
-      <ErrorNote message={sendError || history.error || ai.error} className="mb-0" />
+      <ErrorNote message={(refused?.text === question && refused.message) || sendError || history.error || ai.error}
+        className="mb-0" />
       <div className="rounded-3xl border border-divider bg-content1 p-3 shadow-medium">
         <Textarea ref={inputRef} aria-label="Question" placeholder="Ask MoneyMatters" minRows={1} maxRows={5}
           value={question} onValueChange={setQuestion} onKeyDown={onKeyDown} isDisabled={!canWrite}
+          isReadOnly={improving}
           classNames={{ inputWrapper: "!bg-transparent !shadow-none", input: "text-base" }} />
         <div className="flex items-center gap-2">
           <Dropdown placement="top-start">
@@ -156,10 +178,19 @@ export function Composer({ chat, canWrite, onModel, inputRef }) {
           ) : (
             <span className="truncate text-sm text-default-500">{model}</span>
           )}
-          <Button isIconOnly radius="full" color="primary" className="ml-auto" aria-label="Send" isLoading={sending}
-            isDisabled={!ready || !question.trim()} onPress={() => send()}>
-            <Icon><path d="M12 19V5M5 12l7-7 7 7" /></Icon>
-          </Button>
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {rewrite?.after === question && (
+              <Button variant="light" radius="full" size="sm" onPress={() => setQuestion(rewrite.before)}>Undo</Button>
+            )}
+            <Button isIconOnly radius="full" variant="light" aria-label="Improve my wording" title="Improve my wording"
+              isLoading={improving} isDisabled={!ready || !question.trim()} onPress={improve}>
+              <Icon><path d="M3 21l11-11M15 4V2M15 14v-2M10 7H8M22 7h-2M18.5 3.5L19.5 2.5M18.5 10.5l1 1" /></Icon>
+            </Button>
+            <Button isIconOnly radius="full" color="primary" aria-label="Send" isLoading={sending}
+              isDisabled={!ready || !question.trim()} onPress={() => send()}>
+              <Icon><path d="M12 19V5M5 12l7-7 7 7" /></Icon>
+            </Button>
+          </div>
         </div>
       </div>
       <p className="text-center text-xs text-default-500">

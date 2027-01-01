@@ -39,6 +39,14 @@ MAX_REPLY_BYTES = 1024 * 1024
 MAX_ANSWER = 8000
 HISTORY_TURNS = 6
 MONTHS_OF_FIGURES = 6
+MAX_DRAFT = 2000
+
+REWRITE = (
+    "Rewrite the message below so it is a clear request to the assistant in a "
+    "household money app. Keep the person's meaning, language, names, amounts "
+    "and dates, and add nothing they did not say. Do not answer it. Reply with "
+    "the rewritten message only."
+)
 
 INSTRUCTIONS = (
     "You are the assistant in a household money app. Answer from the figures "
@@ -184,6 +192,37 @@ def ask(config, household, question, turns):
         messages.append({"role": "assistant", "content": said})
     messages.append({"role": "user", "content": question})
     return chat(config, messages)
+
+
+def improve(config, draft):
+    """A clearer wording of what the person typed; nothing else is sent."""
+    said = chat(config, [{"role": "system", "content": REWRITE},
+                         {"role": "user", "content": draft}])
+    # Models often put the rewrite in quotes.
+    if len(said) > 1 and said[0] == said[-1] and said[0] in "\"'":
+        said = said[1:-1].strip()
+    return said[:MAX_DRAFT]
+
+
+class AiImproveView(APIView):
+    """POST a typed message, get it back worded more clearly. Nothing is kept."""
+
+    permission_classes = [IsHouseholdMember]
+
+    def post(self, request):
+        raw = request.data.get("text") if isinstance(request.data, dict) else None
+        if not isinstance(raw, str) or not raw.strip():
+            return Response({"detail": "Type a message first."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        config = load_settings()
+        if not config:
+            return Response({"detail": "The prompt optimiser needs an AI model. An admin can "
+                                       "connect one on the Assistant page."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            return Response({"text": improve(config, raw.strip()[:MAX_DRAFT])})
+        except AiError as problem:
+            return Response({"detail": str(problem)}, status=status.HTTP_502_BAD_GATEWAY)
 
 
 # Settings endpoint ---------------------------------------------------------

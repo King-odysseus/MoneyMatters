@@ -258,6 +258,28 @@ class AiModelTests(Base):
             answer = self.post("/api/assistant/ask/", {"question": "spending"}).json()["answer"]
         self.assertIn("Built-in answer: You have spent", answer)
 
+    def test_rewriting_sends_only_what_was_typed(self):
+        self.tx(name="Private Payee", amount=Decimal("25.00"))
+        self.connect()
+        reply = self.post("/api/assistant/improve/", {"text": "  bills due wen "})
+        self.assertEqual(reply.json(), {"text": "All fine."})
+        messages = StandInModel.seen[-1][2]["messages"]
+        self.assertEqual([m["content"] for m in messages], [ai.REWRITE, "bills due wen"])
+        with mock.patch.object(ai, "chat", return_value='"What bills are due?"'):
+            reply = self.post("/api/assistant/improve/", {"text": "bills"})
+        self.assertEqual(reply.json(), {"text": "What bills are due?"})
+
+    def test_rewriting_says_why_it_cannot(self):
+        reply = self.post("/api/assistant/improve/", {"text": "bills"})
+        self.assertEqual(reply.status_code, 400)
+        self.assertIn("needs an AI model", reply.json()["detail"])
+        self.connect()
+        with mock.patch.object(ai, "chat", side_effect=ai.AiError("No answer.")):
+            reply = self.post("/api/assistant/improve/", {"text": "bills"})
+        self.assertEqual((reply.status_code, reply.json()["detail"]), (502, "No answer."))
+        self.as_viewer()
+        self.assertEqual(self.post("/api/assistant/improve/", {"text": "bills"}).status_code, 403)
+
     def test_a_saved_key_is_not_given_to_another_address(self):
         self.connect()
         self.connect(api_key="")

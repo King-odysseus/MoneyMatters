@@ -25,7 +25,7 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
-const server = vi.hoisted(() => ({ reads: {}, writes: [], refuse: [] }));
+const server = vi.hoisted(() => ({ reads: {}, replies: {}, writes: [], refuse: [] }));
 
 vi.mock("./api", async (original) => {
   const write = (method) => async (path, body) => {
@@ -33,7 +33,7 @@ vi.mock("./api", async (original) => {
     // A queued refusal makes the next write fail the way the server would.
     const refusal = server.refuse.shift();
     if (refusal) throw refusal;
-    return {};
+    return server.replies[path] ?? {};
   };
   const read = async (path) => {
     if (!(path in server.reads)) throw new Error(`No fake answer for ${path}`);
@@ -68,6 +68,7 @@ const BANK = { id: 7, payload: { name: "Bank", side: "own", amount: 100, adjust:
 beforeEach(() => {
   server.writes = [];
   server.refuse = [];
+  server.replies = {};
   server.reads = {
     "/api/account-balances/": [{ id: 7, name: "Bank", side: "own", balance: "80.00" }],
     "/api/features/account/": [BANK],
@@ -405,6 +406,21 @@ describe("Assistant", () => {
     fireEvent.keyDown(box, { key: "Enter" });
     expect(await lastWrite()).toEqual(
       { method: "POST", path: "/api/assistant/ask/", body: { question: "What bills are due?" } });
+  });
+
+  it("rewords the typed message and can undo it", async () => {
+    server.replies["/api/assistant/improve/"] = { text: "What bills are due this month?" };
+    show(<Assistant />);
+    await screen.findByText("What are we working on?");
+    type("Question", "bills wen");
+    await press("Improve my wording");
+    expect(await lastWrite()).toEqual(
+      { method: "POST", path: "/api/assistant/improve/", body: { text: "bills wen" } });
+    const box = screen.getByRole("textbox", { name: "Question" });
+    await waitFor(() => expect(box.value).toBe("What bills are due this month?"));
+    await press("Undo");
+    expect(box.value).toBe("bills wen");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
   it("opens and closes as a floating chat", async () => {

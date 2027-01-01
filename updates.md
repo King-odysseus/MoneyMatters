@@ -1,5 +1,11 @@
 # Updates
 
+## 2027-01-01 - Prompt optimiser in the assistant (Windows)
+
+- Added: a wand button in the message box rewrites what was typed into a clearer request, with Undo (features/assistantChat.jsx, POST /api/assistant/improve/). Needs a connected AI model; only the typed text is sent.
+- Fixed: on a phone, Clear chat was hidden behind the light/dark button.
+- Other OS: no migrations, no new packages. Run `npm test` and `npm run build` in frontend. Rebuild the desktop app.
+
 ## 2027-01-01 - Zuri-style composer and floating chat (Windows)
 
 - Changed: the Assistant page is now a greeting, the conversation and a rounded message box; quick questions moved under its + button and the model settings open from the model name (features/assistantChat.jsx).

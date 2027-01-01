@@ -40,6 +40,7 @@ urlpatterns = [
          name="api-feature-summary"),
     # Assistant and year close-out actions.
     path("assistant/ask/", api.AssistantAskView.as_view(), name="api-assistant-ask"),
+    path("assistant/improve/", ai.AiImproveView.as_view(), name="api-assistant-improve"),
     path("assistant/settings/", ai.AiSettingsView.as_view(), name="api-assistant-settings"),
     path("year-end/close/", api.YearEndCloseView.as_view(), name="api-year-end-close"),
     path("year-end/<int:year>/", api.YearEndStatusView.as_view(), name="api-year-end-status"),
