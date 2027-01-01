@@ -18,6 +18,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from . import ai
 from .assistant import answer_question
 from .common import HouseholdScopedViewSetMixin, display_name, money, payload_number
 from .figures import (ZERO, account_balances, joint_account_summary, month_review,
@@ -1044,8 +1045,8 @@ class FeatureSummaryView(APIView):
 
 
 class AssistantAskView(APIView):
-    """POST a question, get a local answer from the household's figures, keep
-    the turn.
+    """POST a question, get an answer from the household's figures, keep the
+    turn. The answer is built in unless an admin has connected an AI model.
 
     The record is a feature record like any other, so conversation history
     is household-scoped and shows up under /api/features/assistant/.
@@ -1065,7 +1066,20 @@ class AssistantAskView(APIView):
             return Response({"detail": "question must be a non-empty string."},
                             status=status.HTTP_400_BAD_REQUEST)
         question = " ".join(raw.split())[:MAX_QUESTION]
-        answer = answer_question(request.household, question)
+        config = ai.load_settings()
+        answer = None
+        if config:
+            turns = [r.payload for r in FeatureRecord.objects.filter(
+                household=request.household, kind=FeatureRecord.Kind.ASSISTANT)
+                .order_by("-created_at", "-id")[:ai.HISTORY_TURNS]][::-1]
+            try:
+                answer = ai.ask(config, request.household, question, turns)
+            except ai.AiError as problem:
+                # Still answer, and say why the model did not.
+                answer = (f"{problem}\n\nBuilt-in answer: "
+                          f"{answer_question(request.household, question)}")
+        if answer is None:
+            answer = answer_question(request.household, question)
         record = FeatureRecord.objects.create(
             household=request.household,
             kind=FeatureRecord.Kind.ASSISTANT,

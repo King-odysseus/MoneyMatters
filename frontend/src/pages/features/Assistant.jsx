@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button, Card, CardBody, Input } from "@heroui/react";
-import { del, get, post } from "../../api";
+import { del, get, post, put } from "../../api";
+import { useAuth } from "../../auth";
 import { PageHead } from "../../components/ui";
 import { ErrorNote, SectionTitle, useCanWrite, useLoad } from "./shared";
 
@@ -17,7 +18,108 @@ const SUGGESTIONS = [
   "What is our net worth?",
 ];
 
+// Addresses of common services, to save typing them.
+const PRESETS = [
+  ["Ollama (this computer)", "http://127.0.0.1:11434/v1"],
+  ["LM Studio (this computer)", "http://127.0.0.1:1234/v1"],
+  ["OpenAI", "https://api.openai.com/v1"],
+];
+
+// Where an admin connects an OpenAI-compatible service. Without one the
+// built-in answers are used and nothing leaves the computer.
+function AiModel({ current, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ base_url: "", model: "", api_key: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
+
+  function edit() {
+    setForm({ base_url: current.base_url ?? "", model: current.model ?? "", api_key: "" });
+    setError("");
+    setNote("");
+    setOpen(true);
+  }
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNote("");
+    try {
+      const saved = await put("/api/assistant/settings/", form);
+      onChange(saved);
+      setForm((f) => ({ ...f, api_key: "" }));
+      if (saved.warning) setError(`Saved, but the test failed. ${saved.warning}`);
+      else {
+        setNote("Connected. New questions are answered by your model.");
+        setOpen(false);
+      }
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm("Disconnect the AI model and forget its key?")) return;
+    try {
+      onChange(await del("/api/assistant/settings/"));
+      setOpen(false);
+      setNote("");
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  return (
+    <Card shadow="md" radius="lg" className="mb-4">
+      <SectionTitle hint="Use any OpenAI-compatible service for fuller answers."
+        action={!open && (
+          <Button size="sm" variant="flat" color="primary" radius="full" onPress={edit}>
+            {current.enabled ? "Change" : "Connect an AI model"}
+          </Button>
+        )}>AI model</SectionTitle>
+      <CardBody className="gap-3 px-5 pb-5">
+        <p className="text-sm text-default-500">
+          {current.enabled ? `Connected to ${current.model} at ${current.host}.` : "Not connected. The built-in answers are used."}
+        </p>
+        {open && (
+          <>
+            <div className="flex flex-wrap gap-2">
+              {PRESETS.map(([label, url]) => (
+                <Button key={url} size="sm" variant="flat" radius="full" onPress={() => set("base_url")(url)}>{label}</Button>
+              ))}
+            </div>
+            <Input label="Address" placeholder="https://your-service/v1" value={form.base_url} onValueChange={set("base_url")} />
+            <Input label="Model name" value={form.model} onValueChange={set("model")} />
+            <Input label="API key" type="password" autoComplete="off" value={form.api_key} onValueChange={set("api_key")}
+              description={current.has_key
+                ? "A key is saved. Leave empty to keep it for the same address."
+                : "Leave empty if your service does not need one."} />
+            <p className="text-xs text-default-500">
+              Each question is sent to that address with your totals, balances, budgets, bill and pot names
+              and the recent chat, not your individual entries. A service outside your computer can see them.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button color="primary" radius="full" isLoading={busy} isDisabled={!form.base_url.trim() || !form.model.trim()}
+                onPress={save}>Save and test</Button>
+              <Button variant="flat" radius="full" onPress={() => setOpen(false)}>Cancel</Button>
+              {current.enabled && <Button variant="light" color="danger" radius="full" onPress={remove}>Disconnect</Button>}
+            </div>
+          </>
+        )}
+        <ErrorNote message={error} className="mb-0" />
+        {note && <p role="status" className="text-sm text-success">{note}</p>}
+      </CardBody>
+    </Card>
+  );
+}
+
 export function Assistant() {
+  const isAdmin = useAuth().me.profile.permission_role === "ADMIN";
+  const ai = useLoad(() => get("/api/assistant/settings/"));
   const canWrite = useCanWrite();
   // The API lists newest first; a chat reads oldest first.
   const history = useLoad(async () => (await get("/api/features/assistant/")).reverse().map((r) => r.payload ?? {}));
@@ -62,10 +164,13 @@ export function Assistant() {
   return (
     <>
       <PageHead title="Assistant" sub="Ask questions in plain words about the money recorded in this household." />
-      <ErrorNote message={history.error} />
+      <ErrorNote message={history.error || ai.error} />
+      {ai.data && isAdmin && <AiModel current={ai.data} onChange={ai.setData} />}
 
       <Card shadow="md" radius="lg">
-        <SectionTitle hint="It only reads your figures; it never changes anything."
+        <SectionTitle hint={ai.data?.enabled
+          ? `Answers come from ${ai.data.model}${ai.data.at_home ? "" : `; your figures are sent to ${ai.data.host}`}. It never changes anything.`
+          : "It only reads your figures; it never changes anything."}
           action={canWrite && history.data?.length > 0 && (
             <Button size="sm" variant="light" color="danger" radius="full" onPress={clear}>Clear chat</Button>
           )}>MoneyMatters assistant</SectionTitle>

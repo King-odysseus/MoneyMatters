@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import (api, categories, data_io, forecast, history, insights, planning, receipts, summary,
+from . import (ai, api, categories, data_io, forecast, history, insights, planning, receipts, summary,
                wealth)
 
 router = DefaultRouter()
@@ -40,6 +40,7 @@ urlpatterns = [
          name="api-feature-summary"),
     # Assistant and year close-out actions.
     path("assistant/ask/", api.AssistantAskView.as_view(), name="api-assistant-ask"),
+    path("assistant/settings/", ai.AiSettingsView.as_view(), name="api-assistant-settings"),
     path("year-end/close/", api.YearEndCloseView.as_view(), name="api-year-end-close"),
     path("year-end/<int:year>/", api.YearEndStatusView.as_view(), name="api-year-end-status"),
     path("year-end/<int:year>/reopen/", api.YearEndReopenView.as_view(),

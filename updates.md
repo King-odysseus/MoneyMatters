@@ -1,5 +1,12 @@
 # Updates
 
+## 2027-01-01 - Connect an OpenAI-compatible model to the Assistant (Windows)
+
+- Added: an admin can enter an address, model and key on the Assistant page (GET/PUT/DELETE /api/assistant/settings/, ledger/ai.py). Off by default; the built-in answers stay as the fallback.
+- The key is stored in ai_settings.json in the data folder, not in the database, backups or git. Totals and names of bills and pots are sent, not single entries.
+- Other OS: no migrations, no new packages. Run `python manage.py test accounts ledger`, then `npm test` and `npm run build` in frontend. Rebuild the desktop app.
+- Windows: 225 back end and 19 screen tests pass; checked in a browser against a stand-in service, not a real one.
+
 ## 2027-01-01 - Upload PDF bank statements (Windows)
 
 - Added: Import reads PDF statements (up to 10 MB, 60 pages) with the new package pypdf 7.4.2. Scans and password-protected files are refused with advice.

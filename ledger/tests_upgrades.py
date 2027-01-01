@@ -1,11 +1,18 @@
 """Automatic bills, statement formats, splitting, forecast, summary and reminders."""
+import json
+import tempfile
+import threading
 from datetime import date
 from decimal import Decimal
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import BytesIO
+from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from pypdf import PdfWriter
 
+from . import ai
 from .autopay import apply_auto_payments
 from .models import FeatureRecord, RecurringExpense, Transaction
 from .statements import read_text
@@ -193,3 +200,76 @@ class OutlookTests(Base):
         self.assertEqual(self.client.get("/api/bills-due/").json(), {"count": 1})
         away = self.client.get("/api/bills-due/", REMOTE_ADDR="192.168.1.5")
         self.assertEqual(away.status_code, 404)
+
+
+class StandInModel(BaseHTTPRequestHandler):
+    """A tiny OpenAI-compatible service that records what it was sent."""
+    seen = []
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        type(self).seen.append((self.path, self.headers.get("Authorization"), body))
+        reply = json.dumps({"choices": [{"message": {"content": "<think>hm</think>All fine."}}]})
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(reply.encode())
+
+    def log_message(self, *args):
+        pass
+
+
+class AiModelTests(Base):
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        override = override_settings(DATA_DIR=folder.name)
+        override.enable()
+        self.addCleanup(override.disable)
+        server = HTTPServer(("127.0.0.1", 0), StandInModel)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        StandInModel.seen = []
+        self.url = f"http://127.0.0.1:{server.server_port}/v1"
+
+    def connect(self, **fields):
+        values = {"base_url": self.url, "model": "test-model", "api_key": "secret-key", **fields}
+        return self.client.put("/api/assistant/settings/", values, format="json")
+
+    def test_questions_go_to_the_model_without_single_entries(self):
+        self.tx(name="Private Payee", amount=Decimal("25.00"))
+        saved = self.connect().json()
+        self.assertIsNone(saved["warning"])
+        self.assertNotIn("secret-key", str(saved))
+        answer = self.post("/api/assistant/ask/", {"question": "How are we doing?"}).json()
+        self.assertEqual(answer["answer"], "All fine.")
+        path, key, body = StandInModel.seen[-1]
+        self.assertEqual((path, key), ("/v1/chat/completions", "Bearer secret-key"))
+        self.assertIn("Food 25.00", body["messages"][0]["content"])
+        self.assertNotIn("Private Payee", json.dumps(body))
+
+    def test_an_unreachable_model_falls_back_to_the_built_in_answer(self):
+        self.connect()
+        with mock.patch.object(ai, "chat", side_effect=ai.AiError("No answer.")):
+            answer = self.post("/api/assistant/ask/", {"question": "spending"}).json()["answer"]
+        self.assertIn("Built-in answer: You have spent", answer)
+
+    def test_a_saved_key_is_not_given_to_another_address(self):
+        self.connect()
+        self.connect(api_key="")
+        self.assertEqual(ai.load_settings()["api_key"], "secret-key")
+        self.connect(base_url=self.url + "/other", api_key="")
+        self.assertEqual(ai.load_settings()["api_key"], "")
+
+    def test_plain_http_outside_the_home_is_refused(self):
+        self.assertEqual(self.connect(base_url="http://example.com/v1").status_code, 400)
+        self.assertIsNone(ai.load_settings())
+
+    def test_only_an_admin_can_change_it(self):
+        self.connect()
+        self.as_viewer()
+        self.assertEqual(self.connect().status_code, 403)
+        shown = self.client.get("/api/assistant/settings/").json()
+        self.assertTrue(shown["enabled"])
+        self.assertNotIn("base_url", shown)

@@ -157,7 +157,7 @@ export const STAGES = [
     {
       key: "assistant", title: "Assistant", link: "/assistant",
       about: "Ask questions about your money in plain words.",
-      how: ["Try asking what you spent on a category this month."],
+      how: ["Try asking what you spent on a category this month.", "An admin can connect an AI model on that page, such as Ollama on this computer."],
     },
   ]],
 ];

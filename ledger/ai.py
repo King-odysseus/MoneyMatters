@@ -1,0 +1,233 @@
+"""Optional answers from an AI model behind an OpenAI-compatible address, such
+as one running on this computer (Ollama, LM Studio) or an online service.
+
+Off until an admin fills in the settings. What is sent is the question, the
+recent chat and a summary of the household's figures; never single entries or
+payee names.
+"""
+import ipaddress
+import json
+import logging
+import re
+import urllib.error
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from django.conf import settings
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .assistant import answer_question
+from .common import money
+from .figures import ZERO, month_totals
+from .fx import base_converter
+from .insights import _category_totals
+from .permissions import IsHouseholdAdmin, IsHouseholdMember
+from .years import previous_month
+
+logger = logging.getLogger(__name__)
+
+# A model loading for the first time on a home computer is slow.
+TIMEOUT_SECONDS = 120
+MAX_REPLY_BYTES = 1024 * 1024
+MAX_ANSWER = 4000
+HISTORY_TURNS = 6
+MONTHS_OF_FIGURES = 6
+
+INSTRUCTIONS = (
+    "You are the assistant in a household money app. Answer from the figures "
+    "below and say so plainly when they do not hold the answer; never invent "
+    "numbers. You cannot change any records. Be brief and use plain words."
+)
+
+
+class AiError(Exception):
+    """The service could not answer; the message is shown to the person."""
+
+
+# Settings ------------------------------------------------------------------
+
+# Kept beside the database but not inside it, so the key is never copied into
+# backups, downloads or exports.
+def _settings_file():
+    return Path(settings.DATA_DIR) / "ai_settings.json"
+
+
+def load_settings():
+    """The saved {base_url, model, api_key}, or None when not set up."""
+    try:
+        saved = json.loads(_settings_file().read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        logger.warning("The AI settings file could not be read", exc_info=True)
+        return None
+    if not isinstance(saved, dict) or not saved.get("base_url") or not saved.get("model"):
+        return None
+    return saved
+
+
+def save_settings(values):
+    target = _settings_file()
+    partial = target.with_name(target.name + ".partial")
+    partial.write_text(json.dumps(values), encoding="utf-8")
+    partial.replace(target)
+
+
+def _is_home_address(host):
+    """True for this computer or a machine on the home network."""
+    if host == "localhost" or host.endswith(".local"):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_private
+
+
+def clean_base_url(text):
+    url = str(text or "").strip().rstrip("/")
+    url = url.removesuffix("/chat/completions")
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise AiError("Enter an address starting with http:// or https://.")
+    if parts.scheme == "http" and not _is_home_address(parts.hostname):
+        raise AiError("Use https:// for a service outside your home network, so your key "
+                      "and figures are not sent in the open.")
+    return url
+
+
+# Calling the service -------------------------------------------------------
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect could carry the key to another site, so none are followed."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def chat(config, messages):
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    if config.get("api_key"):
+        headers["Authorization"] = f"Bearer {config['api_key']}"
+    request = urllib.request.Request(
+        config["base_url"] + "/chat/completions", headers=headers, method="POST",
+        data=json.dumps({"model": config["model"], "messages": messages}).encode())
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(
+                request, timeout=TIMEOUT_SECONDS) as response:
+            body = response.read(MAX_REPLY_BYTES)
+    except urllib.error.HTTPError as error:
+        reason = {401: "it refused the key", 403: "it refused the key",
+                  404: "the address or model name was not found",
+                  429: "its usage limit has been reached"}.get(
+                      error.code, f"it answered with error {error.code}")
+        raise AiError(f"The AI service did not answer: {reason}.")
+    except (OSError, ValueError):
+        # Covers refused connections, timeouts and unusable header characters.
+        raise AiError("The AI service could not be reached. Check that the address is "
+                      "right and the service is running.")
+    try:
+        answer = json.loads(body)["choices"][0]["message"]["content"]
+        # Some local models put their working in front of the answer.
+        answer = re.sub(r"<think>.*?</think>", "", answer, flags=re.S).strip()
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise AiError("The AI service replied in a form that is not OpenAI compatible.")
+    if not answer:
+        raise AiError("The AI service sent an empty answer.")
+    return answer[:MAX_ANSWER]
+
+
+# What the model is told ----------------------------------------------------
+
+def figures_text(household):
+    today = timezone.localdate()
+    convert = base_converter(household)
+    currency = household.base_currency
+    lines = [f"Today is {today.isoformat()}. Amounts are in {currency} unless marked."]
+    # The built-in answers already state these figures correctly.
+    lines += [answer_question(household, topic) for topic in
+              ("net worth", "mortgage", "safe to spend", "budgets", "bills", "pots")]
+    months = [(today.year, today.month)]
+    while len(months) < MONTHS_OF_FIGURES:
+        year, month = months[0]
+        months.insert(0, previous_month(today.replace(year=year, month=month, day=1)))
+    totals = month_totals(household, months, convert)
+    for year, month in months:
+        row = totals.get((year, month), {})
+        categories = _category_totals(household, [(year, month)], convert)
+        spent = ", ".join(f"{name} {money(value)}" for name, value in
+                          sorted(categories.items(), key=lambda item: -item[1]))
+        lines.append(f"{year}-{month:02d}: money in {money(row.get('income', ZERO))}, spending "
+                     f"and bills {money(row.get('expenses', ZERO))}. By category: {spent or 'none'}.")
+    return "\n".join(lines)
+
+
+def ask(config, household, question, turns):
+    """`turns` are earlier {question, answer} payloads, oldest first."""
+    messages = [{"role": "system",
+                 "content": f"{INSTRUCTIONS}\n\n{figures_text(household)}"}]
+    for turn in turns[-HISTORY_TURNS:]:
+        messages.append({"role": "user", "content": str(turn.get("question", ""))})
+        messages.append({"role": "assistant", "content": str(turn.get("answer", ""))})
+    messages.append({"role": "user", "content": question})
+    return chat(config, messages)
+
+
+# Settings endpoint ---------------------------------------------------------
+
+def _public(config, admin):
+    """What the screen may know. The key itself never leaves the server."""
+    if config is None:
+        return {"enabled": False}
+    host = urlsplit(config["base_url"]).hostname or ""
+    shown = {"enabled": True, "model": config["model"], "host": host,
+             "at_home": _is_home_address(host)}
+    if admin:
+        shown.update(base_url=config["base_url"], has_key=bool(config.get("api_key")))
+    return shown
+
+
+class AiSettingsView(APIView):
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [IsHouseholdMember()]
+        return [IsHouseholdMember(), IsHouseholdAdmin()]
+
+    def get(self, request):
+        profile = request.user.profile
+        return Response(_public(load_settings(), profile.is_admin()))
+
+    def put(self, request):
+        """Save, then try the service once so a mistake shows straight away."""
+        data = request.data if isinstance(request.data, dict) else {}
+        model = str(data.get("model") or "").strip()[:200]
+        key = str(data.get("api_key") or "").strip()
+        try:
+            base_url = clean_base_url(data.get("base_url"))
+            if not model:
+                raise AiError("Enter the model name.")
+            if len(key) > 500 or not key.isascii() or any(c.isspace() for c in key):
+                raise AiError("That key does not look right. Copy it again.")
+        except AiError as problem:
+            return Response({"detail": str(problem)}, status=status.HTTP_400_BAD_REQUEST)
+        previous = load_settings()
+        # A blank key keeps the saved one, but only for the same address: a
+        # saved key must never be handed to a different service.
+        if not key and previous and previous["base_url"] == base_url:
+            key = previous.get("api_key", "")
+        config = {"base_url": base_url, "model": model, "api_key": key}
+        save_settings(config)
+        warning = None
+        try:
+            chat(config, [{"role": "user", "content": "Reply with the word OK."}])
+        except AiError as problem:
+            warning = str(problem)
+        return Response({**_public(config, True), "warning": warning})
+
+    def delete(self, request):
+        _settings_file().unlink(missing_ok=True)
+        return Response({"enabled": False})

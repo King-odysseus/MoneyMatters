@@ -11,6 +11,7 @@ dist/
 .secret_key
 backup_folder.txt
 phone_access.txt
+ai_settings.json
 db.sqlite3
 db.*.sqlite3
 staticfiles/

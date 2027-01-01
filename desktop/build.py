@@ -128,6 +128,7 @@ def stage_server():
             or lowered == ".env"
             or "secret" in lowered
             or lowered == "backup_folder.txt"
+            or lowered == "ai_settings.json"
         ):
             raise SystemExit(f"Refusing to build: {path} must not be shipped.")
     leftovers = list(SERVER.rglob("*.sqlite3"))
