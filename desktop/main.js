@@ -2,8 +2,9 @@
 // shows the app inside it. Unpackaged, everything runs from the project
 // folder with the existing virtual environment. Packaged, the server and a
 // small Python live next to the app and data goes into the user data folder.
-const { app, BrowserWindow, dialog, shell } = require("electron");
+const { app, BrowserWindow, dialog, Menu, nativeImage, Notification, shell, Tray } = require("electron");
 const { spawn, spawnSync } = require("child_process");
+const http = require("http");
 const net = require("net");
 const path = require("path");
 const fs = require("fs");
@@ -29,21 +30,26 @@ const APP_URL = `http://127.0.0.1:${PORT}/`;
 // The first start can build the frontend, which takes a while.
 const SERVER_TIMEOUT_MS = 180 * 1000;
 const TAIL_LINES = 20;
+const BILL_CHECK_MS = 60 * 60 * 1000;
+const ICON = PACKAGED
+  ? path.join(ROOT, "frontend", "dist", "icon-512.png")
+  : path.join(ROOT, "frontend", "public", "icon-512.png");
+// Starting with Windows opens quietly, next to the clock.
+const HIDDEN_ARG = "--hidden";
 
 let win = null;
 let child = null;
 let tail = []; // last lines of the server's output, shown if it fails
 let stopping = false;
+let quitting = false;
+let tray = null; // kept here so it is not garbage collected
 
 // One window only: a second launch focuses the one that is already open.
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", () => {
-    if (win) {
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    }
+    openWindow();
   });
 }
 
@@ -68,15 +74,123 @@ function fail(message) {
   app.quit();
 }
 
+// What the person chose about running in the background.
+const settingsFile = () => path.join(app.getPath("userData"), "settings.json");
+
+function readSettings() {
+  try {
+    return JSON.parse(fs.readFileSync(settingsFile(), "utf8")) || {};
+  } catch (err) {
+    return {}; // not saved yet, or unreadable: the defaults apply
+  }
+}
+
+function saveSettings(changes) {
+  try {
+    fs.writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), ...changes }));
+  } catch (err) {
+    console.warn("Settings could not be saved:", err.message);
+  }
+}
+
+function openWindow() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function trayMenu() {
+  return Menu.buildFromTemplate([
+    { label: "Open MoneyMatters", click: openWindow },
+    {
+      label: "Keep running when closed (for reminders)",
+      type: "checkbox",
+      checked: readSettings().keepRunning === true,
+      click: (item) => {
+        saveSettings({ keepRunning: item.checked });
+        tray.setContextMenu(trayMenu());
+      },
+    },
+    {
+      label: "Start with Windows",
+      type: "checkbox",
+      // Only the installed app has an address Windows can start it from.
+      visible: PACKAGED && process.platform === "win32",
+      checked: app.getLoginItemSettings({ args: [HIDDEN_ARG] }).openAtLogin,
+      click: (item) => {
+        app.setLoginItemSettings({ openAtLogin: item.checked, args: [HIDDEN_ARG] });
+        // Starting quietly is no use if closing the window then ends it.
+        if (item.checked) saveSettings({ keepRunning: true });
+        tray.setContextMenu(trayMenu());
+      },
+    },
+    { type: "separator" },
+    { label: "Quit", click: () => app.quit() },
+  ]);
+}
+
+function createTray() {
+  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
+  tray.setToolTip("MoneyMatters");
+  tray.setContextMenu(trayMenu());
+  tray.on("click", openWindow);
+}
+
+// Asked once, the first time the window is closed.
+function keepRunningChoice() {
+  const saved = readSettings().keepRunning;
+  if (typeof saved === "boolean") return saved;
+  const keep = dialog.showMessageBoxSync(win, {
+    type: "question",
+    title: "MoneyMatters",
+    show: !process.argv.includes(HIDDEN_ARG),
+    message: "Keep MoneyMatters running so it can remind you about bills?",
+    detail: "It waits next to the clock. Right-click its icon there to quit or change this.",
+    buttons: ["Keep running", "Close"],
+    defaultId: 0,
+    cancelId: 1,
+  }) === 0;
+  saveSettings({ keepRunning: keep });
+  tray.setContextMenu(trayMenu());
+  return keep;
+}
+
+// While signed in, the app's own screens show each bill. Signed out (after the
+// idle lock) they cannot, so ask the server how many are due: a count only.
+function checkBills() {
+  if (!win || !Notification.isSupported() || !win.webContents.getURL().includes("/signin")) return;
+  const today = new Date().toDateString();
+  if (readSettings().billsToldOn === today) return;
+  http.get(`${APP_URL}api/bills-due/`, (response) => {
+    let body = "";
+    response.on("data", (chunk) => { body += chunk; });
+    response.on("end", () => {
+      let count = 0;
+      try {
+        count = Number(JSON.parse(body).count) || 0;
+      } catch (err) {
+        return; // not ready yet: the next check tries again
+      }
+      if (count < 1) return;
+      const note = new Notification({
+        title: count === 1 ? "A bill is due" : `${count} bills are due`,
+        body: "Open MoneyMatters and sign in to see them.",
+      });
+      note.on("click", openWindow);
+      note.show();
+      saveSettings({ billsToldOn: today });
+    });
+  }).on("error", () => {});
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1280,
     height: 850,
     title: "MoneyMatters",
     autoHideMenuBar: true,
-    icon: PACKAGED
-      ? path.join(ROOT, "frontend", "dist", "icon-512.png")
-      : path.join(ROOT, "frontend", "public", "icon-512.png"),
+    icon: ICON,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -103,6 +217,12 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith("http://") || url.startsWith("https://")) shell.openExternal(url);
     return { action: "deny" };
+  });
+
+  win.on("close", (event) => {
+    if (quitting || stopping || !tray || !keepRunningChoice()) return;
+    event.preventDefault();
+    win.hide();
   });
 
   win.on("closed", () => {
@@ -198,7 +318,11 @@ app.whenReady().then(() => {
     return;
   }
   if (DATA_DIR) fs.mkdirSync(DATA_DIR, { recursive: true });
+  createTray();
   startServer();
+  // Soon after starting, then hourly.
+  setTimeout(checkBills, 60 * 1000);
+  setInterval(checkBills, BILL_CHECK_MS);
 });
 
 // Closing the last window ends the app on every platform, server included.
@@ -207,6 +331,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
+  quitting = true;
   stopping = true;
   killChildTree();
 });
