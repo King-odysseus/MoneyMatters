@@ -150,12 +150,20 @@ export function RowActions({ onEdit, onDelete, label }) {
 // (crypto.randomUUID is missing on a phone reaching the app over plain http.)
 export const newId = () => Math.random().toString(36).slice(2, 12);
 
+// Every reminder and calendar row asks for the accounts as it appears, so the
+// rows that appear together share one request.
+let balancesRequest = null;
+const loadBalances = () => {
+  balancesRequest ??= get("/api/account-balances/").finally(() => { balancesRequest = null; });
+  return balancesRequest;
+};
+
 export function useAccounts() {
   const [accounts, setAccounts] = useState([]);
   useEffect(() => {
     let alive = true;
     // The account box is optional, so failing to load it must not block a form.
-    get("/api/account-balances/").then((rows) => alive && setAccounts(rows)).catch(() => {});
+    loadBalances().then((rows) => alive && setAccounts(rows)).catch(() => {});
     return () => { alive = false; };
   }, []);
   return accounts;

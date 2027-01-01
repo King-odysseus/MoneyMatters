@@ -53,14 +53,14 @@ function MonthView({ months }) {
 }
 
 // `upIsGood` decides the colour: more income is good news, more spending is not.
-function Change({ now, before, code, upIsGood = true }) {
+function Change({ now, before, code, upIsGood = true, than }) {
   // Rounded to pennies so float dust never reads as a change.
   const diff = Math.round((Number(now) - Number(before)) * 100) / 100;
-  if (diff === 0) return <span className="text-default-500">same as the year before</span>;
+  if (diff === 0) return <span className="text-default-500">same as {than}</span>;
   const good = diff > 0 === upIsGood;
   return (
     <span className={good ? "text-success" : "text-danger"}>
-      {currency(Math.abs(diff), code)} {diff > 0 ? "more" : "less"} than the year before
+      {currency(Math.abs(diff), code)} {diff > 0 ? "more" : "less"} than {than}
     </span>
   );
 }
@@ -89,8 +89,11 @@ export default function Reports() {
     const sum = (key) => data.months.reduce((total, m) => total + Number(m[key] || 0), 0);
     const totals = {
       income: sum("income"), expenses: sum("expenses"), savings: sum("savings"),
-      previousIncome: sum("previous_income"), previousExpenses: sum("previous_expenses"),
+      // A year still running is compared with the same stretch of the one before.
+      previousIncome: data.to_date ? Number(data.to_date.previous_income) : sum("previous_income"),
+      previousExpenses: data.to_date ? Number(data.to_date.previous_expenses) : sum("previous_expenses"),
     };
+    const than = data.to_date ? "by this time last year" : "the year before";
     const nothing = !totals.income && !totals.expenses && !totals.previousIncome && !totals.previousExpenses;
     const monthName = (m, month = "short") => formatDate(`${m.year}-${String(m.number).padStart(2, "0")}-01`, { month });
     const biggest = Math.max(1, ...data.categories.map((c) => Math.max(Number(c.total), Number(c.previous))));
@@ -103,11 +106,11 @@ export default function Reports() {
       <div className="flex flex-col gap-4">
         <StatRow cols={3}>
           <Stat label="Money in" value={money(totals.income)}
-            hint={<Change now={totals.income} before={totals.previousIncome} code={code} />} />
+            hint={<Change than={than} now={totals.income} before={totals.previousIncome} code={code} />} />
           <Stat label="Spending" value={money(totals.expenses)}
-            hint={<Change now={totals.expenses} before={totals.previousExpenses} code={code} upIsGood={false} />} />
+            hint={<Change than={than} now={totals.expenses} before={totals.previousExpenses} code={code} upIsGood={false} />} />
           <Stat label="Saved" value={signedMoney(totals.savings, code)} tone={totals.savings < 0 ? "bad" : "good"}
-            hint={<Change now={totals.savings} before={totals.previousIncome - totals.previousExpenses} code={code} />} />
+            hint={<Change than={than} now={totals.savings} before={totals.previousIncome - totals.previousExpenses} code={code} />} />
         </StatRow>
 
         <Card shadow="md" radius="lg">

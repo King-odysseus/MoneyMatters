@@ -217,6 +217,81 @@ function ReceiptControl({ entry, onChange }) {
   );
 }
 
+// One shop receipt often covers several categories: move parts of a purchase
+// elsewhere. This entry keeps whatever is left, and its receipt.
+function SplitControl({ entry, categories, onDone }) {
+  const [parts, setParts] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const choices = categories.expense;
+  const blank = () => ({ category: choices.find((c) => c !== entry.category) ?? choices[0] ?? "Other", amount: "" });
+  const change = (index, fields) => setParts((all) => all.map((p, i) => (i === index ? { ...p, ...fields } : p)));
+
+  if (!parts) {
+    return (
+      <Button className="self-start" size="sm" variant="flat" radius="full" onPress={() => setParts([blank()])}>
+        Split into categories
+      </Button>
+    );
+  }
+
+  const moved = parts.reduce((sum, p) => sum + (Number(cleanAmount(p.amount)) || 0), 0);
+  const left = Number(entry.amount) - moved;
+  const ready = left > 0.004 && parts.every((p) => Number(cleanAmount(p.amount)) > 0);
+
+  async function split() {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/transactions/${entry.id}/split/`, {
+        method: "POST",
+        body: { parts: parts.map((p) => ({ category: p.category, amount: cleanAmount(p.amount) })) },
+      });
+      await onDone();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl bg-default-100 p-3">
+      <p className="text-sm font-semibold">Split this purchase</p>
+      <ErrorNote message={error} />
+      {parts.map((part, index) => (
+        <div key={index} className="flex flex-wrap items-center gap-2">
+          <Select aria-label={`Category of part ${index + 1}`} size="sm" className="w-48" disallowEmptySelection
+            selectedKeys={[part.category]} onSelectionChange={(keys) => change(index, { category: [...keys][0] })}>
+            {choices.map((c) => <SelectItem key={c}>{c}</SelectItem>)}
+          </Select>
+          <Input aria-label={`Amount of part ${index + 1}`} size="sm" className="w-32" inputMode="decimal"
+            placeholder="Amount" value={part.amount} onValueChange={(v) => change(index, { amount: v })} />
+          {parts.length > 1 && (
+            <Button size="sm" variant="light" radius="full" onPress={() => setParts((all) => all.filter((_, i) => i !== index))}>
+              Remove
+            </Button>
+          )}
+        </div>
+      ))}
+      <p className={`text-sm ${left > 0 ? "text-default-500" : "text-danger"}`}>
+        {left > 0
+          ? `${signedMoney(left, entry.currency).replace("+", "")} stays under ${entry.category}.`
+          : "The parts must add up to less than the whole purchase."}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="light" radius="full" isDisabled={parts.length >= 10}
+          onPress={() => setParts((all) => [...all, blank()])}>
+          Add another part
+        </Button>
+        <Button size="sm" color="primary" radius="full" isLoading={busy} isDisabled={!ready} onPress={split}>
+          Split
+        </Button>
+        <Button size="sm" variant="light" radius="full" onPress={() => setParts(null)}>Cancel</Button>
+      </div>
+    </div>
+  );
+}
+
 // The form fields of the quick-add card and the edit modal are identical,
 // so one body component serves both. `kinds` narrows the Type options (the
 // live Expenses page only records expense kinds, the ledger page all six).
@@ -665,6 +740,12 @@ export default function Transactions() {
                     />
                   </form>
                 )}
+                {editing && ["EXPENSE", "POT_EXPENSE"].includes(editing.kind) && (
+                  <SplitControl
+                    key={editing.id} entry={editing} categories={categories}
+                    onDone={async () => { setItems(await getAllPages("/api/transactions/")); setEditing(null); }}
+                  />
+                )}
                 {editing && (
                   <ReceiptControl
                     entry={editing}
@@ -1051,6 +1132,12 @@ export function LiveExpenses() {
                       dateValue={editDate} setDateValue={setEditDate} kinds={EXPENSE_KIND_PAIRS}
                     />
                   </form>
+                )}
+                {editing && ["EXPENSE", "POT_EXPENSE"].includes(editing.kind) && (
+                  <SplitControl
+                    key={editing.id} entry={editing} categories={categories}
+                    onDone={() => { setVersion((v) => v + 1); setEditing(null); }}
+                  />
                 )}
                 {editing && (
                   <ReceiptControl

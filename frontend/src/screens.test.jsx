@@ -154,7 +154,7 @@ describe("Setup guide", () => {
     Object.assign(server.reads, {
       "/api/transactions/": { count: 0, results: [] }, "/api/pots/": [], "/api/mortgage/": null,
       "/api/features/challenge/": [], "/api/features/investment/": [], "/api/features/t-bill/": [],
-      "/api/features/project/": [], "/api/features/fee/": [],
+      "/api/features/project/": [], "/api/features/fee/": [], "/api/features/renewal/": [],
     });
     render(<MemoryRouter initialEntries={[`/setup?step=${step}`]}><Setup /></MemoryRouter>);
   };
@@ -169,7 +169,7 @@ describe("Setup guide", () => {
     vi.setSystemTime(new Date(2026, 11, 29));
     guide("bills");
     expect(await screen.findByText("2 added")).toBeTruthy();
-    expect(screen.getByText("2 of 21 done")).toBeTruthy();
+    expect(screen.getByText("2 of 25 done")).toBeTruthy();
     fireEvent.click(await box("I do not need this"));
     const sent = await lastWrite();
     expect(sent.body.payload).toEqual({ year: 2027, done: ["Review unpaid bills", "setup:bills"] });

@@ -2,9 +2,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, Card, CardBody, Chip } from "@heroui/react";
-import { currency } from "../../api";
+import { currency, post } from "../../api";
 import { EventAction } from "./eventActions";
-import { shortDate } from "./shared";
+import { shortDate, useCanWrite } from "./shared";
 
 const STATUS_CHIP = {
   overdue: ["danger", "Overdue"], due: ["warning", "Due soon"], expected: ["primary", "Expected"],
@@ -27,6 +27,18 @@ export function RemindersCard({ reminders, onDone, onError, error }) {
   const notArrived = reminders.filter(isLateIncome).length;
   const overBudget = reminders.filter((r) => isBudget(r) && r.status === "over").length;
   const visible = showAll ? sorted : sorted.slice(0, 5);
+  const canWrite = useCanWrite();
+  const lateBills = reminders.filter((r) => r.type === "bill" && r.status === "overdue").length;
+
+  async function clearLate() {
+    if (!window.confirm("Mark every bill that has already fallen due as paid? Account balances are not changed.")) return;
+    try {
+      await post("/api/recurring-expenses/mark-past-paid/");
+      await onDone();
+    } catch (e) {
+      onError?.(e.message);
+    }
+  }
 
   return (
     <Card shadow="md" radius="lg" className="mb-4">
@@ -38,13 +50,20 @@ export function RemindersCard({ reminders, onDone, onError, error }) {
           {notArrived > 0 && <Chip size="sm" variant="flat" color="danger">{notArrived} not arrived</Chip>}
           {overBudget > 0 && <Chip size="sm" variant="flat" color="danger">{overBudget} over budget</Chip>}
         </div>
+        {canWrite && lateBills > 2 && (
+          <Button size="sm" variant="flat" color="primary" radius="full" className="self-start" onPress={clearLate}>
+            I have already paid these
+          </Button>
+        )}
         {sorted.length === 0 && (
           <p className="text-sm text-default-500">Nothing overdue or due in the next 7 days.</p>
         )}
         {visible.map((r, i) => {
           const [color, label] = STATUS_CHIP[r.status] || ["default", r.status];
+          // A phone shows three before asking; there is less room than on a desktop.
           return (
-            <div key={`${r.type}-${r.date}-${i}`} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100">
+            <div key={`${r.type}-${r.date}-${i}`}
+              className={`flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-default-100 ${!showAll && i >= 3 ? "max-md:hidden" : ""}`}>
               <Link to={r.link || "/calendar"} className="min-w-32 flex-1 text-foreground no-underline">
                 <p className="text-sm font-semibold">{r.title}</p>
                 <p className="text-xs text-default-500">
@@ -57,8 +76,8 @@ export function RemindersCard({ reminders, onDone, onError, error }) {
             </div>
           );
         })}
-        {sorted.length > 5 && (
-          <Button size="sm" variant="light" radius="full" className="self-start"
+        {sorted.length > 3 && (
+          <Button size="sm" variant="light" radius="full" className={`self-start ${sorted.length > 5 ? "" : "md:hidden"}`}
             onPress={() => setShowAll((v) => !v)}>
             {showAll ? "Show fewer" : `Show all (${sorted.length})`}
           </Button>

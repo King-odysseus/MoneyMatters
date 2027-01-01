@@ -36,6 +36,8 @@ export default function Dashboard() {
   const [range, setRange] = useState("12");
   const [payError, setPayError] = useState("");
   const [adding, setAdding] = useState(false);
+  // A phone opens on what needs attention; the rest is one tap away.
+  const [everything, setEverything] = useState(false);
   // Admin-only backup check; stays null until answered, so a failure warns nothing.
   const [backup, setBackup] = useState(null);
   const refresh = async () => setData(await get("/api/dashboard/"));
@@ -72,6 +74,7 @@ export default function Dashboard() {
   if (error) return <p className="text-danger" role="alert">{error}</p>;
   if (!data) return <p className="text-default-500">Loading dashboard...</p>;
 
+  const extra = everything ? "" : "max-md:hidden";
   const m = data.month;
   const hasMonth = m.savings !== null;
   const income = Number(m.joint_income || 0);
@@ -168,7 +171,7 @@ export default function Dashboard() {
         </Card>
       )}
 
-      <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className={`mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2 ${extra}`}>
         <Card shadow="md" radius="lg">
           <CardBody className="p-5">
             <h2 className="text-lg font-bold">Total standing</h2>
@@ -235,7 +238,7 @@ export default function Dashboard() {
       </div>
 
       {reviewRows && !reviewEmpty && (
-        <Card shadow="md" radius="lg" className="mb-4">
+        <Card shadow="md" radius="lg" className={`mb-4 ${extra}`}>
           <CardBody className="p-5">
             <h2 className="text-lg font-bold">Last month</h2>
             <p className="text-sm text-default-500">{MONTH_LONG[last.month - 1]} {last.year}</p>
@@ -287,7 +290,7 @@ export default function Dashboard() {
           </CardBody>
         </Card>
 
-        <Card shadow="md" radius="lg">
+        <Card shadow="md" radius="lg" className={extra}>
           <CardBody className="items-center gap-2 p-5 text-center">
             <span className="self-start text-sm text-default-500">Mortgage repaid</span>
             {data.mortgage ? (
@@ -318,6 +321,7 @@ export default function Dashboard() {
         </Card>
       </div>
 
+      <div className={extra}>
       <StatRow cols={3}>
         <Stat label="Money in" value={hasMonth ? currency(income) : "--"} tone="good"
           hint={`${m.name} ${m.year}`}
@@ -328,8 +332,9 @@ export default function Dashboard() {
           hint={hasMonth ? `${keepPct}% of money in` : undefined}
           spark={<Spark values={sparkOf((s) => Number(s.savings))} color={TONE.secondary} label="Money kept over the months" />} />
       </StatRow>
+      </div>
 
-      <div className="mb-4 grid gap-4 lg:grid-cols-3">
+      <div className={`mb-4 grid gap-4 lg:grid-cols-3 ${extra}`}>
         <Card shadow="md" radius="lg" className="lg:col-span-2 lg:min-h-[494px]">
           <CardHeader className="flex flex-wrap items-center justify-between gap-2 px-5 pt-5">
             <div>
@@ -386,7 +391,7 @@ export default function Dashboard() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card shadow="md" radius="lg" className="lg:min-h-[312px]">
+        <Card shadow="md" radius="lg" className={`lg:min-h-[312px] ${extra}`}>
           <CardBody className="p-5">
             <h2 className="mb-3 text-lg font-bold">Budgets</h2>
             {budgeted.length > 0 ? (
@@ -414,7 +419,7 @@ export default function Dashboard() {
           </CardBody>
         </Card>
 
-        <Card shadow="md" radius="lg" className="lg:min-h-[312px]">
+        <Card shadow="md" radius="lg" className={`lg:min-h-[312px] ${extra}`}>
           <CardBody className="p-5">
             <h2 className="mb-4 text-lg font-bold">Savings goals</h2>
             {data.pots.length > 0 ? (
@@ -481,7 +486,7 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <Card shadow="md" radius="lg" className="mt-4">
+      <Card shadow="md" radius="lg" className={`mt-4 ${extra}`}>
         <CardHeader className="flex justify-between px-5 pt-5">
           <h2 className="text-lg font-bold">Latest transactions</h2>
           <Button as={Link} to="/transactions" size="sm" variant="flat" color="primary" radius="full">View all</Button>
@@ -517,6 +522,10 @@ export default function Dashboard() {
           </Table>
         </CardBody>
       </Card>
+      <Button variant="flat" radius="full" className="mt-4 w-full md:hidden" aria-expanded={everything}
+        onPress={() => setEverything((v) => !v)}>
+        {everything ? "Show less" : "Show the whole picture"}
+      </Button>
     </>
   );
 }

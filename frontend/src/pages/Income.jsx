@@ -408,7 +408,7 @@ export default function Income() {
               inputMode="decimal"
               isDisabled={!canWrite}
             />
-            <Select label="Currency" isDisabled={!canWrite} disallowEmptySelection
+            <Select key={currencies.length} label="Currency" isDisabled={!canWrite} disallowEmptySelection
               selectedKeys={currencies.length ? [form.currency || baseCurrency] : []}
               onSelectionChange={(k) => setForm({ ...form, currency: [...k][0] ?? "" })}>
               {currencies.map(({ code, label }) => <SelectItem key={code} textValue={`${code} - ${label}`}>{`${code} - ${label}`}</SelectItem>)}

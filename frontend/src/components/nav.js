@@ -10,7 +10,7 @@ const section = (label, Icon, pages) => ({ to: pages[0].to, label, Icon, pages }
 
 export const NAV = [
   ["Everyday", [
-    section("Home", IconDashboard, [page("/", "Overview"), page("/payday", "Until payday"), page("/calendar", "Calendar")]),
+    section("Home", IconDashboard, [page("/", "Overview"), page("/payday", "Until payday"), page("/forecast", "Forecast"), page("/calendar", "Calendar")]),
     section("Money", IconTransactions, [
       page("/transactions", "All entries"), page("/income", "Income"), page("/expenses", "One-off spending"),
       page("/bills", "Recurring bills"), page("/shared", "Who owes whom"),
@@ -22,13 +22,13 @@ export const NAV = [
     ]),
     section("Year", IconLedger, [
       page("/ledger", "Year ledger"), page("/reports", "Reports"), page("/checkup", "Monthly check-up"),
-      page("/yearend", "Year close-out"),
+      page("/yearend", "Year close-out"), page("/summary", "Monthly summary"),
     ]),
   ]],
   ["Wealth", [
-    section("Net worth", IconNetWorth, [page("/networth", "Summary"), page("/accounts", "Accounts"), page("/mortgage", "Mortgage")]),
+    section("Net worth", IconNetWorth, [page("/networth", "Summary"), page("/accounts", "Accounts"), page("/mortgage", "Mortgage"), page("/debts", "Debt payoff")]),
     section("Investments", IconInvestments, [page("/investments", "Investments"), page("/tbills", "T-Bills")]),
-    section("Property and fees", IconProjects, [page("/projects", "Property and projects"), page("/fees", "Fees")]),
+    section("Property and fees", IconProjects, [page("/projects", "Property and projects"), page("/fees", "Fees"), page("/renewals", "Renewals")]),
   ]],
   ["Help and settings", [
     section("Assistant", IconAssistant, [page("/assistant", "Assistant")]),

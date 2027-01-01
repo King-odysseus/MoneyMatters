@@ -97,7 +97,7 @@ export { currency, signedMoney };
 // follow `next` so a screen never silently shows only the first 50 rows.
 export async function getAllPages(path) {
   const rows = [];
-  let next = path;
+  let next = `${path}${path.includes("?") ? "&" : "?"}page_size=1000`;
   while (next) {
     const page = await get(next);
     if (Array.isArray(page)) return page;

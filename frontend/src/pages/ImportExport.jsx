@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Button, Card, CardBody, Checkbox, Chip, Input, Select, SelectItem,
-  Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
+  Table, TableBody, TableCell, TableColumn, TableHeader, TableRow, Textarea,
 } from "@heroui/react";
 import { api, currency, currentFinancialYear, del, formatDate, get, post } from "../api";
 import { useAuth } from "../auth";
@@ -12,6 +12,62 @@ import { AccountSelect, accountValue, useFeatureRecords } from "./features/share
 
 const YEARS_OFFERED = 8;
 const MAX_BYTES = 2 * 1024 * 1024;
+
+const COLUMN_FIELDS = [
+  ["date", "Date"], ["name", "Description"], ["amount", "Amount (minus for spending)"],
+  ["money_in", "Money in"], ["money_out", "Money out"], ["category", "Category (optional)"],
+];
+const DATE_ORDERS = [["auto", "Work it out"], ["dmy", "Day first"], ["mdy", "Month first"], ["ymd", "Year first"]];
+const SELECT = "rounded-lg bg-content1 px-2 py-1.5 text-sm";
+
+// Says which column is which. Asked once: the answer is remembered for the next
+// file with the same column names.
+function ColumnChoices({ layout, busy, onUse }) {
+  const [mapping, setMapping] = useState(layout.mapping);
+  const set = (field, value) => setMapping((current) => {
+    const next = { ...current, [field]: value };
+    if (value === "") delete next[field];
+    return next;
+  });
+  const complete = "date" in mapping && "name" in mapping && ["amount", "money_in", "money_out"].some((f) => f in mapping);
+  const example = (index) => layout.sample?.map((cells) => cells[index]).find((c) => c?.trim());
+
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl bg-default-100 p-4">
+      <p className="text-sm font-semibold">Which column is which?</p>
+      <p className="text-sm text-default-500">
+        Choose the date, the description, and either one amount column or the money in and money out columns.
+        This is remembered for this bank.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {COLUMN_FIELDS.map(([field, label]) => (
+          <label key={field} className="flex flex-col gap-1 text-xs text-default-500">
+            {label}
+            <select aria-label={label} className={SELECT} value={mapping[field] ?? ""}
+              onChange={(e) => set(field, e.target.value === "" ? "" : Number(e.target.value))}>
+              <option value="">Not in this file</option>
+              {layout.columns.map((name, index) => (
+                <option key={index} value={index}>
+                  {name || `Column ${index + 1}`}{example(index) ? ` (e.g. ${example(index).slice(0, 30)})` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+        <label className="flex flex-col gap-1 text-xs text-default-500">
+          Dates are written
+          <select aria-label="Dates are written" className={SELECT} value={mapping.date_order ?? "auto"} onChange={(e) => set("date_order", e.target.value)}>
+            {DATE_ORDERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+      </div>
+      <Button className="self-start" color="primary" radius="full" size="sm" isDisabled={!complete || busy}
+        onPress={() => onUse(mapping)}>
+        Read with these columns
+      </Button>
+    </div>
+  );
+}
 
 function ImportCard() {
   const inputRef = useRef(null);
@@ -24,6 +80,12 @@ function ImportCard() {
   const [categories] = useCategories();
   const [account, setAccount] = useState("");
   const [batches, setBatches] = useState([]);
+  const fileRef = useRef(null);
+  const [pasting, setPasting] = useState(false);
+  const [pasted, setPasted] = useState("");
+  const [layout, setLayout] = useState(null);
+  const [changing, setChanging] = useState(false);
+  const [skipped, setSkipped] = useState(0);
   const loadBatches = () => get("/api/import/batches/").then(setBatches).catch((e) => setError(e.message));
   useEffect(() => { loadBatches(); }, []);
 
@@ -46,7 +108,37 @@ function ImportCard() {
     setRows(null);
     setChosen(new Set());
     setFileName("");
+    setLayout(null);
+    setChanging(false);
+    setSkipped(0);
     if (inputRef.current) inputRef.current.value = "";
+  }
+
+  // Sends a file or pasted text and shows what was found. Nothing is saved.
+  async function read(body) {
+    setError("");
+    setCreated(null);
+    setBusy("preview");
+    try {
+      const result = await api("/api/import/preview/", { method: "POST", body });
+      setLayout(result.columns ? result : null);
+      setChanging(false);
+      setSkipped(result.skipped || 0);
+      setRows(result.rows ?? null);
+      // Likely duplicates start unticked so a second import does not double up.
+      setChosen(new Set((result.rows ?? []).filter((r) => !r.error && !r.duplicate).map((r) => r.line)));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  function fileBody(file, mapping) {
+    const body = new FormData();
+    body.append("file", file);
+    if (mapping) body.append("mapping", JSON.stringify(mapping));
+    return body;
   }
 
   async function preview(file) {
@@ -59,19 +151,8 @@ function ImportCard() {
       return;
     }
     setFileName(file.name);
-    setBusy("preview");
-    try {
-      const body = new FormData();
-      body.append("file", file);
-      const result = await api("/api/import/preview/", { method: "POST", body });
-      setRows(result.rows);
-      // Likely duplicates start unticked so a second import does not double up.
-      setChosen(new Set(result.rows.filter((r) => !r.error && !r.duplicate).map((r) => r.line)));
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy("");
-    }
+    fileRef.current = file;
+    await read(fileBody(file));
   }
 
   async function confirm() {
@@ -108,18 +189,17 @@ function ImportCard() {
         <div>
           <h2 className="text-lg font-bold">Import a bank statement</h2>
           <p className="text-sm text-default-500">
-            Choose a CSV file, check what was found, then confirm. Nothing is saved until you confirm.
+            Choose a statement file or paste its text, check what was found, then confirm. Nothing is saved until you confirm.
           </p>
         </div>
 
         <div className="rounded-2xl bg-default-100 p-4 text-sm">
-          <p className="mb-1 font-semibold">What the file needs</p>
+          <p className="mb-1 font-semibold">What you can bring in</p>
           <ul className="list-disc pl-5 text-default-500">
-            <li>A first row of column names.</li>
-            <li>A date column called date, written as 2026-03-31 or 31/03/2026.</li>
-            <li>A description column called description, name, details or reference.</li>
-            <li>Either one amount column (negative means spending), or separate money in (or credit) and money out (or debit) columns.</li>
-            <li>A category column is optional. A line without one gets the category you last used for that payee, otherwise Other.</li>
+            <li>CSV files from any bank. If the column names are new, you say which is which, once.</li>
+            <li>OFX, QFX and QIF files, which many banks offer beside CSV.</li>
+            <li>PDF statements: open the PDF, select the transaction lines, copy them and use Paste statement text.</li>
+            <li>A line without a category gets the one you last used for that payee, otherwise Other.</li>
             <li>Up to 2,000 rows and 2 MB. Amounts are read in your household currency.</li>
           </ul>
         </div>
@@ -132,16 +212,47 @@ function ImportCard() {
           </p>
         )}
 
-        <input ref={inputRef} type="file" accept=".csv,text/csv" className="hidden" tabIndex={-1} aria-hidden="true"
+        <input ref={inputRef} type="file" accept=".csv,.ofx,.qfx,.qif,text/csv" className="hidden" tabIndex={-1} aria-hidden="true"
           onChange={(e) => preview(e.target.files[0])} />
         <div className="flex flex-wrap items-center gap-3">
           <Button color="primary" radius="full" isDisabled={Boolean(busy)} onPress={() => inputRef.current?.click()}>
-            Choose CSV file
+            Choose statement file
+          </Button>
+          <Button variant="flat" radius="full" isDisabled={Boolean(busy)} aria-expanded={pasting}
+            onPress={() => setPasting((open) => !open)}>
+            Paste statement text
           </Button>
           {fileName && <span className="break-all text-sm text-default-500">{fileName}</span>}
         </div>
 
-        {busy === "preview" && <Loading label="Reading your file..." />}
+        {pasting && (
+          <div className="flex flex-col items-start gap-2">
+            <Textarea label="Transaction lines copied from your statement" minRows={5} maxRows={12}
+              value={pasted} onValueChange={setPasted} />
+            <Button color="primary" variant="flat" radius="full" isDisabled={!pasted.trim() || Boolean(busy)}
+              onPress={() => { reset(); read({ text: pasted }); }}>
+              Read this text
+            </Button>
+          </div>
+        )}
+
+        {busy === "preview" && <Loading label="Reading your statement..." />}
+
+        {layout && (layout.needs_mapping || changing) && (
+          <ColumnChoices layout={layout} busy={Boolean(busy)}
+            onUse={(mapping) => read(fileBody(fileRef.current, mapping))} />
+        )}
+        {layout && !layout.needs_mapping && !changing && (
+          <Button className="self-start" variant="light" size="sm" radius="full" onPress={() => setChanging(true)}>
+            Something in the wrong column? Change columns
+          </Button>
+        )}
+        {skipped > 0 && (
+          <p role="status" className="rounded-2xl bg-warning/10 px-4 py-3 text-sm">
+            {skipped} {skipped === 1 ? "line has" : "lines have"} an amount but no date, so {skipped === 1 ? "it was" : "they were"} left
+            out. Check the list against your statement, and check money in and money out are the right way round.
+          </p>
+        )}
 
         {rows && rows.length === 0 && <p className="text-sm text-default-500">No rows were found in that file.</p>}
 

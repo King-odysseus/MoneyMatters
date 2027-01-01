@@ -33,7 +33,7 @@ export const STAGES = [
     {
       key: "people", title: "People", link: "/settings?tab=people",
       about: "Everyone who shares these figures.",
-      how: ["Add or invite each person.", "Choose whether they can change things or only look."],
+      how: ["Add or invite each person.", "Choose whether they can change things or only look.", "Under Settings, Profile, set how soon the app locks when left, and make a recovery code."],
     },
     {
       key: "categories", title: "Categories", link: "/settings?tab=categories",
@@ -55,17 +55,17 @@ export const STAGES = [
     {
       key: "bills", title: "Recurring bills", link: "/bills", count: rows("/api/recurring-expenses/"),
       about: "Rent, utilities, subscriptions and other payments that repeat.",
-      how: ["Add the amount, how often and when it is next due.", "Mark each one paid, or change this month's amount."],
+      how: ["Add the amount, how often and when it is next due.", "Tick Paid automatically for direct debits; mark the others paid yourself."],
     },
     {
       key: "import", title: "Import a bank statement", link: "/data",
       about: "Bring in a statement instead of typing every line.",
-      how: ["Download a CSV file from your bank and choose it here.", "Check the matches: lines that pay a bill are ticked off, not counted twice.", "An import can be undone."],
+      how: ["Choose a CSV, OFX or QIF file from your bank, or copy the lines from a PDF statement and paste them.", "Check the matches: lines that pay a bill are ticked off, not counted twice.", "An import can be undone."],
     },
     {
       key: "entries", title: "Entries and shared costs", link: "/transactions", count: entryCount,
       about: "Day to day spending and money in.",
-      how: ["Add an entry, with a receipt if you like.", "Record who paid from their own money, then see Who owes whom to settle up."],
+      how: ["Add an entry, with a receipt if you like. Open it to split it across categories.", "Record who paid from their own money, then see Who owes whom to settle up."],
     },
   ]],
   ["Planning", [
@@ -89,12 +89,22 @@ export const STAGES = [
       about: "What is left to live on, and what falls due when.",
       how: ["Give a regular income a pay day so this can work it out.", "Open Calendar to see what is due, expected or missed."],
     },
+    {
+      key: "forecast", title: "Forecast", link: "/forecast",
+      about: "Where your money is heading over the next few months.",
+      how: ["Add regular income and bills first, as the forecast is built from them.", "Look for the warning that names a month where money runs short."],
+    },
   ]],
   ["Wealth (optional)", [
     {
       key: "mortgage", title: "Mortgage", link: "/mortgage", count: mortgageCount,
       about: "Your home loan, its rates and when it will be paid off.",
       how: ["Enter the figures from your latest statement.", "Record payments and rate changes, and try What if to see the effect of paying extra."],
+    },
+    {
+      key: "debts", title: "Debt payoff", link: "/debts",
+      about: "How long cards and loans take to clear, and what paying extra saves.",
+      how: ["Add each debt on Accounts as money you owe.", "Give its interest rate and monthly payment, then try an extra amount."],
     },
     {
       key: "investments", title: "Investments and T-Bills", link: "/investments",
@@ -112,12 +122,22 @@ export const STAGES = [
       about: "School and other fees and the payments made towards them.",
       how: ["Add who the fee is for and the amount.", "Log each payment to see what is left."],
     },
+    {
+      key: "renewals", title: "Renewals", link: "/renewals", count: rows("/api/features/renewal/"),
+      about: "Insurance, contracts and licences that need acting on before they run out.",
+      how: ["Add each one with its date.", "Home reminds you beforehand; press Renewed to move it on."],
+    },
   ]],
   ["Keeping it going", [
     {
       key: "checkup", title: "Monthly check-up", link: "/checkup",
       about: "One pass a month to keep the figures true.",
       how: ["Compare each balance with the bank.", "Deal with anything still unpaid or not received, then tick the month."],
+    },
+    {
+      key: "summary", title: "Monthly summary", link: "/summary",
+      about: "One month on a page, to go through together.",
+      how: ["Pick the month.", "Print it, or save it as a PDF."],
     },
     {
       key: "ledger", title: "Year ledger and reports", link: "/ledger",

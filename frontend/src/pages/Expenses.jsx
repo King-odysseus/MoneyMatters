@@ -131,12 +131,15 @@ export default function Expenses() {
         { key: "end_date", label: "Ends (optional)", type: "date" },
         { key: "due_day", label: "Day of the month it is due (optional)", type: "number" },
         ...accountFields(accounts, "Paid from (optional)"),
+        { key: "auto_pay", label: "Paid automatically (direct debit or standing order)", type: "check",
+          description: "It is ticked as paid on the day it is due." },
       ],
       values: {
         name: bill?.name ?? "", amount: bill?.amount ?? "", category: bill?.category ?? "Bills",
         owner: bill?.owner ?? "JOINT", frequency: bill?.frequency ?? "monthly",
         start_date: bill?.start_date ?? todayIso(), end_date: bill?.end_date ?? "", due_day: bill?.due_day ?? "",
         account_id: bill?.account_id ? String(bill.account_id) : "",
+        auto_pay: bill?.auto_pay ?? false,
       },
       onSubmit: async (v) => {
         const due = v.due_day === "" ? null : Number(v.due_day);

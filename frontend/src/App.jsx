@@ -27,6 +27,10 @@ const LiveExpenses = lazy(() => import("./pages/Transactions").then((m) => ({ de
 const CheckUp = lazy(() => import("./pages/CheckUp"));
 const Payday = lazy(() => import("./pages/Payday"));
 const SharedCosts = lazy(() => import("./pages/SharedCosts"));
+const Forecast = lazy(() => import("./pages/Forecast"));
+const MonthlySummary = lazy(() => import("./pages/MonthlySummary"));
+const Debts = lazy(() => import("./pages/Debts"));
+const Renewals = lazy(() => import("./pages/Renewals"));
 
 // The feature screens share one file, so they share one download.
 const feature = (name) => lazy(() => import("./pages/FeatureScreens").then((m) => ({ default: m[name] })));
@@ -116,6 +120,10 @@ export default function App() {
       <Route path="/checkup" element={<RequireOnboarded><CheckUp /></RequireOnboarded>} />
       <Route path="/payday" element={<RequireOnboarded><Payday /></RequireOnboarded>} />
       <Route path="/shared" element={<RequireOnboarded><SharedCosts /></RequireOnboarded>} />
+      <Route path="/forecast" element={<RequireOnboarded><Forecast /></RequireOnboarded>} />
+      <Route path="/summary" element={<RequireOnboarded><MonthlySummary /></RequireOnboarded>} />
+      <Route path="/debts" element={<RequireOnboarded><Debts /></RequireOnboarded>} />
+      <Route path="/renewals" element={<RequireOnboarded><Renewals /></RequireOnboarded>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </Suspense>
