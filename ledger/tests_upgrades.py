@@ -23,7 +23,7 @@ from . import ai, local_ai
 from .assistant_actions import read_reply
 from .attachments import read_attachment
 from .autopay import apply_auto_payments
-from .models import FeatureRecord, RecurringExpense, Transaction
+from .models import FeatureRecord, Pot, RecurringExpense, Transaction
 from .statements import read_text
 from .tests_features import TODAY, Base
 
@@ -553,7 +553,7 @@ class AssistantActionTests(Base):
         return send(form["path"], {**base, **body}, format="json")
 
     def test_nothing_is_saved_until_the_form_is_sent(self):
-        text, forms, _ = self.read(
+        text, forms, _, _ = self.read(
             {"type": "add_entry", "kind": "EXPENSE", "amount": "12.5", "category": "food"})
         self.assertEqual((text, Transaction.objects.count()), ("Here you go.", 0))
         self.assertEqual(self.save(forms[0]).status_code, 201)
@@ -561,7 +561,7 @@ class AssistantActionTests(Base):
         self.assertEqual((entry.category, entry.amount), ("Food", Decimal("12.50")))
 
     def test_every_kind_of_new_record_is_accepted_by_its_page(self):
-        _, forms, _ = self.read(
+        _, forms, _, _ = self.read(
             {"type": "add_bill", "name": "Water", "amount": 30, "category": "Bills"},
             {"type": "add_income", "name": "Pay", "amount": 100},
             {"type": "set_budget", "category": "Food", "amount": 200},
@@ -571,7 +571,7 @@ class AssistantActionTests(Base):
 
     def test_a_described_entry_is_found_here_and_changed(self):
         entry = self.tx(name="Corner Shop", amount=Decimal("25.00"))
-        _, forms, _ = self.read(
+        _, forms, _, _ = self.read(
             {"type": "change_entry", "find": {"name": "corner"}, "set": {"amount": 30}})
         self.assertEqual(forms[0]["path"], f"/api/transactions/{entry.id}/")
         self.assertEqual(self.save(forms[0]).status_code, 200)
@@ -579,7 +579,7 @@ class AssistantActionTests(Base):
         self.assertEqual(entry.amount, Decimal("30.00"))
 
     def test_an_unclear_or_unknown_change_is_explained_not_guessed(self):
-        text, forms, _ = self.read(
+        text, forms, _, _ = self.read(
             {"type": "delete_entry", "find": {}},
             {"type": "change_bill", "name": "Nothing", "set": {"amount": 1}},
             {"type": "wipe_everything"})
@@ -590,7 +590,7 @@ class AssistantActionTests(Base):
 
     def test_marking_paid_twice_leaves_it_paid(self):
         bill = self.bill(name="Rent")
-        _, forms, _ = self.read({"type": "mark_bill_paid", "name": "rent", "month": "2026-06"})
+        _, forms, _, _ = self.read({"type": "mark_bill_paid", "name": "rent", "month": "2026-06"})
         self.save(forms[0])
         self.save(forms[0])
         bill.refresh_from_db()
@@ -600,11 +600,59 @@ class AssistantActionTests(Base):
         entry = self.tx(name="Mine")
         entry.household = Household.objects.create(name="Other")
         entry.save()
-        _, forms, _ = self.read({"type": "delete_entry", "find": {"name": "Mine"}})
+        _, forms, _, _ = self.read({"type": "delete_entry", "find": {"name": "Mine"}})
         self.assertEqual(forms, [])
 
+    def test_the_new_records_are_accepted_by_their_pages(self):
+        self.account(100)
+        Pot.objects.create(household=self.household, name="Boat", position=1)
+        _, forms, _, _ = self.read(
+            {"type": "add_renewal", "name": "Car insurance", "due_date": "2026-09-01"},
+            {"type": "add_investment", "name": "Index fund", "amount": 50},
+            {"type": "add_project", "name": "Kitchen", "total": 900},
+            {"type": "add_fee", "name": "School", "total": 300},
+            {"type": "move_money", "from": "everyday", "to": "boat", "amount": 20},
+            {"type": "set_mortgage", "loan_amount": 100000, "start_date": "2026-01-01",
+             "term_years": 25, "initial_rate": 4.5, "fixed_years": 5, "post_fixed_rate": 6})
+        replies = [self.save(f) for f in forms]
+        self.assertEqual([r.status_code for r in replies], [201] * 5 + [200])
+
+    def test_deleting_and_risky_changes_always_ask(self):
+        self.bill(name="Rent")
+        account = self.account(100)
+        _, forms, _, _ = self.read(
+            {"type": "add_pot", "name": "Boat"},
+            {"type": "delete_bill", "name": "Rent"},
+            {"type": "change_bill", "name": "Rent", "set": {"end_date": "2026-12-01"}},
+            {"type": "change_account", "name": "Bank", "set": {"name": "Main bank"}})
+        self.assertEqual([f["ask"] for f in forms], [False, True, True, False])
+        # Renaming keeps the rest of the account.
+        change = forms[3]
+        kept = {**change["base"]["keep"], "name": "Main bank"}
+        self.client.patch(change["path"], {"payload": kept}, format="json")
+        account.refresh_from_db()
+        self.assertEqual(account.payload["amount"], 100)
+
+    def test_a_repeated_suggestion_is_not_saved_unasked(self):
+        action = {"type": "add_pot", "name": "Boat"}
+        reply = f"```actions\n{json.dumps([action])}\n```"
+        _, forms, _, _ = read_reply(self.household, reply, [action])
+        self.assertTrue(forms[0]["ask"])
+
+    def test_records_are_listed_for_the_person(self):
+        self.tx(name="Corner | Shop")
+        text, forms, proposed, shown = self.read(
+            {"type": "show", "what": "entries"}, text="There are no entries.")
+        self.assertEqual((text, forms, proposed), ("Here is what I found.", [], ""))
+        self.assertIn("Corner \\| Shop", shown)
+
+    def test_a_claim_that_something_is_saved_is_not_repeated(self):
+        text, forms, _, _ = self.read({"type": "add_pot", "name": "Boat"}, text="I have added it.")
+        self.assertEqual((text, len(forms)), ("Here is what I have prepared.", 1))
+        self.assertEqual(read_reply(self.household, "A table.\n```actions\n[]\n```")[0], "A table.")
+
     def test_plain_answers_and_broken_blocks(self):
-        self.assertEqual(read_reply(self.household, "Fine."), ("Fine.", [], ""))
-        text, forms, _ = read_reply(self.household, "Sure.\n```actions\n[{oops\n```")
+        self.assertEqual(read_reply(self.household, "Fine."), ("Fine.", [], "", ""))
+        text, forms, _, _ = read_reply(self.household, "Sure.\n```actions\n[{oops\n```")
         self.assertEqual(forms, [])
         self.assertIn("could not be read", text)

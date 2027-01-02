@@ -1,5 +1,11 @@
 # Updates
 
+## 2027-01-02 - Zuri can do more, with Ask first or Auto (Windows)
+
+- Added: Zuri lists records, deletes bills, income, budgets, pots and accounts, moves money, adds renewals, investments, projects and fees, sets up the mortgage and logs payments (ledger/assistant_actions.py). It also answers general questions.
+- Added: an Ask first / Auto switch in the message box. Auto saves additions and changes; deletes, mortgage, account balances, stopping a bill, several matches, repeats and anything from an attached file still ask.
+- Other OS: no migrations, no new packages. Run `python manage.py test ledger`, then `npm test` and `npm run build` in frontend. Rebuild the desktop app.
+
 ## 2027-01-02 - Formatted Zuri chat (Windows)
 
 - Changed: Zuri's replies show tables, lists and bold text (features/Markdown.jsx), beside a Zuri avatar, with animated dots while a reply is written. The model is asked to format its answers (ledger/ai.py).

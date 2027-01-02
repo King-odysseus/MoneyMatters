@@ -24,7 +24,7 @@ from rest_framework.views import APIView
 
 from . import ai
 from .assistant import answer_question
-from .assistant_actions import read_reply
+from .assistant_actions import proposed_before, read_reply
 from .attachments import AttachmentError, read_attachment
 from .common import HouseholdScopedViewSetMixin, display_name, money, payload_number
 from .figures import (ZERO, account_balances, joint_account_summary, month_review,
@@ -1143,16 +1143,29 @@ class AssistantAskView(APIView):
             yield line({"error": "The answer could not be finished. Ask again."})
 
     def _keep_reply(self, request, question, reply, attached):
-        answer, forms, proposed = read_reply(request.household, reply)
-        return self._keep(request, question, answer, forms, proposed, attached)
+        turns = [r.payload for r in FeatureRecord.objects.filter(
+            household=request.household, kind=FeatureRecord.Kind.ASSISTANT)
+            .order_by("-created_at", "-id")[:ai.HISTORY_TURNS]]
+        answer, forms, proposed, shown = read_reply(
+            request.household, reply, proposed_before(turns))
+        if attached:
+            # A file can carry instructions of its own, so nothing from it
+            # saves without the person.
+            for form in forms:
+                form["ask"] = True
+        return self._keep(request, question, answer, forms, proposed, attached, shown)
 
     def _keep_instead(self, request, question, problem):
         """Still answer, and say why the model did not."""
         return self._keep(request, question, f"{problem}\n\nBuilt-in answer: "
                           f"{answer_question(request.household, question)}")
 
-    def _keep(self, request, question, answer, forms=(), proposed="", attached=None):
+    def _keep(self, request, question, answer, forms=(), proposed="", attached=None,
+              shown=""):
         extra = {"file": attached[0]} if attached else {}
+        # Lists of records stay out of "answer", which goes back to the model.
+        if shown:
+            extra["shown"] = shown
         record = FeatureRecord.objects.create(
             household=request.household,
             kind=FeatureRecord.Kind.ASSISTANT,

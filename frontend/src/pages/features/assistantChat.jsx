@@ -1,10 +1,10 @@
 // The conversation itself, shared by the Assistant page and the floating chat.
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button, Chip, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, Textarea, cn } from "@heroui/react";
+import { Button, Chip, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, Switch, Textarea, cn } from "@heroui/react";
 import { api, del, get, post } from "../../api";
 import { ErrorNote, useLoad } from "./shared";
-import { ProposedChange } from "./ProposedChange";
+import { ProposedChange, saveAutomatically } from "./ProposedChange";
 import { confirmDialog } from "../../components/confirm";
 import { IconAssistant } from "../../components/icons";
 import { Markdown } from "./Markdown";
@@ -37,6 +37,9 @@ const ATTACHABLE = ".xlsx,.xlsm,.xltx,.csv,.tsv,.pdf,.txt,.md,.json,.ofx,.qfx,.q
 // suggestion cannot be saved a second time after a restart.
 const proposals = new Map();
 
+// Whether Zuri saves changes itself or asks first, remembered on this device.
+const AUTO_KEY = "mm-zuri-auto";
+
 export function useAssistantChat() {
   const ai = useLoad(() => get("/api/assistant/settings/"));
   // The API lists newest first; a chat reads oldest first.
@@ -48,6 +51,12 @@ export function useAssistantChat() {
   const [draft, setDraft] = useState(null);
   // Stays attached for follow-up questions until removed; the server keeps no copy.
   const [file, setFile] = useState(null);
+  const [auto, setAutoState] = useState(() => localStorage.getItem(AUTO_KEY) === "1");
+
+  function setAuto(on) {
+    localStorage.setItem(AUTO_KEY, on ? "1" : "0");
+    setAutoState(on);
+  }
 
   async function send(text) {
     const typed = (text ?? question).trim();
@@ -69,8 +78,14 @@ export function useAssistantChat() {
         body,
         onDelta: (words) => setDraft((d) => d && { ...d, answer: d.answer + words }),
       });
-      if (turn.actions?.length) proposals.set(turn.id, turn.actions);
-      history.setData((turns) => [...turns, { id: turn.id, question: turn.question, answer: turn.answer, file: turn.file }]);
+      if (turn.actions?.length) {
+        proposals.set(turn.id, turn.actions);
+        // Read now, so switching back to Ask first while waiting is honoured.
+        if (localStorage.getItem(AUTO_KEY) === "1") await saveAutomatically(turn.actions);
+      }
+      history.setData((turns) => [...turns, {
+        id: turn.id, question: turn.question, answer: turn.answer, file: turn.file, shown: turn.shown,
+      }]);
     } catch (e) {
       setSendError(e.message);
       // Give the question back to try again, unless a new one has been typed.
@@ -94,7 +109,7 @@ export function useAssistantChat() {
   }
 
   const started = sending || history.data?.length > 0;
-  return { ai, history, question, setQuestion, file, setFile, sending, sendError, draft, send, clear, started };
+  return { ai, history, question, setQuestion, file, setFile, sending, sendError, draft, send, clear, started, auto, setAuto };
 }
 
 // A prompt written for another agent, ready to take elsewhere.
@@ -179,7 +194,7 @@ export function ChatLog({ chat, canWrite, className }) {
   const answering = draft ? readable(draft.answer) : "";
   const messages = (history.data ?? []).flatMap((turn) => [
     { from: "you", text: turn.question, file: turn.file },
-    { from: "assistant", text: turn.answer, id: turn.id, forms: proposals.get(turn.id) },
+    { from: "assistant", text: [turn.answer, turn.shown].filter(Boolean).join("\n\n"), id: turn.id, forms: proposals.get(turn.id) },
   ]);
   if (draft) messages.push({ from: "you", text: draft.question, file: draft.file });
   // The reply being written holds its place from the moment the question is sent.
@@ -222,7 +237,7 @@ const Icon = ({ className = "h-5 w-5", children }) => (
 // given to admins only, who may change which model answers.
 export function Composer({ chat, canWrite, onModel, inputRef }) {
   const navigate = useNavigate();
-  const { ai, history, question, setQuestion, file, setFile, sending, send, sendError } = chat;
+  const { ai, history, question, setQuestion, file, setFile, sending, send, sendError, auto, setAuto } = chat;
   const picker = useRef(null);
   const model = ai.data?.enabled ? ai.data.model : "Built-in answers";
   // The prompt optimiser. What it did or said applies only to the text it was
@@ -302,6 +317,14 @@ export function Composer({ chat, canWrite, onModel, inputRef }) {
             <span className="truncate text-sm text-default-500">{model}</span>
           )}
           <div className="ml-auto flex shrink-0 items-center gap-1">
+            {ai.data?.enabled && canWrite && (
+              <Switch size="sm" isSelected={auto} onValueChange={setAuto}
+                title={auto ? "Zuri saves changes itself. Deleting and other risky steps still ask."
+                  : "Zuri asks before saving anything."}
+                classNames={{ label: "whitespace-nowrap text-xs text-default-500" }}>
+                {auto ? "Auto" : "Ask first"}
+              </Switch>
+            )}
             {rewrite?.after === question && (
               <Button variant="light" radius="full" size="sm" onPress={() => setQuestion(rewrite.before)}>Undo</Button>
             )}
@@ -323,7 +346,9 @@ export function Composer({ chat, canWrite, onModel, inputRef }) {
               ? `The file goes to ${ai.data.at_home ? "your own model" : ai.data.host} with each question until you remove it. It is not saved.`
               : "Reading a file needs a connected AI model."
           : ai.data?.enabled
-            ? `Zuri can make mistakes. Check important answers. Nothing changes until you press Save.${
+            ? `Zuri can make mistakes. Check important answers. ${auto
+              ? "Auto: changes are saved for you; deleting and other risky steps still ask."
+              : "Nothing changes until you press Save."}${
               ai.data.at_home ? "" : ` Your figures are sent to ${ai.data.host}.`}`
             : "It only reads your figures. Connect an AI model to have it fill in changes."}
       </p>

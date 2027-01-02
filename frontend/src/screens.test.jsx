@@ -461,6 +461,24 @@ describe("Assistant", () => {
     expect(writeText).toHaveBeenCalledWith("Total column C.");
   });
 
+  it("asks first unless auto is on, and always asks before deleting", async () => {
+    server.reads["/api/assistant/settings/"] = { enabled: true, model: "stand-in", at_home: true };
+    const form = (extra) => ({ title: "Change", page: "/pots", page_name: "Pots", method: "POST",
+      path: "/api/pots/", fields: [], base: {}, note: "", danger: false, ask: false, ...extra });
+    server.replies["/api/assistant/ask/"] = { id: 9, question: "Do it", answer: "Ready", shown: "Listed below",
+      actions: [form(), form({ method: "DELETE", path: "/api/pots/1/", danger: true, ask: true })] };
+    show(<Assistant />);
+    await screen.findByText("What are we working on?");
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask first" }));
+    type("Question", "Do it");
+    await press("Send");
+    await screen.findByText("Saved automatically.");
+    await screen.findByText("Listed below");
+    expect(server.writes.map((w) => w.path)).toEqual(["/api/assistant/ask/", "/api/pots/"]);
+    expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
+    localStorage.clear();
+  });
+
   it("opens and closes as a floating chat", async () => {
     show(<FloatingAssistant />);
     await press("Open Zuri");

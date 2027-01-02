@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Button, Card, CardBody, Input, Select, SelectItem } from "@heroui/react";
-import { del, patch, post } from "../../api";
+import { del, patch, post, put } from "../../api";
 import { AppLink, Notice } from "../../components/ui";
 import { CHANGED } from "../../components/events";
 import { ErrorNote, cleanAmount } from "./shared";
 
-const NUMBERS = ["amount", "day"];
+const NUMBERS = ["amount", "day", "number"];
+const SEND = { POST: post, PATCH: patch, PUT: put };
 
 // What to send: everything filled in for a new record, only what differs for
 // an existing one. Emptying a date or number clears it.
@@ -16,32 +17,61 @@ export function changeBody(form, values) {
     const editing = field.was !== undefined;
     if (editing ? value === field.was : value === "") continue;
     if (value === "") body[field.key] = field.type === "text" ? "" : null;
-    else if (field.key === "account_id" || field.type === "day") body[field.key] = Number(value);
+    else if (field.key === "account_id" || field.type === "day" || field.type === "number") body[field.key] = Number(value);
     else body[field.key] = field.type === "amount" ? cleanAmount(value) : value;
   }
-  const { wrap, ...base } = form.base;
-  return wrap ? { ...base, [wrap]: body } : { ...base, ...body };
+  // `keep` is what a wrapped record already holds, as its endpoint replaces it whole.
+  const { wrap, keep, ...base } = form.base;
+  return wrap ? { ...base, [wrap]: { ...keep, ...body } } : { ...base, ...body };
+}
+
+const typedValues = (form) => form.typed ?? Object.fromEntries(form.fields.map((f) => [f.key, f.value]));
+const unfilled = (form, values) => form.fields.some((f) => f.required && !String(values[f.key] ?? "").trim());
+
+function send(form, values) {
+  return form.method === "DELETE" ? del(form.path) : SEND[form.method](form.path, changeBody(form, values));
+}
+
+// Auto mode saves only what is complete, changes something and needs no yes.
+function savesItself(form) {
+  if (!form.method || form.ask || form.danger || unfilled(form, typedValues(form))) return false;
+  const edits = form.fields.filter((f) => f.was !== undefined);
+  return edits.length === 0 || edits.some((f) => f.value !== f.was);
+}
+
+// Saves what auto mode may, one at a time, and notes the result on each form so
+// its card shows it. A failure leaves the card there to correct and save.
+export async function saveAutomatically(forms) {
+  let saved = false;
+  for (const form of forms.filter(savesItself)) {
+    try {
+      await send(form, typedValues(form));
+      form.outcome = "Saved automatically.";
+      saved = true;
+    } catch (e) {
+      form.error = e.message;
+    }
+  }
+  if (saved) window.dispatchEvent(new Event(CHANGED));
 }
 
 // One change the assistant suggests, as a form to check. `form` is kept by the
 // page, so what was typed and whether it was saved survive a look elsewhere.
 export function ProposedChange({ form }) {
-  const [values, setValues] = useState(
-    () => form.typed ?? Object.fromEntries(form.fields.map((f) => [f.key, f.value])));
+  const [values, setValues] = useState(() => typedValues(form));
   const [outcome, setOutcome] = useState(form.outcome ?? "");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(form.error ?? "");
 
   const set = (key) => (value) => setValues((all) => (form.typed = { ...all, [key]: value }));
   const settle = (next) => setOutcome((form.outcome = next));
-  const missing = form.fields.some((f) => f.required && !String(values[f.key] ?? "").trim());
+  const missing = unfilled(form, values);
 
   async function save() {
     setBusy(true);
     setError("");
     try {
-      if (form.method === "DELETE") await del(form.path);
-      else await (form.method === "PATCH" ? patch : post)(form.path, changeBody(form, values));
+      await send(form, values);
       settle(form.method === "DELETE" ? "Deleted." : "Saved.");
       window.dispatchEvent(new Event(CHANGED));
     } catch (e) {
