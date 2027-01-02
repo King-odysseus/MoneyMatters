@@ -148,18 +148,21 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def chat(config, messages):
     asked = {"model": config["model"], "messages": messages}
-    timeout = TIMEOUT_SECONDS
-    if config.get("builtin"):
-        try:
-            address, key = local_ai.ensure_running()
-        except local_ai.LocalAiError as problem:
-            raise AiError(str(problem))
-        except OSError:
-            logger.warning("The AI engine could not be run", exc_info=True)
-            raise AiError("The built-in AI model could not start.")
-        config = {**config, "base_url": address, "api_key": key}
-        asked["max_tokens"] = BUILTIN_MAX_TOKENS
-        timeout = BUILTIN_TIMEOUT_SECONDS
+    if not config.get("builtin"):
+        return _send(config, asked, TIMEOUT_SECONDS)
+    asked["max_tokens"] = BUILTIN_MAX_TOKENS
+    try:
+        with local_ai.in_use() as (address, key):
+            running = {**config, "base_url": address, "api_key": key}
+            return _send(running, asked, BUILTIN_TIMEOUT_SECONDS)
+    except local_ai.LocalAiError as problem:
+        raise AiError(str(problem))
+    except OSError:
+        logger.warning("The AI engine could not be run", exc_info=True)
+        raise AiError("The built-in AI model could not start.")
+
+
+def _send(config, asked, timeout):
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if config.get("api_key"):
         headers["Authorization"] = f"Bearer {config['api_key']}"

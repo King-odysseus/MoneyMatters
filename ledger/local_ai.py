@@ -2,8 +2,9 @@
 
 The engine ships with the installed app (desktop/build.py). The model is too
 big for an installer, so an admin downloads it once into the data folder. The
-engine listens on this computer only, with a key made up for each run, and it
-ends when the MoneyMatters server ends.
+engine listens on this computer only, with a key made up for each run. It is stopped
+after a spell without questions, to give the memory back, and it ends when the
+MoneyMatters server ends.
 """
 import hashlib
 import logging
@@ -16,6 +17,7 @@ import sys
 import threading
 import time
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
 
 from django.conf import settings
@@ -34,6 +36,8 @@ MODEL_SHA256 = "25082a7dd3776cc3c741c6347d3bd04523f05796607b3fbc32fa3a25dfa1418c
 CONTEXT = 16384
 # Reading the model off a slow disk the first time takes a while.
 LOAD_SECONDS = 180
+# Long enough to cover a pause between questions in one sitting.
+IDLE_SECONDS = 10 * 60
 SPARE_BYTES = 500 * 1024 * 1024
 CHUNK = 1024 * 1024
 
@@ -290,10 +294,44 @@ def ensure_running():
                            "to free memory may help.")
 
 
+_use_lock = threading.Lock()
+_users = 0
+_idle_timer = None
+
+
+def _stop_if_idle():
+    # Held while stopping, so a question arriving now waits and starts a fresh engine.
+    with _use_lock:
+        # A timer that fired just as it was replaced must not cut the new wait short.
+        if _users == 0 and threading.current_thread() is _idle_timer:
+            stop()
+
+
+@contextmanager
+def in_use():
+    """Run the engine for one question and yield (OpenAI address, key). The idle
+    wait starts over when the last question in progress is done."""
+    global _users, _idle_timer
+    with _use_lock:
+        _users += 1
+        if _idle_timer:
+            _idle_timer.cancel()
+    try:
+        yield ensure_running()
+    finally:
+        with _use_lock:
+            _users -= 1
+            if _users == 0:
+                _idle_timer = threading.Timer(IDLE_SECONDS, _stop_if_idle)
+                _idle_timer.daemon = True
+                _idle_timer.start()
+
+
 def start_in_background():
     def run():
         try:
-            ensure_running()
+            with in_use():
+                pass
         except (LocalAiError, OSError):
             logger.warning("The AI engine did not start", exc_info=True)
 

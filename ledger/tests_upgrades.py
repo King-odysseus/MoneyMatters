@@ -424,6 +424,25 @@ class BuiltInModelTests(Base):
         _path, key, body = StandInModel.seen[-1]
         self.assertEqual((key, body["max_tokens"]), ("Bearer run-key", ai.BUILTIN_MAX_TOKENS))
 
+    def test_the_engine_stops_only_after_a_quiet_spell(self):
+        stopped = threading.Event()
+        with mock.patch.object(local_ai, "IDLE_SECONDS", 0.05), \
+                mock.patch.object(local_ai, "stop", stopped.set), \
+                mock.patch.object(local_ai, "ensure_running",
+                                  return_value=("address", "key")) as started:
+            with local_ai.in_use():
+                with local_ai.in_use():
+                    pass
+                # Another question is still being answered.
+                self.assertFalse(stopped.wait(0.2))
+            self.assertTrue(stopped.wait(5))
+
+            stopped.clear()
+            with local_ai.in_use():
+                pass
+            self.assertTrue(stopped.wait(5))
+        self.assertEqual(started.call_count, 3)
+
 
 class AssistantActionTests(Base):
     def read(self, *actions, text="Here you go."):

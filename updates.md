@@ -2,7 +2,7 @@
 
 ## 2027-01-02 - Built-in AI model (Windows)
 
-- Added: the installed app carries the llama.cpp engine; an admin downloads Qwen3.5 4B (2.7 GB) once from the Assistant page, and it then answers on this computer with no internet (ledger/local_ai.py, features/BuiltInModel.jsx, GET/POST/PUT/DELETE /api/assistant/builtin/). The engine starts and stops with the app.
+- Added: the installed app carries the llama.cpp engine; an admin downloads Qwen3.5 4B (2.7 GB) once from the Assistant page, and it then answers on this computer with no internet (ledger/local_ai.py, features/BuiltInModel.jsx, GET/POST/PUT/DELETE /api/assistant/builtin/). The engine starts with the app, stops after 10 minutes without a question (next question restarts it), and ends with the app.
 - Running from the project folder: `python desktop/build.py engine` fetches the engine.
 - Other OS: no migrations, no new packages. Run `npm test` and `npm run build` in frontend. The engine download in desktop/build.py is Windows only.
 - Windows: server and screen tests pass; download (resumed), answers and shutdown tried with the real model; installer built (167 MB), not installed over the existing copy.
