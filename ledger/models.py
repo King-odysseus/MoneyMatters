@@ -60,7 +60,7 @@ class Pot(models.Model):
     """A named savings pot; its columns drive the Ledger and the dashboard chart."""
 
     # Chart colours follow the dashboard palette so pot swatches, the donut
-    # legend and the ledger chips stay consistent (see tokens.css category colours).
+    # legend and the ledger chips stay consistent.
     PALETTE = ["#3d5a99", "#7c5cc4", "#e08a3c", "#e3c04b", "#d45555", "#6fa8dc"]
 
     household = models.ForeignKey(

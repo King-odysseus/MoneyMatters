@@ -1,5 +1,10 @@
 # Updates
 
+## 2027-01-02 - One stylesheet (Windows)
+
+- Changed: all app styles are in frontend/src/app.css; tailwind.css and tokens.css are gone and unused rules left from the old layout were removed. No intended visual change.
+- Other OS: no migrations, no new packages. Run `npm test` and `npm run build` in frontend. Rebuild the desktop app.
+
 ## 2027-01-02 - Faster, streamed assistant replies (Windows)
 
 - Changed: answers from a connected model appear as they are written (POST /api/assistant/ask/ streams NDJSON when asked to).

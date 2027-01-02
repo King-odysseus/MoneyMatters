@@ -1,224 +1,291 @@
-/* Page styles for the React SPA, ported from the static mockups so the
-   live app matches them exactly. Shared primitives (sidebar, cards, badges,
-   buttons, fields, toggles, bar rows) live in tokens.css; this file holds
-   the dashboard layout, auth pages and the small extras the pages need. */
+/* The app's one stylesheet: colours and sizes, base rules and the few styles
+   Tailwind classes cannot express. Screens are otherwise styled with Tailwind
+   classes and HeroUI components. Add new shared styles here. */
 
-main > * { min-width: 0; }
+/* The layer order, declared before any import so that the base rules below
+   (such as `* { padding: 0 }`) lose to Tailwind's utilities. */
+@layer theme, base, components, app, utilities;
 
-/* ---------- Auth + onboarding ---------- */
-/* .auth-main is still the centred wrapper for the shared Loading screen
-   (App.jsx); the auth pages themselves are styled by AuthLayout.jsx with
-   Tailwind utilities and the tokens.css variables. */
-.auth-main { display: flex; align-items: center; justify-content: center; padding: var(--sp-6) var(--sp-4); }
-.auth-success { background: var(--green-soft); color: var(--green); border-radius: var(--radius-sm); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); margin-bottom: var(--sp-4); }
-.steps { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-6); }
-.steps .step { flex: 1; height: 4px; border-radius: var(--radius-full); background: var(--surface-2); }
-.steps .step.done { background: var(--primary); }
-.pot-picker { display: flex; flex-direction: column; gap: var(--sp-2); margin-bottom: var(--sp-4); }
-.pot-picker .row { display: flex; gap: var(--sp-2); }
-.pot-picker .row > :first-child { flex: 1; min-width: 0; }
+@import "tailwindcss";
+@plugin "./heroui-plugin.js";
 
-/* ---------- Dashboard: hero row ---------- */
-.hero-row { display: grid; grid-template-columns: 1.6fr 1fr; gap: var(--sp-6); margin-bottom: var(--sp-6); }
-.hero-row > .card { margin-bottom: 0; min-width: 0; }
-.month-card .row-top { display: flex; justify-content: space-between; gap: var(--sp-3); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; }
-.month-card .savings { font-size: clamp(1.9rem, 1.2rem + 2.2vw, 2.9rem); font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin: var(--sp-3) 0 var(--sp-1); }
-.month-card .savings-cap { color: var(--muted); font-size: var(--fs-sm); margin-bottom: var(--sp-4); }
-/* Gauge: half-circle meter in the month card, sized to sit between the
-   big savings figure and its legend. */
-.gauge-wrap { display: flex; flex-direction: column; align-items: center; margin: var(--sp-2) 0 0; }
-.gauge { width: min(240px, 100%); height: auto; display: block; }
-.gauge-caption { margin-top: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); text-align: center; }
-.split-legend { display: flex; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
-.split-legend .item { display: flex; align-items: center; gap: var(--sp-2); }
-.split-legend .swatch { width: 10px; height: 10px; border-radius: 3px; }
-.split-legend .swatch.keep { background: linear-gradient(180deg, #3d5a99, #2c4372); }
-.split-legend .swatch.spend { background: linear-gradient(180deg, #d45555, #b23e3e); }
-.month-card .actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-4); }
+/* Tailwind skips node_modules, but HeroUI's classes are strings inside its
+   package files; without this every HeroUI component renders unstyled. */
+@source "../node_modules/@heroui";
 
-/* Pots card */
-.pots-card ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
-.pots-card li { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: var(--sp-3); }
-.pots-card .pot-dot { width: 10px; height: 10px; border-radius: 50%; }
-.pots-card .pot-name { font-size: var(--fs-sm); font-weight: 600; }
-.pots-card .pot-track { height: 6px; border-radius: var(--radius-full); background: var(--surface-2); margin-top: 5px; overflow: hidden; }
-.pots-card .pot-fill { height: 100%; border-radius: var(--radius-full); }
-.pots-card .pot-amt { font-weight: 700; font-variant-numeric: tabular-nums; font-size: var(--fs-sm); }
-.pots-total { display: flex; justify-content: space-between; align-items: center; margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--muted); }
-.pots-total strong { color: var(--text); font-variant-numeric: tabular-nums; }
+/* Themes are chosen by <html data-theme="light|dark">, not by a class. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* ---------- KPI row ---------- */
-.kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-6); margin-bottom: var(--sp-6); }
-.kpi-row > .card { margin-bottom: 0; padding: var(--sp-4); min-width: 0; }
-.kpi-row .label { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
-.kpi-row .value { font-weight: 700; font-size: var(--fs-lg); font-variant-numeric: tabular-nums; margin-top: var(--sp-1); }
-.kpi-row .sub { color: var(--muted); font-size: var(--fs-xs); margin-top: var(--sp-1); }
-.kpi-row .value.negative { color: #d45555; }
+@layer app {
 
-/* ---------- Middle row: budget + mortgage ---------- */
-.middle-row { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--sp-6); margin-bottom: var(--sp-6); }
-.middle-row > .card { margin-bottom: 0; min-width: 0; }
-.card-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
-.card-head h2 { margin: 0; }
-.budget-bars .bar-row { grid-template-columns: 96px 1fr 110px; }
-.budget-bars .bar-row .plan { color: var(--muted); font-size: var(--fs-xs); }
-.budget-bars .bar-row.over .bar { background: #d45555; }
-.mortgage-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); margin-bottom: var(--sp-3); }
-.mortgage-row .stat .label { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
-.mortgage-row .stat .value { font-weight: 700; font-variant-numeric: tabular-nums; }
-.mortgage-track { height: 8px; border-radius: var(--radius-full); background: var(--surface-2); overflow: hidden; margin-bottom: var(--sp-2); }
-.mortgage-fill { height: 100%; border-radius: var(--radius-full); background: #3d5a99; }
-.mortgage-cap { font-size: var(--fs-sm); color: var(--muted); margin-bottom: var(--sp-3); }
-
-/* ---------- Members strip ---------- */
-.members-card { margin-bottom: var(--sp-6); }
-.members-card ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-4); }
-.members-card li { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
-.members-card .who { min-width: 0; }
-.members-card .who .name { font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.members-card .who .meta { color: var(--muted); font-size: var(--fs-xs); }
-
-/* ---------- Bottom row ---------- */
-.bottom-row { display: grid; grid-template-columns: 1fr 1.4fr; gap: var(--sp-6); }
-.bottom-row > .card { margin-bottom: 0; min-width: 0; }
-.cat-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px var(--sp-2); border-radius: var(--radius-full); background: var(--surface-2); border: 1px solid var(--border); font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
-.cat-chip .swatch { width: 7px; height: 7px; border-radius: 50%; }
-.recur-total { display: flex; justify-content: space-between; align-items: center; margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--border); font-weight: 600; font-size: var(--fs-sm); }
-
-/* ---------- Chart row: savings line + category donut (library-free SVG) ---------- */
-.chart-row { display: grid; grid-template-columns: 1.6fr 1fr; gap: var(--sp-6); margin-bottom: var(--sp-6); }
-.chart-row > .card { margin-bottom: 0; min-width: 0; display: flex; flex-direction: column; }
-.chart-row .chart-body { flex: 1; display: flex; flex-direction: column; justify-content: center; }
-.chart-row .card .note { margin-bottom: 0; }
-.line-chart { width: 100%; height: auto; display: block; }
-.line-chart .grid-line { stroke: var(--border); stroke-width: 1; }
-.line-chart .grid-tick { fill: var(--border); }
-.line-chart .trend { fill: none; stroke: #3d5a99; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-:root[data-theme="dark"] .line-chart .trend { stroke: var(--primary-strong, #7a97d4); }
-.line-chart .area-fill stop { stop-color: #3d5a99; stop-opacity: 0.35; }
-:root[data-theme="dark"] .line-chart .area-fill stop { stop-color: var(--primary-strong, #7a97d4); }
-.line-chart .area-fill stop.fill-end { stop-opacity: 0.03; }
-.line-chart .dot { fill: #3d5a99; stroke: var(--surface, #fff); stroke-width: 2; }
-.line-chart .dot.current { fill: #e3c04b; }
-.line-chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.pie-wrap { display: flex; align-items: center; justify-content: center; gap: var(--sp-4); flex-wrap: wrap; }
-.pie { width: 150px; height: 150px; flex-shrink: 0; }
-.pie-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); min-width: 150px; flex: 1; }
-.pie-legend li { display: flex; align-items: center; gap: var(--sp-2); }
-.pie-legend .swatch { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-.pie-legend .amt { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; padding-left: var(--sp-3); }
-.pie-stats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--border); }
-.pie-stats .stat .label { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
-.pie-stats .stat .value { font-weight: 700; font-variant-numeric: tabular-nums; }
-.pie-stats .stat .value.keep { color: var(--green); }
-
-/* ---------- Ledger page ---------- */
-
-/* ---------- Expenses month grid ---------- */
-.month-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--sp-1); }
-.month-grid .mcell { text-align: center; }
-.month-grid button { width: 100%; padding: var(--sp-1) 0; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: var(--fs-xs); cursor: pointer; }
-/* White text on the bronze fill, matching the .btn rule (user choice). */
-.month-grid button.on { background: var(--primary); border-color: var(--primary); color: #ffffff; }
-
-/* ---------- Shared form + inline bits for the data pages ---------- */
-/* 160px keeps 6 cells on one line at typical card widths, so a submit
-   button that follows the fields does not wrap onto a row of its own. */
-.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 var(--sp-4); }
-/* Submit buttons live in a .field cell of the same grid so they sit on the
-   same baseline as the inputs. Match both the legacy .btn class and the
-   <button> element HeroUI renders, or the cell loses its flex-end alignment
-   once a page switches to a HeroUI Button. */
-.form-grid .field:has(> .btn), .form-grid .field:has(> button) { display: flex; align-items: flex-end; gap: var(--sp-2); }
-/* Add forms with only a field or two use this instead of .form-grid: the
-   button sits right next to its input instead of at the far end of a
-   stretched grid column (auto-fit spreads 1fr tracks when cells are few). */
-.form-inline { display: flex; align-items: flex-end; gap: var(--sp-3); flex-wrap: wrap; }
-/* Denser variant for wide forms (Configuration recurring items), so a
-   six-cell form keeps its submit button on the same row. */
-.form-grid.tight { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0 var(--sp-3); }
-/* Table columns that should hug their content instead of sharing the
-   row's leftover width: colour swatches and action buttons. */
-th.col-narrow, td.col-narrow, th.col-actions, td.col-actions { width: 1%; white-space: nowrap; }
-th.col-actions, td.col-actions { text-align: right; padding-right: 0; }
-/* Click-to-rename text: a native button reset to plain text so pot names
-   do not pick up UA button fonts inside table cells. */
-.plain-text-btn {
-  background: none; border: none; padding: 0; margin: 0;
-  font: inherit; color: inherit; text-align: left;
-}
-/* Pot colour palette: a row of round swatches under the pot being edited. */
-.colour-picker { display: flex; align-items: center; gap: var(--sp-2); }
-.colour-dot {
-  width: 22px; height: 22px; border-radius: 50%;
-  border: 1px solid var(--border); cursor: pointer;
+:root {
+  color-scheme: light;
+  /* Surfaces, text and accents */
+  --bg: #eef1f8;
+  --surface: #ffffff;
+  --surface-2: #f1f4fb;
+  --border: #dfe5f0;
+  --text: #1a2436;
+  --muted: #5d6b84;
+  --primary: #a06423;
+  --primary-strong: #7f4d17;
+  --primary-soft: rgba(190, 130, 60, 0.14);
+  --red: #c24141;
+  --green: #2e8b62;
+  /* Type and spacing scale */
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-md: 1rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-6: 1.5rem;
+  /* These two are also what Tailwind's rounded-sm and rounded-lg use. */
+  --radius-sm: 10px;
+  --radius-lg: 22px;
 }
 
-/* Expenses page: one dot per month; solid when the expense applies. */
-.mcell-dot {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  cursor: pointer;
-  padding: 0;
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1524;
+  --surface: #161f33;
+  --surface-2: #1d2942;
+  --border: #2b3a58;
+  --text: #e9eef7;
+  --muted: #94a2bb;
+  --primary: #e0a05a;
+  --primary-strong: #f0c188;
+  --primary-soft: rgba(224, 160, 90, 0.16);
+  --red: #e57373;
+  --green: #5cbf8f;
 }
-.mcell-dot.on { background: var(--primary); border-color: var(--primary); }
-.mcell-dot:disabled { cursor: default; opacity: 0.7; }
 
-/* Settings page lists */
-.invite-list, .pot-manage-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
-/* Wrap so the credential form's flex-basis: 100% drops to its own line
-   instead of squeezing the name and meta onto one cramped row. */
-.invite-list li, .pot-manage-list li { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-sm); flex-wrap: wrap; }
-.invite-list .invite-meta { color: var(--muted); font-size: var(--fs-xs); margin-right: auto; }
-/* Profile "People with access": actions hug the right edge under the card
-   head's "Add a person" button; the credential form wraps below the row
-   instead of squeezing between the text and the button. */
-.invite-list .invite-actions { display: flex; align-items: center; gap: var(--sp-2); }
-.invite-list .member-cred-form { flex-basis: 100%; margin-top: var(--sp-2); }
-/* Subform inside a card ("Add a person"): heading row mirrors .card-head so
-   its heading and Cancel button align with the card head's button. */
-.subform { margin-bottom: var(--sp-3); }
-.subform-head {
-  display: flex; justify-content: space-between; align-items: center;
-  gap: var(--sp-3); padding-bottom: var(--sp-2); margin-bottom: var(--sp-3);
+/* ---------- Base ---------- */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* Shows around and behind the page, where body's background does not reach. */
+html { background-color: var(--bg); color: var(--text); }
+
+body {
+  color: var(--text);
+  /* Prefer the newer Windows variable font when present; graceful fallback. */
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 { line-height: 1.15; }
+
+a { color: var(--primary); text-decoration: none; }
+/* :where() keeps this at element strength, so components can set their own. */
+:where(:root[data-theme="dark"]) a { color: var(--primary-strong); }
+a:hover { text-decoration: underline; }
+
+main { flex: 1; padding: var(--sp-6); }
+:root[data-collapsed="1"] main { padding-left: var(--sp-4); }
+
+table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 600;
+  /* Small capitals for header rows. */
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) 0;
   border-bottom: 1px solid var(--border);
+  white-space: nowrap;
 }
-.subform-head h3 { margin: 0; font-size: var(--fs-md); }
-/* Sync row: the styled button drives the hidden file input and the chosen
-   file's name is shown beside it. */
-.file-input-hidden { display: none; }
-.file-name {
-  max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--muted); font-size: var(--fs-sm);
-}
-.pot-manage-list .pot-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-.pot-manage-list li span:nth-child(2) { margin-right: auto; }
+td { padding: var(--sp-3) var(--sp-3) var(--sp-3) 0; border-bottom: 1px solid var(--border); }
+/* Row hover makes dense tables easier to scan. */
+tbody tr { transition: background 0.12s ease; }
+tbody tr:hover { background: var(--surface-2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr:last-child td, tr:last-child td { border-bottom: none; }
+tr.current-month td { background: var(--primary-soft); }
+.negative { color: var(--red); }
+.positive { color: var(--green); }
 
-/* Profile page read-only details */
-.detail-list { margin: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
-.detail-list div { display: flex; gap: var(--sp-3); font-size: var(--fs-sm); }
-.detail-list dt { color: var(--muted); min-width: 96px; }
-.detail-list dd { margin: 0; }
+.table-scroll { overflow-x: auto; }
 
-/* Mortgage schedule can run to hundreds of rows: cap the height, keep it scrollable. */
-.schedule-scroll { max-height: 420px; overflow-y: auto; }
+.brand-mark { width: 28px; height: 28px; flex-shrink: 0; display: block; }
 
-/* ---------- Responsive: same breakpoints as the mockups ---------- */
-@media (max-width: 1100px) {
-  .kpi-row { grid-template-columns: repeat(2, 1fr); }
+/* A true circle in the sidebar footer, never squashed by its row. */
+.mm-sidebar-avatar { flex-shrink: 0; width: 2.5rem; height: 2.5rem; border-radius: 50%; }
+
+@media (max-width: 720px) {
+  main { padding: var(--sp-4); }
 }
-@media (max-width: 1000px) {
-  .bottom-row, .middle-row, .chart-row { grid-template-columns: 1fr; }
+
+} /* end @layer app */
+
+/* ---------- HeroUI colours, shape and elevation ----------
+   HeroUI reads these as hsl(var(--heroui-x) / alpha), so each colour is a bare
+   "H S% L%" triplet; a hex value renders as transparent. Set on body so pop-ups
+   inherit them. The overlay and radii set for light apply to both themes. */
+body.mm-v2 {
+  --heroui-background: 222 20% 88%;
+  --heroui-foreground: 219 35% 16%;
+  --heroui-content1: 0 0% 100%;
+  --heroui-content1-foreground: 219 35% 16%;
+  --heroui-content2: 220 14% 94%;
+  --heroui-content2-foreground: 219 35% 16%;
+  --heroui-content3: 220 56% 96%;
+  --heroui-content3-foreground: 219 35% 16%;
+  --heroui-content4: 220 56% 96%;
+  --heroui-content4-foreground: 219 35% 16%;
+  --heroui-default: 220 13% 93%;
+  --heroui-default-foreground: 219 35% 16%;
+  --heroui-primary: 215 79% 49%;
+  --heroui-primary-foreground: 0 0% 100%;
+  --heroui-secondary: 262 52% 55%;
+  --heroui-secondary-foreground: 0 0% 100%;
+  --heroui-success: 152 76% 30%;
+  --heroui-success-foreground: 0 0% 100%;
+  --heroui-danger: 350 63% 53%;
+  --heroui-danger-foreground: 0 0% 100%;
+  --heroui-warning: 38 100% 30%;
+  --heroui-warning-foreground: 0 0% 100%;
+  --heroui-focus: 215 79% 49%;
+  --heroui-divider: 218 39% 91%;
+  /* Dims the page behind pop-ups. */
+  --heroui-overlay: 220 40% 8%;
+  --heroui-radius-small: 10px;
+  --heroui-radius-medium: 14px;
+  --heroui-radius-large: 22px;
+  --heroui-box-shadow-small: 0 1px 2px rgba(16, 24, 40, 0.06), 0 2px 6px rgba(16, 24, 40, 0.06);
+  --heroui-box-shadow-medium: 0 1px 3px rgba(16, 24, 40, 0.10), 0 10px 24px -6px rgba(16, 24, 40, 0.20), 0 24px 48px -16px rgba(16, 24, 40, 0.18);
+  --heroui-box-shadow-large: 0 4px 8px rgba(16, 24, 40, 0.06), 0 20px 40px -8px rgba(16, 24, 40, 0.18), 0 40px 80px -20px rgba(16, 24, 40, 0.16);
 }
-@media (max-width: 900px) {
-  .hero-row { grid-template-columns: 1fr; }
-  .members-card ul { grid-template-columns: 1fr; gap: var(--sp-3); }
-  .month-grid { grid-template-columns: repeat(6, 1fr); }
+[data-theme="dark"] body.mm-v2 {
+  --heroui-background: 220 6% 6%;
+  --heroui-foreground: 217 55% 94%;
+  --heroui-content1: 225 6% 12%;
+  --heroui-content1-foreground: 217 55% 94%;
+  --heroui-content2: 225 6% 18%;
+  --heroui-content2-foreground: 217 55% 94%;
+  --heroui-content3: 221 39% 19%;
+  --heroui-content3-foreground: 217 55% 94%;
+  --heroui-content4: 221 39% 19%;
+  --heroui-content4-foreground: 217 55% 94%;
+  --heroui-default: 225 6% 18%;
+  --heroui-default-foreground: 217 55% 94%;
+  --heroui-primary: 215 100% 71%;
+  --heroui-primary-foreground: 215 70% 8%;
+  --heroui-secondary: 262 70% 78%;
+  --heroui-secondary-foreground: 262 60% 12%;
+  --heroui-success: 152 55% 58%;
+  --heroui-success-foreground: 152 60% 8%;
+  --heroui-danger: 351 100% 76%;
+  --heroui-danger-foreground: 350 60% 10%;
+  --heroui-warning: 40 85% 65%;
+  --heroui-warning-foreground: 40 80% 10%;
+  --heroui-focus: 215 100% 71%;
+  --heroui-divider: 220 35% 26%;
+  --heroui-box-shadow-small: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.4);
+  --heroui-box-shadow-medium: 0 2px 4px rgba(0, 0, 0, 0.45), 0 10px 24px -4px rgba(0, 0, 0, 0.55);
+  --heroui-box-shadow-large: 0 4px 8px rgba(0, 0, 0, 0.5), 0 24px 48px -8px rgba(0, 0, 0, 0.65);
 }
-@media (max-width: 640px) {
-  .kpi-row { grid-template-columns: 1fr; }
-  .mortgage-row { grid-template-columns: 1fr; }
+
+/* Sign-in, sign-up, invite and forgot-password wear the logo's gold-bronze
+   instead of the app's blue. Declared below body.mm-v2 in the tree, so it wins
+   inside these pages only. */
+body.mm-v2 .mm-auth {
+  --heroui-primary: 31 65% 38%;
+  --heroui-primary-foreground: 0 0% 100%;
+  --heroui-focus: 31 65% 38%;
 }
+[data-theme="dark"] body.mm-v2 .mm-auth {
+  --heroui-primary: 31 69% 62%;
+  --heroui-primary-foreground: 220 45% 10%;
+  --heroui-focus: 31 69% 62%;
+}
+
+/* ---------- Scrollbars ----------
+   Thin and see-through until the scrolling area is hovered or holds focus. The
+   page's own scrollbar keeps the platform look. */
+body.mm-v2 { --mm-scrollbar: rgba(100, 116, 139, 0.45); }
+[data-theme="dark"] body.mm-v2 { --mm-scrollbar: rgba(148, 163, 184, 0.4); }
+body.mm-v2 :is(.mm-scroll, .schedule-scroll, .table-scroll, .overflow-x-auto, [data-slot="wrapper"]) {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+body.mm-v2 :is(.mm-scroll, .schedule-scroll, .table-scroll, .overflow-x-auto, [data-slot="wrapper"]):is(:hover, :focus-within) {
+  scrollbar-color: var(--mm-scrollbar) transparent;
+}
+
+body.mm-v2 :is(.mm-scroll, .schedule-scroll, .table-scroll, .overflow-x-auto, [data-slot="wrapper"])::-webkit-scrollbar { width: 4px; height: 4px; }
+body.mm-v2 :is(.mm-scroll, .schedule-scroll, .table-scroll, .overflow-x-auto, [data-slot="wrapper"])::-webkit-scrollbar-track { background: transparent; }
+body.mm-v2 :is(.mm-scroll, .schedule-scroll, .table-scroll, .overflow-x-auto, [data-slot="wrapper"])::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 9999px;
+}
+body.mm-v2 :is(.mm-scroll, .schedule-scroll, .table-scroll, .overflow-x-auto, [data-slot="wrapper"]):is(:hover, :focus-within)::-webkit-scrollbar-thumb {
+  background: var(--mm-scrollbar);
+}
+
+/* Scale rem-based typography, icons and spacing together. */
+html[data-display-size="85"] { font-size: 85%; }
+html[data-display-size="90"] { font-size: 90%; }
+html[data-display-size="95"] { font-size: 95%; }
+html[data-display-size="100"] { font-size: 100%; }
+html[data-display-size="110"] { font-size: 110%; }
+html[data-display-size="120"] { font-size: 120%; }
+/* ---------- Page background and frosted surfaces ----------
+   A muted gradient page with frosted, translucent surfaces: blur, a soft
+   hairline edge and a gentle shadow. Light mode is deliberately dim: strong
+   tints, white glass and boosted saturation glared. Only the colour is made
+   translucent (not the background shorthand) so gradient fills such as the
+   headline card keep their image. */
+body.mm-v2 {
+  background-color: #dadee7;
+  background-image:
+    radial-gradient(60rem 40rem at 8% -10%, rgba(96, 165, 250, 0.2), transparent 60%),
+    radial-gradient(50rem 36rem at 95% 0%, rgba(167, 139, 250, 0.16), transparent 60%),
+    radial-gradient(48rem 34rem at 70% 105%, rgba(45, 212, 191, 0.14), transparent 60%);
+  background-attachment: fixed;
+}
+[data-theme="dark"] body.mm-v2 {
+  background-color: #0b0d14;
+  background-image:
+    radial-gradient(60rem 40rem at 8% -10%, rgba(59, 130, 246, 0.30), transparent 60%),
+    radial-gradient(50rem 36rem at 95% 0%, rgba(139, 92, 246, 0.26), transparent 60%),
+    radial-gradient(48rem 34rem at 70% 105%, rgba(20, 184, 166, 0.18), transparent 60%);
+}
+body.mm-v2 .bg-content1,
+body.mm-v2 .mm-glass {
+  background-color: rgba(244, 246, 250, 0.72);
+  -webkit-backdrop-filter: blur(24px) saturate(115%);
+  backdrop-filter: blur(24px) saturate(115%);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+}
+body.mm-v2 .mm-glass { background-color: rgba(244, 246, 250, 0.6); }
+body.mm-v2 .mm-glass-soft {
+  background-color: rgba(244, 246, 250, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 6px 16px -6px rgba(16, 24, 40, 0.12);
+}
+[data-theme="dark"] body.mm-v2 .bg-content1,
+[data-theme="dark"] body.mm-v2 .mm-glass {
+  background-color: rgba(28, 31, 42, 0.38);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+[data-theme="dark"] body.mm-v2 .mm-glass-soft {
+  background-color: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+/* Never frost by data-slot="wrapper": pop-ups and switches use that slot too,
+   so it laid a white sheet over the whole screen behind every pop-up. Table
+   panels already carry .bg-content1. */
+body.mm-v2 [data-slot="inputWrapper"] { background-color: rgba(100, 116, 139, 0.12); }
+[data-theme="dark"] body.mm-v2 [data-slot="inputWrapper"] { background-color: rgba(255, 255, 255, 0.07); }
+
+/* ---------- Layout ---------- */
+/* The centred wrapper for the shared Loading screen (App.jsx). */
+.auth-main { display: flex; align-items: center; justify-content: center; padding: var(--sp-6) var(--sp-4); }
+/* Lets wide tables scroll inside the page instead of stretching it. */
+main > * { min-width: 0; }

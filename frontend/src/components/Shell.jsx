@@ -230,7 +230,7 @@ function Sidebar({ collapsed, onToggle, narrow, menu }) {
         <div
           className={`flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-default-100 p-2 ${collapsed ? "bg-transparent" : ""}`}
         >
-          {/* mm-sidebar-avatar is a stable CSS hook (tokens.css) that keeps
+          {/* mm-sidebar-avatar is a stable CSS hook (app.css) that keeps
               this profile avatar a true circle; it scopes to the sidebar only. */}
           <Avatar className="mm-sidebar-avatar" size="sm" name={initials} color="primary" />
           {!collapsed && (

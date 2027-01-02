@@ -5,8 +5,6 @@ import { HeroUIProvider } from "@heroui/react";
 import App from "./App";
 import { ConfirmHost } from "./components/confirm";
 import { AuthProvider } from "./auth";
-import "./tailwind.css";
-import "./tokens.css";
 import "./app.css";
 
 // HeroUI needs a router to open its portals (dropdowns, modals) inside the

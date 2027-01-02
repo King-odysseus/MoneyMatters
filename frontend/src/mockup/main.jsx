@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button, HeroUIProvider, Tooltip, Avatar } from "@heroui/react";
-import "../tailwind.css";
+import "../app.css";
 import { NAV } from "./data";
 import { Icon, Logo } from "./ui";
 import { Home, Transactions, Expenses, Bills } from "./screens-money";

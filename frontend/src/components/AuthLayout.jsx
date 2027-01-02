@@ -4,7 +4,7 @@
 // get the app icon above the form.
 //
 // Colours are the logo's: midnight navy and gold-bronze. The .mm-auth class
-// (tailwind.css) points HeroUI's primary at bronze for these pages only.
+// (app.css) points HeroUI's primary at bronze for these pages only.
 import { useEffect, useState } from "react";
 import { forgetActivity } from "./IdleLock";
 import { Button, Input } from "@heroui/react";
