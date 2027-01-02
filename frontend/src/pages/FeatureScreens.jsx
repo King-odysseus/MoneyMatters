@@ -2,6 +2,7 @@
 // path for the router.
 export { Accounts } from "./features/Accounts";
 export { Assistant } from "./features/Assistant";
+export { ChatHistory } from "./features/ChatHistory";
 export { Challenge } from "./features/Challenge";
 export { Fees } from "./features/Fees";
 export { Investments } from "./features/Investments";

@@ -37,6 +37,7 @@ const Renewals = lazy(() => import("./pages/Renewals"));
 const feature = (name) => lazy(() => import("./pages/FeatureScreens").then((m) => ({ default: m[name] })));
 const Accounts = feature("Accounts");
 const Assistant = feature("Assistant");
+const ChatHistory = feature("ChatHistory");
 const Challenge = feature("Challenge");
 const Fees = feature("Fees");
 const Investments = feature("Investments");
@@ -110,6 +111,7 @@ export default function App() {
       <Route path="/configuration" element={<Navigate to="/settings" replace />} />
       <Route path="/profile" element={<Navigate to="/settings?tab=profile" replace />} />
       <Route path="/assistant" element={<RequireOnboarded><Assistant /></RequireOnboarded>} />
+      <Route path="/assistant/history" element={<RequireOnboarded><ChatHistory /></RequireOnboarded>} />
       <Route path="/challenge" element={<RequireOnboarded><Challenge /></RequireOnboarded>} />
       <Route path="/yearend" element={<RequireOnboarded><YearEnd /></RequireOnboarded>} />
       <Route path="/accounts" element={<RequireOnboarded><Accounts /></RequireOnboarded>} />

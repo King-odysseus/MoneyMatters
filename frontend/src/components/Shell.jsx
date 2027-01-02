@@ -61,7 +61,8 @@ function GroupToggle({ group, closed, onToggle }) {
   );
 }
 
-const onSection = (item, pathname) => item.pages.some((p) => p.to === pathname);
+// A page's own sub-pages, such as Zuri's chat history, keep its link lit.
+const onSection = (item, pathname) => item.pages.some((p) => p.to === pathname || pathname.startsWith(`${p.to}/`));
 
 // Which links of a group to draw. A section points at its first page still
 // shown, and a folded group keeps the one you are on so you never lose your place.
@@ -564,7 +565,7 @@ export default function Shell({ children }) {
   const { pathname } = useLocation();
   // The Assistant page is the chat itself. Viewers cannot ask, and unticking
   // the page in "Customise menu" removes the floating button too.
-  const floating = pathname !== "/assistant" && !hidden.includes("/assistant")
+  const floating = !pathname.startsWith("/assistant") && !hidden.includes("/assistant")
     && me?.profile?.permission_role !== "VIEWER";
 
   // A change saved from the floating chat must show on the page underneath.

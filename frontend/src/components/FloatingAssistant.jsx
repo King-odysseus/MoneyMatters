@@ -22,6 +22,11 @@ function ChatWindow({ isOpen, onClose }) {
       className="fixed inset-x-2 bottom-24 z-40 h-[min(36rem,calc(100dvh-8rem))] gap-2 p-3 print:hidden md:inset-x-auto md:bottom-6 md:right-6 md:w-[26rem]">
       <div className="flex shrink-0 items-center gap-1">
         <h2 className="mr-auto px-1 text-base font-bold">Zuri</h2>
+        {chat.history.data?.length > 0 && (
+          <Button size="sm" variant="light" radius="full" isDisabled={chat.sending} onPress={chat.newChat}>
+            New chat
+          </Button>
+        )}
         <Button size="sm" variant="light" radius="full" onPress={() => { onClose(); navigate("/assistant"); }}>
           Open full page
         </Button>

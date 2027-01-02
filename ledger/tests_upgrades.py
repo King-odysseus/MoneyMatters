@@ -694,3 +694,34 @@ class AssistantActionTests(Base):
         text, forms, _, _ = read_reply(self.household, "Sure.\n```actions\n[{oops\n```")
         self.assertEqual(forms, [])
         self.assertIn("could not be read", text)
+
+
+class ChatHistoryTests(Base):
+    def ask(self, question, chat=None):
+        return self.post("/api/assistant/ask/",
+                         {"question": question, **({"chat": chat} if chat else {})}).json()
+
+    def kept(self):
+        return [r["payload"]["question"] for r in self.client.get("/api/features/assistant/").json()]
+
+    def test_one_chat_or_all_of_them_can_be_deleted(self):
+        self.ask("from before")
+        self.assertEqual(self.ask("about pots", "a1")["chat"], "a1")
+        self.ask("about bills", "b2")
+        self.assertEqual(self.client.delete("/api/assistant/ask/?chat=a1").status_code, 204)
+        self.assertEqual(sorted(self.kept()), ["about bills", "from before"])
+        # An empty id is the turns from before chats, never everything.
+        self.client.delete("/api/assistant/ask/?chat=")
+        self.assertEqual(self.kept(), ["about bills"])
+        self.client.delete("/api/assistant/ask/")
+        self.assertEqual(self.kept(), [])
+
+    def test_the_model_is_told_only_the_open_chat(self):
+        self.ask("about pots", "a1")
+        self.ask("about bills", "b2")
+        with mock.patch("ledger.ai.load_settings", return_value={"builtin": False}), \
+                mock.patch("ledger.ai.messages_for", return_value=[]) as messages, \
+                mock.patch("ledger.ai.chat", return_value="Yes"):
+            self.ask("and now?", "a1")
+        self.assertEqual([t["question"] for t in messages.call_args[0][3]], ["about pots"])
+

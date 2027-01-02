@@ -12,6 +12,8 @@ import Settings, { HouseholdAdminPanels } from "./pages/Settings";
 import SignUp from "./pages/SignUp";
 import { ProposedChange, saveAutomatically } from "./pages/features/ProposedChange";
 import { Assistant } from "./pages/features/Assistant";
+import { ConfirmHost } from "./components/confirm";
+import { ChatHistory } from "./pages/features/ChatHistory";
 import FloatingAssistant from "./components/FloatingAssistant";
 import ForgotPassword from "./pages/ForgotPassword";
 import SectionTabs from "./components/SectionTabs";
@@ -86,6 +88,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.useRealTimers();
 });
 
@@ -430,7 +433,7 @@ describe("Assistant", () => {
     expect(server.writes).toEqual([]);
     fireEvent.keyDown(box, { key: "Enter" });
     expect(await lastWrite()).toEqual(
-      { method: "POST", path: "/api/assistant/ask/", body: { question: "What bills are due?" } });
+      { method: "POST", path: "/api/assistant/ask/", body: { question: "What bills are due?", chat: "" } });
   });
 
   it("rewords the typed message and can undo it", async () => {
@@ -495,6 +498,34 @@ describe("Assistant", () => {
     await screen.findByText("Undone.");
     expect(server.writes.at(-1)).toMatchObject({ method: "DELETE", path: "/api/pots/5/" });
     localStorage.clear();
+  });
+
+  const TURNS = [
+    { id: 2, payload: { chat: "b", question: "What is in our pots?", answer: "Nothing yet" } },
+    { id: 1, payload: { question: "What bills are due?", answer: "Rent" } },
+  ];
+
+  it("shows one conversation at a time and starts a new one", async () => {
+    server.reads["/api/assistant/settings/"] = { enabled: false };
+    server.reads["/api/features/assistant/"] = [...TURNS];
+    show(<Assistant />);
+    await screen.findByText("Nothing yet");
+    expect(screen.queryByText("Rent")).toBeNull();
+    await press("New chat");
+    await screen.findByText("What are we working on?");
+    expect(localStorage.getItem("mm-zuri-chat")).toBeTruthy();
+  });
+
+  it("lists earlier chats, finds one, and deletes only that one", async () => {
+    server.reads["/api/features/assistant/"] = [...TURNS];
+    show(<><ChatHistory /><ConfirmHost /></>);
+    await screen.findByText("What is in our pots?");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search chats" }), { target: { value: "rent" } });
+    expect(screen.queryByText("What is in our pots?")).toBeNull();
+    await press("Delete What bills are due?");
+    await press("OK");
+    await waitFor(() => expect(screen.queryByText("What bills are due?")).toBeNull());
+    expect(server.writes).toEqual([{ method: "DELETE", path: "/api/assistant/ask/?chat=", body: undefined }]);
   });
 
   it("opens and closes as a floating chat", async () => {

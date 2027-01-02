@@ -2,10 +2,9 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button, Chip, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, Switch, Textarea, cn } from "@heroui/react";
-import { api, del, get, post } from "../../api";
+import { api, get, post } from "../../api";
 import { ErrorNote, useLoad } from "./shared";
 import { ProposedChange, saveAutomatically } from "./ProposedChange";
-import { confirmDialog } from "../../components/confirm";
 import { IconAssistant } from "../../components/icons";
 import { Markdown } from "./Markdown";
 
@@ -40,10 +39,28 @@ const proposals = new Map();
 // Whether Zuri saves changes itself or asks first, remembered on this device.
 const AUTO_KEY = "mm-zuri-auto";
 
+// The conversation this device has open. Turns kept before there were separate
+// chats have no id and are read as one, with the id "".
+const CHAT_KEY = "mm-zuri-chat";
+export const newChatId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+export const openChat = (id) => localStorage.setItem(CHAT_KEY, id);
+export const openedChat = () => localStorage.getItem(CHAT_KEY);
+
+// Deleted turns take their suggestions with them: the database may give a new
+// turn the same number.
+export const forgetSuggestions = (turns) => turns.forEach((turn) => proposals.delete(turn.id));
+
+// Every kept turn, oldest first, as a chat reads. The API lists newest first.
+export const loadTurns = async () => (await get("/api/features/assistant/")).reverse()
+  .map((r) => ({ id: r.id, at: r.created_at, ...r.payload, chat: r.payload.chat ?? "" }));
+
 export function useAssistantChat() {
   const ai = useLoad(() => get("/api/assistant/settings/"));
-  // The API lists newest first; a chat reads oldest first.
-  const history = useLoad(async () => (await get("/api/features/assistant/")).reverse().map((r) => ({ id: r.id, ...r.payload })));
+  const all = useLoad(loadTurns);
+  const [picked, setPicked] = useState(openedChat);
+  // With nothing opened yet, carry on with the latest conversation.
+  const chatId = picked ?? all.data?.at(-1)?.chat ?? "";
+  const history = { ...all, data: all.data && all.data.filter((turn) => turn.chat === chatId) };
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
@@ -65,10 +82,11 @@ export function useAssistantChat() {
     setSending(true);
     setSendError("");
     try {
-      let body = { question: trimmed };
+      let body = { question: trimmed, chat: chatId };
       if (file) {
         body = new FormData();
         body.append("question", trimmed);
+        body.append("chat", chatId);
         body.append("file", file);
       }
       setDraft({ question: trimmed, file: file?.name, answer: "" });
@@ -83,8 +101,8 @@ export function useAssistantChat() {
         // Read now, so switching back to Ask first while waiting is honoured.
         if (localStorage.getItem(AUTO_KEY) === "1") await saveAutomatically(turn.actions);
       }
-      history.setData((turns) => [...turns, {
-        id: turn.id, question: turn.question, answer: turn.answer, file: turn.file, shown: turn.shown,
+      all.setData((turns) => [...turns, {
+        id: turn.id, chat: chatId, question: turn.question, answer: turn.answer, file: turn.file, shown: turn.shown,
       }]);
     } catch (e) {
       setSendError(e.message);
@@ -96,20 +114,16 @@ export function useAssistantChat() {
     }
   }
 
-  async function clear() {
-    if (!(await confirmDialog("Clear all earlier questions and answers?"))) return;
-    try {
-      await del("/api/assistant/ask/");
-      proposals.clear();
-      setFile(null);
-      history.setData([]);
-    } catch (e) {
-      setSendError(e.message);
-    }
+  function newChat() {
+    const id = newChatId();
+    openChat(id);
+    setPicked(id);
+    setFile(null);
+    setSendError("");
   }
 
   const started = sending || history.data?.length > 0;
-  return { ai, history, question, setQuestion, file, setFile, sending, sendError, draft, send, clear, started, auto, setAuto };
+  return { ai, history, question, setQuestion, file, setFile, sending, sendError, draft, send, newChat, started, auto, setAuto };
 }
 
 // A prompt written for another agent, ready to take elsewhere.

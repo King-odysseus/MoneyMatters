@@ -11,6 +11,7 @@ import re
 import secrets
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
+from itertools import islice
 
 from django.db import IntegrityError, transaction
 from django.http import StreamingHttpResponse
@@ -1056,6 +1057,25 @@ class FeatureSummaryView(APIView):
         return Response(summarize_feature_records(request.household, kind, records))
 
 
+def _chat_of(value):
+    """The id of a conversation, which the browser makes up. Turns kept before
+    there were conversations have none and count as one."""
+    if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9-]{1,40}", value):
+        return value
+    return ""
+
+
+def _chat_records(household, chat):
+    """One conversation's turns, newest first."""
+    records = FeatureRecord.objects.filter(
+        household=household, kind=FeatureRecord.Kind.ASSISTANT).order_by("-created_at", "-id")
+    return (r for r in records.iterator() if r.payload.get("chat", "") == chat)
+
+
+def _recent_turns(household, chat):
+    return [r.payload for r in islice(_chat_records(household, chat), ai.HISTORY_TURNS)]
+
+
 class AssistantAskView(APIView):
     """POST a question, get an answer from the household's figures, keep the
     turn. The answer is built in unless an admin has connected an AI model.
@@ -1067,9 +1087,15 @@ class AssistantAskView(APIView):
     permission_classes = [IsHouseholdMember]
 
     def delete(self, request):
-        """Clear the conversation; no household records are involved."""
-        FeatureRecord.objects.filter(
-            household=request.household, kind=FeatureRecord.Kind.ASSISTANT).delete()
+        """Delete one conversation, named by ?chat=, or all of them; no
+        household records are involved."""
+        turns = FeatureRecord.objects.filter(
+            household=request.household, kind=FeatureRecord.Kind.ASSISTANT)
+        if "chat" in request.query_params:
+            wanted = _chat_of(request.query_params["chat"])
+            turns = turns.filter(
+                pk__in=[r.pk for r in _chat_records(request.household, wanted)])
+        turns.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def post(self, request):
@@ -1094,9 +1120,7 @@ class AssistantAskView(APIView):
         if not config:
             turn = self._keep(request, question, answer_question(request.household, question))
             return Response(turn, status=status.HTTP_201_CREATED)
-        turns = [r.payload for r in FeatureRecord.objects.filter(
-            household=request.household, kind=FeatureRecord.Kind.ASSISTANT)
-            .order_by("-created_at", "-id")[:ai.HISTORY_TURNS]][::-1]
+        turns = _recent_turns(request.household, _chat_of(request.data.get("chat")))[::-1]
         messages = ai.messages_for(config, request.household, question, turns, attached)
         if "application/x-ndjson" in request.headers.get("Accept", ""):
             response = StreamingHttpResponse(
@@ -1144,9 +1168,7 @@ class AssistantAskView(APIView):
             yield line({"error": "The answer could not be finished. Ask again."})
 
     def _keep_reply(self, request, question, reply, attached):
-        turns = [r.payload for r in FeatureRecord.objects.filter(
-            household=request.household, kind=FeatureRecord.Kind.ASSISTANT)
-            .order_by("-created_at", "-id")[:ai.HISTORY_TURNS]]
+        turns = _recent_turns(request.household, _chat_of(request.data.get("chat")))
         answer, forms, proposed, shown = read_reply(
             request.household, reply, proposed_before(turns))
         said = [str(t.get("question", "")) for t in reversed(turns[:2])] + [question]
@@ -1170,6 +1192,9 @@ class AssistantAskView(APIView):
     def _keep(self, request, question, answer, forms=(), proposed="", attached=None,
               shown=""):
         extra = {"file": attached[0]} if attached else {}
+        chat = _chat_of(request.data.get("chat"))
+        if chat:
+            extra["chat"] = chat
         # Lists of records stay out of "answer", which goes back to the model.
         if shown:
             extra["shown"] = shown

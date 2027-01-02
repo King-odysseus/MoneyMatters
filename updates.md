@@ -1,5 +1,11 @@
 # Updates
 
+## 2027-01-02 - Zuri keeps separate chats, with a history page (Windows)
+
+- Added: /assistant/history to search, open and delete earlier chats, and New chat (features/ChatHistory.jsx).
+- Changed: Clear chat is replaced by New chat; the model is only told the open chat.
+- Other OS: no migrations, no new packages. Run `python manage.py test ledger`, then `npm test` and `npm run build` in frontend. Rebuild the desktop app.
+
 ## 2027-01-02 - Zuri does not save guesses, and automatic saves can be undone (Windows)
 
 - Changed: a figure or date Zuri fills in that you did not give is left out, or asks first where the form needs it (ledger/grounding.py).

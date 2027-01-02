@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Button, Card, CardBody, Input, cn } from "@heroui/react";
 import { del, get, put } from "../../api";
 import { useAuth } from "../../auth";
@@ -136,12 +136,15 @@ export function Assistant() {
 
   return (
     <div className={cn("flex w-full flex-col gap-3", !modelOpen && "-mb-4 h-[calc(100dvh-9.5rem)] min-h-[30rem] md:-mb-20 md:h-[calc(100dvh-6rem)]")}>
-      {history.data?.length > 0 && canWrite && (
-        <div className={cn(COLUMN, "flex justify-end")}>
-          <Button size="sm" variant="light" color="danger" radius="full" className="mr-14 xl:mr-0"
-            onPress={chat.clear}>Clear chat</Button>
+      <div className={cn(COLUMN, "flex justify-end gap-1")}>
+        <div className="mr-14 flex gap-1 xl:mr-0">
+          <Button as={Link} to="/assistant/history" size="sm" variant="light" radius="full">Chat history</Button>
+          {history.data?.length > 0 && canWrite && (
+            <Button size="sm" variant="flat" radius="full" isDisabled={chat.sending}
+              onPress={chat.newChat}>New chat</Button>
+          )}
         </div>
-      )}
+      </div>
       {modelOpen ? (
         <div className={COLUMN}><AiModel current={ai.data} onChange={ai.setData} /></div>
       ) : started ? (
