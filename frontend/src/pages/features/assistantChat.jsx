@@ -6,6 +6,8 @@ import { api, del, get, post } from "../../api";
 import { ErrorNote, useLoad } from "./shared";
 import { ProposedChange } from "./ProposedChange";
 import { confirmDialog } from "../../components/confirm";
+import { IconAssistant } from "../../components/icons";
+import { Markdown } from "./Markdown";
 
 // One per topic the assistant can answer from the household's figures.
 const SUGGESTIONS = [
@@ -126,11 +128,39 @@ function readable(text) {
   return (shown.split("```").length % 2 ? shown : `${shown}\n\`\`\``).trim();
 }
 
-// Fenced blocks in a reply become prompt boxes; every other line is plain text.
+// Fenced blocks in a reply become prompt boxes; the rest is formatted.
 function Reply({ text }) {
   return text.split(/```[a-z]*\n?([\s\S]*?)```/).map((part, i) =>
     i % 2 ? <PromptBlock key={i} text={part.trim()} />
-      : part.trim() && <p key={i} className="whitespace-pre-line">{part.trim()}</p>);
+      : part.trim() && <Markdown key={i} text={part.trim()} />);
+}
+
+// Shown for as long as a reply is on its way, including while it writes the
+// suggested changes that are not displayed.
+function TypingDots() {
+  return (
+    <span data-testid="typing" aria-hidden="true" className="mm-typing flex h-4 items-center gap-1">
+      <span /><span /><span />
+    </span>
+  );
+}
+
+// Zuri's side of the conversation: a picture and name beside the bubble.
+function ZuriMessage({ children }) {
+  return (
+    <div className="flex shrink-0 items-start gap-2">
+      <span aria-hidden="true"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+        <IconAssistant className="h-4 w-4" />
+      </span>
+      <div className="flex min-w-0 max-w-[85%] flex-col items-start gap-1">
+        <p className="text-xs font-semibold text-default-500">Zuri</p>
+        <div className="flex max-w-full flex-col gap-2 rounded-2xl rounded-tl-md bg-content1 px-4 py-2.5 text-sm leading-relaxed">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function ChatLog({ chat, canWrite, className }) {
@@ -152,29 +182,33 @@ export function ChatLog({ chat, canWrite, className }) {
     { from: "assistant", text: turn.answer, id: turn.id, forms: proposals.get(turn.id) },
   ]);
   if (draft) messages.push({ from: "you", text: draft.question, file: draft.file });
-  if (answering) messages.push({ from: "assistant", text: answering });
+  // The reply being written holds its place from the moment the question is sent.
+  if (draft) messages.push({ from: "assistant", text: answering, writing: true });
 
   return (
     <div ref={log} role="log" aria-busy={sending} className={cn("mm-scroll flex min-h-0 flex-col gap-3 overflow-y-auto py-2", className)}>
       {messages.map((message, i) => (
         <Fragment key={message.id ? `${message.id}-${message.from}` : i}>
-          <div className={`max-w-[85%] shrink-0 rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-            message.from === "you"
-              ? "self-end rounded-br-md bg-primary text-primary-foreground"
-              : "self-start rounded-bl-md bg-content1"
-          }`}>
-            {message.file && <p className="text-xs opacity-80">Attached: {message.file}</p>}
-            {message.from === "you" ? <p className="whitespace-pre-line">{message.text}</p> : <Reply text={message.text} />}
-          </div>
+          {message.from === "you" ? (
+            <div className="max-w-[85%] shrink-0 self-end rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm leading-relaxed text-primary-foreground">
+              {message.file && <p className="text-xs opacity-80">Attached: {message.file}</p>}
+              <p className="whitespace-pre-line">{message.text}</p>
+            </div>
+          ) : (
+            <ZuriMessage>
+              <Reply text={message.text} />
+              {message.writing && <TypingDots />}
+              {message.writing && !message.text && (
+                <p className="text-default-500">
+                  {ai.data?.builtin ? "Thinking... on this computer this can take a minute or more." : "Thinking..."}
+                </p>
+              )}
+            </ZuriMessage>
+          )}
           {canWrite && message.forms?.map((form, n) => <ProposedChange key={`${message.id}-${n}`} form={form} />)}
         </Fragment>
       ))}
       {!history.data && !history.error && <p className="text-sm text-default-500">Loading earlier questions...</p>}
-      {sending && !answering && (
-        <p className="text-sm text-default-500">
-          {ai.data?.builtin ? "Thinking... on this computer this can take a minute or more." : "Thinking..."}
-        </p>
-      )}
     </div>
   );
 }

@@ -1,5 +1,10 @@
 # Updates
 
+## 2027-01-02 - Formatted Zuri chat (Windows)
+
+- Changed: Zuri's replies show tables, lists and bold text (features/Markdown.jsx), beside a Zuri avatar, with animated dots while a reply is written. The model is asked to format its answers (ledger/ai.py).
+- Other OS: no migrations, no new packages. Run `npm test` and `npm run build` in frontend. Rebuild the desktop app.
+
 ## 2027-01-02 - The assistant is called Zuri (Windows)
 
 - Changed: the assistant is shown as Zuri, and the built-in model as "Zuri - Local AI" (ledger/local_ai.py). A model already downloaded is renamed to zuri-local-ai.gguf on first start.

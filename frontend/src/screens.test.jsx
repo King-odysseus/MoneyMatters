@@ -376,6 +376,17 @@ describe("A change the assistant suggests", () => {
 });
 
 describe("Assistant", () => {
+  it("formats a reply with lists, bold text and a table", async () => {
+    const answer = "Your **bills**:\n- Rent\n- Water\n\n| Bill | Amount |\n|---|---:|\n| Rent | 900 |\n| Water |";
+    server.reads["/api/features/assistant/"] = [{ id: 1, payload: { question: "Bills?", answer } }];
+    show(<Assistant />);
+    expect((await screen.findByText("bills")).tagName).toBe("STRONG");
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Rent", "Water"]);
+    // The last row is short, as it is while a table is still being written.
+    expect(screen.getAllByRole("row")).toHaveLength(3);
+    expect(screen.queryByText(/\|/)).toBeNull();
+  });
+
   beforeEach(() => {
     server.reads["/api/assistant/settings/"] = { enabled: false };
     server.reads["/api/features/assistant/"] = [];
