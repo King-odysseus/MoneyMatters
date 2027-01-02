@@ -227,7 +227,7 @@ export function Composer({ chat, canWrite, onModel, inputRef }) {
       <ErrorNote message={(refused?.text === question && refused.message) || sendError || history.error || ai.error}
         className="mb-0" />
       <div className="rounded-3xl border border-divider bg-content1 p-3 shadow-medium">
-        <Textarea ref={inputRef} aria-label="Question" placeholder="Ask MoneyMatters" minRows={1} maxRows={5}
+        <Textarea ref={inputRef} aria-label="Question" placeholder="Ask Zuri" minRows={1} maxRows={5}
           value={question} onValueChange={setQuestion} onKeyDown={onKeyDown} isDisabled={!canWrite}
           isReadOnly={improving}
           classNames={{ inputWrapper: "!bg-transparent !shadow-none", input: "text-base" }} />
@@ -289,7 +289,7 @@ export function Composer({ chat, canWrite, onModel, inputRef }) {
               ? `The file goes to ${ai.data.at_home ? "your own model" : ai.data.host} with each question until you remove it. It is not saved.`
               : "Reading a file needs a connected AI model."
           : ai.data?.enabled
-            ? `The assistant can make mistakes. Check important answers. Nothing changes until you press Save.${
+            ? `Zuri can make mistakes. Check important answers. Nothing changes until you press Save.${
               ai.data.at_home ? "" : ` Your figures are sent to ${ai.data.host}.`}`
             : "It only reads your figures. Connect an AI model to have it fill in changes."}
       </p>

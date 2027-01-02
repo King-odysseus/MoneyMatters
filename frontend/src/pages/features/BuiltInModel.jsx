@@ -43,7 +43,7 @@ export function BuiltInModel({ inUse, onChange }) {
   }
 
   async function remove() {
-    if (!(await confirmDialog("Remove the downloaded AI model from this computer?"))) return;
+    if (!(await confirmDialog("Remove the downloaded Zuri - Local AI from this computer?"))) return;
     run(() => del("/api/assistant/builtin/"), onChange);
   }
 
@@ -53,9 +53,9 @@ export function BuiltInModel({ inUse, onChange }) {
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-divider p-4">
       <div>
-        <p className="font-semibold">Built-in model ({model.name})</p>
+        <p className="font-semibold">{model.name}</p>
         <p className="text-sm text-default-500">
-          Runs on this computer: after one download of {size} it needs no internet and your figures stay here.
+          Runs on this computer: after one download of {size} it needs no internet, and your data never leaves this app.
           It needs about 6 GB of free memory, and an answer can take a minute or more.
         </p>
       </div>

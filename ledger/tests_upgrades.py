@@ -486,6 +486,14 @@ class BuiltInModelTests(Base):
         self.assertFalse(removed["downloaded"])
         self.assertFalse(self.client.get("/api/assistant/settings/").json()["enabled"])
 
+    def test_a_model_saved_under_its_old_name_is_not_downloaded_again(self):
+        models = self.folder / "models"
+        models.mkdir()
+        (models / local_ai.UPSTREAM_FILE).write_bytes(self.CONTENT)
+
+        self.assertTrue(local_ai.downloaded())
+        self.assertEqual([p.name for p in models.iterdir()], [local_ai.MODEL_FILE])
+
     def test_a_damaged_download_is_thrown_away(self):
         with mock.patch.object(local_ai, "_receive",
                                lambda: local_ai._part_path().write_bytes(b"x" * len(self.CONTENT))):

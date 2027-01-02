@@ -155,7 +155,7 @@ export const STAGES = [
       how: ["Download a backup now.", "Choose a second folder so copies are also kept elsewhere."],
     },
     {
-      key: "assistant", title: "Assistant", link: "/assistant",
+      key: "assistant", title: "Zuri", link: "/assistant",
       about: "Ask about your money, or have it fill in changes for you to check.",
       how: ["Try asking what you spent on a category this month.", "An admin can connect an AI model on that page, such as Ollama on this computer.", "With a model connected, say what to add or change, check the form and press Save."],
     },

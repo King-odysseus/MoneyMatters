@@ -17,15 +17,15 @@ function ChatWindow({ isOpen, onClose }) {
 
   return (
     // Not a modal: the page behind stays usable while you chat.
-    <Card role="dialog" aria-label="Assistant" shadow="lg" radius="lg"
+    <Card role="dialog" aria-label="Zuri" shadow="lg" radius="lg"
       hidden={!isOpen} onKeyDown={(e) => e.key === "Escape" && onClose()}
       className="fixed inset-x-2 bottom-24 z-40 h-[min(36rem,calc(100dvh-8rem))] gap-2 p-3 print:hidden md:inset-x-auto md:bottom-6 md:right-6 md:w-[26rem]">
       <div className="flex shrink-0 items-center gap-1">
-        <h2 className="mr-auto px-1 text-base font-bold">Assistant</h2>
+        <h2 className="mr-auto px-1 text-base font-bold">Zuri</h2>
         <Button size="sm" variant="light" radius="full" onPress={() => { onClose(); navigate("/assistant"); }}>
           Open full page
         </Button>
-        <Button isIconOnly size="sm" variant="light" radius="full" aria-label="Close assistant" onPress={onClose}>
+        <Button isIconOnly size="sm" variant="light" radius="full" aria-label="Close Zuri" onPress={onClose}>
           <span aria-hidden="true">x</span>
         </Button>
       </div>
@@ -50,7 +50,7 @@ export default function FloatingAssistant() {
   return (
     <>
       {!open && (
-        <Button isIconOnly color="primary" radius="full" size="lg" aria-label="Open assistant"
+        <Button isIconOnly color="primary" radius="full" size="lg" aria-label="Open Zuri"
           onPress={() => { setUsed(true); setOpen(true); }}
           className="fixed bottom-24 right-4 z-30 h-14 w-14 shadow-large print:hidden md:bottom-6 md:right-6">
           <IconAssistant className="h-6 w-6" />

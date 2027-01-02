@@ -575,6 +575,9 @@ export default function Shell({ children }) {
     return () => window.removeEventListener(CHANGED, refresh);
   }, []);
 
+  // The chat page scrolls edge to edge and centres its own column.
+  const fullWidth = pathname === "/assistant";
+
   const toggleDark = () => setDark((d) => !d);
   const toggleSidebar = () => setCollapsed((c) => !c);
 
@@ -608,9 +611,9 @@ export default function Shell({ children }) {
           longer needs the reserved right gutter, so the page keeps a balanced
           16px on each side; from md up the wider pl/pr clear the sidebar and
           the fixed toggle, and the max-w-7xl wrapper stays centered. */}
-      <main className="min-w-0 flex-1 px-4 pb-24 pt-6 md:pl-8 md:pr-20 print:p-0">
-        <div className="mx-auto w-full max-w-7xl">
-          <div className="print:hidden">
+      <main className={`min-w-0 flex-1 pb-24 pt-6 print:p-0 ${fullWidth ? "px-0" : "px-4 md:pl-8 md:pr-20"}`}>
+        <div className={fullWidth ? "w-full" : "mx-auto w-full max-w-7xl"}>
+          <div className={`print:hidden ${fullWidth ? "px-4 md:px-8" : ""}`}>
             <BackLinks />
             <SectionTabs hidden={hidden} />
           </div>

@@ -1,5 +1,11 @@
 # Updates
 
+## 2027-01-02 - The assistant is called Zuri (Windows)
+
+- Changed: the assistant is shown as Zuri, and the built-in model as "Zuri - Local AI" (ledger/local_ai.py). A model already downloaded is renamed to zuri-local-ai.gguf on first start.
+- Changed: the chat on the Zuri page scrolls at the window's edge.
+- Other OS: no migrations, no new packages. Run `npm test` and `npm run build` in frontend. Rebuild the desktop app.
+
 ## 2027-01-02 - One stylesheet (Windows)
 
 - Changed: all app styles are in frontend/src/app.css; tailwind.css and tokens.css are gone and unused rules left from the old layout were removed. No intended visual change.

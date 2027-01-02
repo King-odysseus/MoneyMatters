@@ -31,7 +31,7 @@ export const NAV = [
     section("Property and fees", IconProjects, [page("/projects", "Property and projects"), page("/fees", "Fees"), page("/renewals", "Renewals")]),
   ]],
   ["Help and settings", [
-    section("Assistant", IconAssistant, [page("/assistant", "Assistant")]),
+    section("Zuri", IconAssistant, [page("/assistant", "Zuri")]),
     section("Setup guide", IconYearEnd, [page("/setup", "Setup guide")]),
     section("Settings", IconSettings, [page("/settings", "Settings"), page("/data", "Import and export"), page("/history", "Change history")]),
   ]],

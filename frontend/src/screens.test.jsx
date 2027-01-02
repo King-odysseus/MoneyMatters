@@ -452,10 +452,10 @@ describe("Assistant", () => {
 
   it("opens and closes as a floating chat", async () => {
     show(<FloatingAssistant />);
-    await press("Open assistant");
-    await screen.findByRole("dialog", { name: "Assistant" });
-    await press("Close assistant");
-    expect(screen.queryByRole("dialog", { name: "Assistant" })).toBeNull();
-    await screen.findByRole("button", { name: "Open assistant" });
+    await press("Open Zuri");
+    await screen.findByRole("dialog", { name: "Zuri" });
+    await press("Close Zuri");
+    expect(screen.queryByRole("dialog", { name: "Zuri" })).toBeNull();
+    await screen.findByRole("button", { name: "Open Zuri" });
   });
 });

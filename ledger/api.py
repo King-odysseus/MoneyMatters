@@ -1083,7 +1083,7 @@ class AssistantAskView(APIView):
         if upload:
             if not config:
                 return Response({"detail": "Reading a file needs an AI model. An admin can "
-                                           "connect one on the Assistant page."},
+                                           "connect one on the Zuri page."},
                                 status=status.HTTP_400_BAD_REQUEST)
             try:
                 attached = read_attachment(

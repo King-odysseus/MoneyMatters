@@ -9,6 +9,10 @@ import { ChatLog, Composer, useAssistantChat } from "./assistantChat";
 import { BuiltInModel } from "./BuiltInModel";
 import { confirmDialog } from "../../components/confirm";
 
+// The page runs the full width so the chat scrolls at the window's edge; these
+// keep what is inside it in a centred column.
+const COLUMN = "mx-auto w-full max-w-[50rem] shrink-0 px-4 md:max-w-[52rem] md:px-8";
+
 // Addresses of common services, to save typing them.
 const PRESETS = [
   ["Ollama (this computer)", "http://127.0.0.1:11434/v1"],
@@ -131,28 +135,33 @@ export function Assistant() {
   const modelOpen = showModel && isAdmin && Boolean(ai.data);
 
   return (
-    <div className={cn("mx-auto flex w-full max-w-3xl flex-col gap-3", !modelOpen && "-mb-4 h-[calc(100dvh-9.5rem)] min-h-[30rem] md:-mb-20 md:h-[calc(100dvh-6rem)]")}>
+    <div className={cn("flex w-full flex-col gap-3", !modelOpen && "-mb-4 h-[calc(100dvh-9.5rem)] min-h-[30rem] md:-mb-20 md:h-[calc(100dvh-6rem)]")}>
       {history.data?.length > 0 && canWrite && (
-        <Button size="sm" variant="light" color="danger" radius="full" className="mr-14 shrink-0 self-end xl:mr-0"
-          onPress={chat.clear}>Clear chat</Button>
+        <div className={cn(COLUMN, "flex justify-end")}>
+          <Button size="sm" variant="light" color="danger" radius="full" className="mr-14 xl:mr-0"
+            onPress={chat.clear}>Clear chat</Button>
+        </div>
       )}
       {modelOpen ? (
-        <AiModel current={ai.data} onChange={ai.setData} />
+        <div className={COLUMN}><AiModel current={ai.data} onChange={ai.setData} /></div>
       ) : started ? (
-        <ChatLog chat={chat} canWrite={canWrite} className="flex-1" />
+        <ChatLog chat={chat} canWrite={canWrite}
+          className="flex-1 px-[max(1rem,calc(50%-24rem))] md:px-[max(2rem,calc(50%-24rem))]" />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center">
           <h1 className="text-3xl font-bold tracking-tight">{greeting()}, {name}</h1>
           <p className="mt-2 text-default-500">What are we working on?</p>
           {isAdmin && ai.data?.builtin_available && !ai.data.enabled && (
             <Button variant="flat" color="primary" radius="full" className="mt-4" onPress={() => setShowModel(true)}>
-              Get the built-in AI model
+              Get Zuri - Local AI
             </Button>
           )}
         </div>
       )}
-      <Composer chat={chat} canWrite={canWrite}
-        onModel={isAdmin && ai.data ? () => setShowModel((open) => !open) : undefined} />
+      <div className={COLUMN}>
+        <Composer chat={chat} canWrite={canWrite}
+          onModel={isAdmin && ai.data ? () => setShowModel((open) => !open) : undefined} />
+      </div>
     </div>
   );
 }

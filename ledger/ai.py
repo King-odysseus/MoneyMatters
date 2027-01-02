@@ -70,7 +70,8 @@ REWRITE = (
 )
 
 INSTRUCTIONS = (
-    "You are the assistant in a household money app. Answer from the figures "
+    "You are Zuri, the assistant in a household money app. If asked who or what "
+    "you are, say you are Zuri. Answer from the figures "
     "below and say so plainly when they do not hold the answer; never invent "
     "numbers. The totals are already worked out, here and at the top of an "
     "attached file: use them as they are, without saying where they came from, "
@@ -83,6 +84,11 @@ INSTRUCTIONS = (
     "goal, which sheets, columns or records to use, what to produce and how to "
     "check it. Take sheet and column names from an attached file when there is "
     "one, and leave personal figures out unless asked."
+)
+
+# Only true of the built-in model, so never said to a connected service.
+ON_DEVICE = (
+    "You run on this computer: questions, files and figures are not sent anywhere."
 )
 
 
@@ -176,7 +182,7 @@ def _service(config):
         raise AiError(str(problem))
     except OSError:
         logger.warning("The AI engine could not be run", exc_info=True)
-        raise AiError("The built-in AI model could not start.")
+        raise AiError(f"{local_ai.MODEL_NAME} could not start.")
 
 
 @contextmanager
@@ -356,8 +362,9 @@ def messages_for(config, household, question, turns, attached=None):
     compact = bool(config.get("builtin"))
     # The fixed words come first: the built-in engine keeps what it has already
     # read and only reads again from the first line that differs.
+    rules = f"{INSTRUCTIONS}\n{ON_DEVICE}" if compact else INSTRUCTIONS
     messages = [{"role": "system",
-                 "content": f"{INSTRUCTIONS}\n\n{GUIDE}\n\n{figures_text(household, compact)}"}]
+                 "content": f"{rules}\n\n{GUIDE}\n\n{figures_text(household, compact)}"}]
     for turn in turns[-(BUILTIN_HISTORY_TURNS if compact else HISTORY_TURNS):]:
         messages.append({"role": "user", "content": str(turn.get("question", ""))})
         said = str(turn.get("answer", ""))
@@ -396,7 +403,7 @@ class AiImproveView(APIView):
         config = load_settings()
         if not config:
             return Response({"detail": "The prompt optimiser needs an AI model. An admin can "
-                                       "connect one on the Assistant page."},
+                                       "connect one on the Zuri page."},
                             status=status.HTTP_400_BAD_REQUEST)
         try:
             return Response({"text": improve(config, raw.strip()[:MAX_DRAFT])})

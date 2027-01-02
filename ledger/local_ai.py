@@ -24,11 +24,13 @@ from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
-MODEL_NAME = "Qwen3.5 4B"
-MODEL_FILE = "Qwen3.5-4B-Q4_K_M.gguf"
+# What people see. The weights are Qwen3.5 4B, fetched from the address below.
+MODEL_NAME = "Zuri - Local AI"
+MODEL_FILE = "zuri-local-ai.gguf"
+UPSTREAM_FILE = "Qwen3.5-4B-Q4_K_M.gguf"
 # Pinned to one revision and checked against its hash, so what runs is what was tried.
 MODEL_URL = ("https://huggingface.co/lmstudio-community/Qwen3.5-4B-GGUF/resolve/"
-             f"f9f88ac3e234be915e23811a6d28ea287bdb927e/{MODEL_FILE}")
+             f"f9f88ac3e234be915e23811a6d28ea287bdb927e/{UPSTREAM_FILE}")
 MODEL_SIZE = 2707513696
 MODEL_SHA256 = "25082a7dd3776cc3c741c6347d3bd04523f05796607b3fbc32fa3a25dfa1418c"
 
@@ -60,7 +62,17 @@ def engine_path():
 
 
 def model_path():
-    return Path(settings.DATA_DIR) / "models" / MODEL_FILE
+    folder = Path(settings.DATA_DIR) / "models"
+    # Earlier builds saved the file under its upstream name; carry it over, finished
+    # or part way, so nobody downloads it twice.
+    for suffix in ("", ".part"):
+        old, new = folder / (UPSTREAM_FILE + suffix), folder / (MODEL_FILE + suffix)
+        if old.is_file() and not new.exists():
+            try:
+                old.replace(new)
+            except OSError:
+                logger.warning("The model file could not be renamed", exc_info=True)
+    return folder / MODEL_FILE
 
 
 def _part_path():
@@ -280,7 +292,7 @@ def ensure_running():
         if _engine and _engine[0].poll() is None:
             return f"{_engine[1]}/v1", _engine[2]
         if engine_path() is None or not downloaded():
-            raise LocalAiError("The built-in AI model is not installed.")
+            raise LocalAiError(f"{MODEL_NAME} is not installed.")
         # A faulty graphics driver stops the engine, so the second try leaves it out.
         for extra in ([], ["--device", "none"]):
             started = _launch(extra)
@@ -290,7 +302,7 @@ def ensure_running():
             if _engine is None:  # stopped on purpose while loading
                 break
         _engine = None
-        raise LocalAiError("The built-in AI model could not start. Closing other programs "
+        raise LocalAiError(f"{MODEL_NAME} could not start. Closing other programs "
                            "to free memory may help.")
 
 
