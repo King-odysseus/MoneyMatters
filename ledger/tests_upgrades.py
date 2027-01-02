@@ -21,6 +21,7 @@ from accounts.models import Household
 
 from . import ai, local_ai
 from .assistant_actions import read_reply
+from .grounding import check_guesses
 from .attachments import read_attachment
 from .autopay import apply_auto_payments
 from .models import FeatureRecord, Pot, RecurringExpense, Transaction
@@ -650,6 +651,43 @@ class AssistantActionTests(Base):
         text, forms, _, _ = self.read({"type": "add_pot", "name": "Boat"}, text="I have added it.")
         self.assertEqual((text, len(forms)), ("Here is what I have prepared.", 1))
         self.assertEqual(read_reply(self.household, "A table.\n```actions\n[]\n```")[0], "A table.")
+
+    def test_what_the_person_never_said_is_not_filled_in(self):
+        said = "add a water bill of 30 a month on the 5th and a holiday pot with a goal of two thousand"
+        _, forms, _, _ = self.read(
+            {"type": "add_bill", "name": "Water", "amount": 30, "category": "Bills", "due_day": 5},
+            {"type": "add_pot", "name": "Holiday", "goal_amount": 2000, "goal_date": "2028-01-01"},
+            {"type": "add_income", "name": "Pay", "amount": 999})
+        check_guesses(forms, said)
+        values = [{f["key"]: f["value"] for f in form["fields"]} for form in forms]
+        self.assertEqual((values[0]["amount"], values[0]["due_day"]), ("30.00", "5"))
+        self.assertEqual((values[1]["goal_amount"], values[1]["goal_date"]), ("2000.00", ""))
+        # A figure the form cannot do without stays, for the person to check.
+        self.assertEqual((values[2]["amount"], [f["ask"] for f in forms]),
+                         ("999.00", [False, False, True]))
+
+    def test_figures_in_a_csv_row_are_read_apart(self):
+        _, forms, _, _ = self.read(
+            {"type": "add_bill", "name": "Internet", "amount": 45, "due_day": 12,
+             "frequency": "weekly"})
+        check_guesses(forms, "Bill,Amount,Due day\nInternet,45,12")
+        values = {f["key"]: f["value"] for f in forms[0]["fields"]}
+        self.assertEqual((values["amount"], values["due_day"], values["frequency"], forms[0]["ask"]),
+                         ("45.00", "12", "monthly", False))
+
+    def test_every_block_of_actions_is_read(self):
+        block = '```actions\n[{"type": "add_pot", "name": "%s", "goal_amount": 5}]\n```'
+        text, forms, proposed, _ = read_reply(
+            self.household, f"Two pots.\n{block % 'A'}\n{block % 'B'}")
+        self.assertEqual((text, len(forms), len(json.loads(proposed))), ("Two pots.", 2, 2))
+
+    def test_dates_the_person_did_give_are_kept(self):
+        for said, day in (("spent 5 yesterday", "2026-06-14"), ("goal by December", "2026-12-31"),
+                          ("due 3 March 2028", "2028-03-03")):
+            _, forms, _, _ = self.read(
+                {"type": "add_pot", "name": "Boat", "goal_date": day})
+            check_guesses(forms, said)
+            self.assertEqual(forms[0]["fields"][2]["value"], day, said)
 
     def test_plain_answers_and_broken_blocks(self):
         self.assertEqual(read_reply(self.household, "Fine."), ("Fine.", [], "", ""))

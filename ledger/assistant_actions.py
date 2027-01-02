@@ -100,6 +100,9 @@ or "done": write "Ready:" and what you prepared.
 Only do what the person asked for, now: earlier blocks have already been dealt
 with, so never repeat them. Leave out any value the person did not give, such as
 a goal date; do not guess it.
+Each dated line of a statement is one payment that happened: use add_entry, with
+kind INCOME for money in, even a salary. add_bill and add_income are only for
+what repeats. A question, such as a total of a file, gets an answer and no block.
 Use no block when no list or change is wanted. Say what you have prepared,
 never that it has been saved.""" % ", ".join(PAGES)
 
@@ -728,49 +731,57 @@ def proposed_before(turns):
 def read_reply(household, reply, seen=()):
     """Split a model's reply into (what to show, the forms, the raw actions,
     the lists it asked for). `seen` are actions already proposed."""
+    # A model may write one block holding everything, or one block for each.
+    found, blocks, garbled = [], [], []
     for match in BLOCK.finditer(reply):
         try:
             actions = json.loads(match[2])
         except ValueError:
-            if match[1] != "actions":
-                continue
-            text = (reply[:match.start()] + reply[match.end():]).strip()
-            return (f"{text}\n\nThe suggested change could not be read. Ask again."
-                    .strip()), [], "", ""
+            if match[1] == "actions":
+                garbled.append(match)
+            continue
         if isinstance(actions, dict):
             actions = [actions]
-        if actions == [] and match[1] == "actions":
-            return (reply[:match.start()] + reply[match.end():]).strip(), [], "", ""
-        if not isinstance(actions, list) or not any(map(_known, actions)):
+        empty = actions == [] and match[1] == "actions"
+        if isinstance(actions, list) and (empty or any(map(_known, actions))):
+            found += actions
+            blocks.append(match)
+    if not blocks and not garbled:
+        return reply, [], "", ""
+    text = reply
+    for match in sorted(blocks + garbled, key=lambda m: m.start(), reverse=True):
+        text = text[:match.start()] + text[match.end():]
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    forms, lists, problems = [], [], []
+    if garbled:
+        problems.append("The suggested change could not be read. Ask again.")
+    for action in found[:MAX_ACTIONS]:
+        if not _known(action):
+            problems.append("One suggestion was of a kind the app cannot do.")
             continue
-        text = (reply[:match.start()] + reply[match.end():]).strip()
-        forms, lists, problems = [], [], []
-        for action in actions[:MAX_ACTIONS]:
-            if not _known(action):
-                problems.append("One suggestion was of a kind the app cannot do.")
+        try:
+            if action["type"] == "show":
+                lists.append(_show(household, action))
                 continue
-            try:
-                if action["type"] == "show":
-                    lists.append(_show(household, action))
-                    continue
-                built = BUILDERS[action["type"]](household, action)
-            except Skip as reason:
-                problems.append(str(reason))
-                continue
-            if action in seen:
-                for form in built:
-                    form.update(ask=True, note="Suggested before. Check it is not a repeat.")
-            forms += built
-        if len(actions) > MAX_ACTIONS:
-            problems.append(f"Only the first {MAX_ACTIONS} were prepared.")
-        short = len(text) < 200 and "\n" not in text
-        if forms and (not text or short and CLAIM.search(text)):
-            text = "Here is what I have prepared."
-        # The model never sees single entries, so what it says about them is a guess.
-        elif lists and not forms and short:
-            text = "Here is what I found."
-        # A change is kept for follow-ups such as "make that 50"; reading is not.
-        proposed = match[2].strip() if forms else ""
-        return ("\n\n".join(p for p in [text, *problems] if p), forms, proposed,
-                "\n\n".join(lists))
-    return reply, [], "", ""
+            built = BUILDERS[action["type"]](household, action)
+        except Skip as reason:
+            problems.append(str(reason))
+            continue
+        if action in seen:
+            for form in built:
+                form.update(ask=True, note="Suggested before. Check it is not a repeat.")
+        forms += built
+    if len(found) > MAX_ACTIONS:
+        problems.append(f"Only the first {MAX_ACTIONS} were prepared.")
+    short = len(text) < 200 and "\n" not in text
+    if forms and (not text or short and CLAIM.search(text)):
+        text = "Here is what I have prepared."
+    # The model never sees single entries, so what it says about them is a guess.
+    elif lists and not forms and short:
+        text = "Here is what I found."
+    # A change is kept for follow-ups such as "make that 50"; reading is not.
+    proposed = ""
+    if forms:
+        proposed = blocks[0][2].strip() if len(blocks) == 1 else json.dumps(found)
+    return ("\n\n".join(p for p in [text, *problems] if p), forms, proposed,
+            "\n\n".join(lists))

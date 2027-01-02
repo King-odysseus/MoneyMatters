@@ -1,5 +1,12 @@
 # Updates
 
+## 2027-01-02 - Zuri does not save guesses, and automatic saves can be undone (Windows)
+
+- Changed: a figure or date Zuri fills in that you did not give is left out, or asks first where the form needs it (ledger/grounding.py).
+- Added: Undo on cards saved automatically (features/ProposedChange.jsx).
+- Fixed: attached files. Every block of suggestions is read, statement lines become one-off entries, and a question about a file offers nothing to save.
+- Other OS: no migrations, no new packages. Run `python manage.py test ledger`, then `npm test` and `npm run build` in frontend. Rebuild the desktop app.
+
 ## 2027-01-02 - Zuri can do more, with Ask first or Auto (Windows)
 
 - Added: Zuri lists records, deletes bills, income, budgets, pots and accounts, moves money, adds renewals, investments, projects and fees, sets up the mortgage and logs payments (ledger/assistant_actions.py). It also answers general questions.

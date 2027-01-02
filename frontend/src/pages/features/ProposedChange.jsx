@@ -39,13 +39,31 @@ function savesItself(form) {
   return edits.length === 0 || edits.some((f) => f.value !== f.was);
 }
 
+// How to take back what was just saved: remove the new record, press the same
+// switch again, or put the earlier values back.
+function undoFor(form, values, made) {
+  if (form.path.endsWith("/paid/") || form.path.endsWith("/received/")) {
+    return { method: "POST", path: form.path, body: { year: form.base.year, month: form.base.month } };
+  }
+  if (form.method === "POST") {
+    return made?.id ? { method: "DELETE", path: `${form.path}${made.id}/` } : null;
+  }
+  if (form.base.wrap) return { method: "PATCH", path: form.path, body: { [form.base.wrap]: form.base.keep } };
+  const changed = form.fields.filter((f) => f.was !== undefined && String(values[f.key]) !== f.was);
+  const back = changeBody({ base: {}, fields: changed.map((f) => ({ ...f, was: String(values[f.key]) })) },
+    Object.fromEntries(changed.map((f) => [f.key, f.was])));
+  return { method: "PATCH", path: form.path, body: back };
+}
+
 // Saves what auto mode may, one at a time, and notes the result on each form so
 // its card shows it. A failure leaves the card there to correct and save.
 export async function saveAutomatically(forms) {
   let saved = false;
   for (const form of forms.filter(savesItself)) {
     try {
-      await send(form, typedValues(form));
+      const values = typedValues(form);
+      const made = await send(form, values);
+      form.undo = undoFor(form, values, made);
       form.outcome = "Saved automatically.";
       saved = true;
     } catch (e) {
@@ -81,6 +99,22 @@ export function ProposedChange({ form }) {
     }
   }
 
+  async function undo() {
+    setBusy(true);
+    setError("");
+    try {
+      const { method, path, body } = form.undo;
+      await (method === "DELETE" ? del(path) : SEND[method](path, body));
+      form.undo = null;
+      settle("Undone.");
+      window.dispatchEvent(new Event(CHANGED));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const where = <AppLink to={form.page} className="font-semibold">{form.page_name}</AppLink>;
 
   return (
@@ -91,7 +125,16 @@ export function ProposedChange({ form }) {
           <p className="text-xs text-default-500">Belongs in {where}</p>
         </div>
         {form.note && <p className="text-xs text-warning">{form.note}</p>}
-        {outcome ? <Notice color={outcome === "Skipped." ? "default" : "success"}>{outcome}</Notice> : form.method && (
+        {outcome ? (
+          <>
+            <Notice color={["Skipped.", "Undone."].includes(outcome) ? "default" : "success"}>{outcome}</Notice>
+            {form.undo && (
+              <Button size="sm" radius="full" variant="flat" className="self-start" isLoading={busy} onPress={undo}>
+                Undo
+              </Button>
+            )}
+          </>
+        ) : form.method && (
           <>
             {form.fields.length > 0 && (
               <div className="grid gap-2 sm:grid-cols-2">

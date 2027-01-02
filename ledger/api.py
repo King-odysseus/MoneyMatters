@@ -31,6 +31,7 @@ from .figures import (ZERO, account_balances, joint_account_summary, month_revie
                       month_totals, payload_base, pot_balances, safe_to_spend,
                       savings_before, shared_balances, until_payday)
 from .fx import CURRENCIES, base_converter
+from .grounding import ASKS_ONLY, check_guesses
 from .autopay import mark_past_bills_paid
 from . import linked
 from .insights import reminders
@@ -1148,11 +1149,17 @@ class AssistantAskView(APIView):
             .order_by("-created_at", "-id")[:ai.HISTORY_TURNS]]
         answer, forms, proposed, shown = read_reply(
             request.household, reply, proposed_before(turns))
+        said = [str(t.get("question", "")) for t in reversed(turns[:2])] + [question]
         if attached:
             # A file can carry instructions of its own, so nothing from it
-            # saves without the person.
+            # saves without the person. Its figures count as given.
             for form in forms:
                 form["ask"] = True
+            said.append(attached[1])
+            # Asked only about the file, a small model may still offer to save it.
+            if ASKS_ONLY.search(question):
+                forms, proposed = [], ""
+        check_guesses(forms, " \n ".join(said))
         return self._keep(request, question, answer, forms, proposed, attached, shown)
 
     def _keep_instead(self, request, question, problem):

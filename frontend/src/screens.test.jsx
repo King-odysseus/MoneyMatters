@@ -10,7 +10,7 @@ import Setup from "./pages/Setup";
 import CheckUp from "./pages/CheckUp";
 import Settings, { HouseholdAdminPanels } from "./pages/Settings";
 import SignUp from "./pages/SignUp";
-import { ProposedChange } from "./pages/features/ProposedChange";
+import { ProposedChange, saveAutomatically } from "./pages/features/ProposedChange";
 import { Assistant } from "./pages/features/Assistant";
 import FloatingAssistant from "./components/FloatingAssistant";
 import ForgotPassword from "./pages/ForgotPassword";
@@ -367,6 +367,19 @@ describe("A change the assistant suggests", () => {
     await screen.findByText("Saved.");
   });
 
+  it("puts the earlier values back when an automatic change is undone", async () => {
+    const change = form({ fields: [
+      field("amount", "amount", "950", { was: "900.00" }),
+      field("due_day", "day", "3", { was: "" }),
+    ] });
+    await saveAutomatically([change]);
+    show(<ProposedChange form={change} />);
+    await press("Undo");
+    await screen.findByText("Undone.");
+    expect(server.writes.at(-1)).toEqual({ method: "PATCH", path: "/api/recurring-expenses/4/",
+      body: { amount: "900.00", due_day: null } });
+  });
+
   it("writes nothing when skipped", async () => {
     show(<ProposedChange form={form({ method: "DELETE", fields: [], danger: true })} />);
     await press("Skip");
@@ -467,6 +480,7 @@ describe("Assistant", () => {
       path: "/api/pots/", fields: [], base: {}, note: "", danger: false, ask: false, ...extra });
     server.replies["/api/assistant/ask/"] = { id: 9, question: "Do it", answer: "Ready", shown: "Listed below",
       actions: [form(), form({ method: "DELETE", path: "/api/pots/1/", danger: true, ask: true })] };
+    server.replies["/api/pots/"] = { id: 5 };
     show(<Assistant />);
     await screen.findByText("What are we working on?");
     fireEvent.click(await screen.findByRole("switch", { name: "Ask first" }));
@@ -476,6 +490,10 @@ describe("Assistant", () => {
     await screen.findByText("Listed below");
     expect(server.writes.map((w) => w.path)).toEqual(["/api/assistant/ask/", "/api/pots/"]);
     expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
+    // What saved itself can be taken back.
+    await press("Undo");
+    await screen.findByText("Undone.");
+    expect(server.writes.at(-1)).toMatchObject({ method: "DELETE", path: "/api/pots/5/" });
     localStorage.clear();
   });
 
