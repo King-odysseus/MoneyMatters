@@ -7,9 +7,12 @@ Run with the project's virtual environment on Windows:
 It builds the screens, stages a self-contained copy of the server and a small
 Python next to the installer (both under desktop/build/, which is only ever
 deleted as that one folder), and then lets electron-builder wrap them into
-the setup .exe. The staged server holds code only: no database, no backups,
+the setup .exe. The llama.cpp engine for the built-in AI model is packed too;
+"build.py engine" fetches just that, for running from the project folder.
+The staged server holds code only: no database, no backups,
 no .env, no secret key and no backup_folder.txt.
 """
+import hashlib
 import platform
 import shutil
 import subprocess
@@ -31,6 +34,16 @@ REQ = ROOT / "requirements.txt"
 # dev server config, tests, node_modules, the virtual environment) stays out.
 ALLOWED = ["config", "accounts", "ledger", "static", "manage.py", "start.py"]
 ALLOWED_DIST = "frontend/dist"
+
+# The llama.cpp engine for the built-in AI model (ledger/local_ai.py). The
+# Vulkan build uses the graphics chip where there is one and the processor where
+# there is not. Pinned and checked; the model itself is downloaded by the user.
+ENGINE = BUILD / "llama"
+LLAMA_TAG = "b13865"
+LLAMA_ZIP = f"llama-{LLAMA_TAG}-bin-win-vulkan-x64.zip"
+LLAMA_URL = f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_TAG}/{LLAMA_ZIP}"
+LLAMA_SHA256 = "de6308c8e95f087e4cd9189b1e26eb731738677f6e312f9fbd008eed10121305"
+LLAMA_LICENSE = f"https://raw.githubusercontent.com/ggml-org/llama.cpp/{LLAMA_TAG}/LICENSE"
 
 
 def run(cmd, cwd):
@@ -63,6 +76,26 @@ def fetch_embedded_python():
     with zipfile.ZipFile(archive) as bundle:
         bundle.extractall(PYDIR)
     archive.unlink()
+
+
+def fetch_engine():
+    BUILD.mkdir(parents=True, exist_ok=True)
+    archive = BUILD / LLAMA_ZIP
+    print(f"Downloading {LLAMA_URL}")
+    urllib.request.urlretrieve(LLAMA_URL, archive)
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != LLAMA_SHA256:
+        archive.unlink()
+        raise SystemExit(f"{LLAMA_ZIP} does not match its expected hash.")
+    if ENGINE.exists():
+        shutil.rmtree(ENGINE)
+    ENGINE.mkdir()
+    with zipfile.ZipFile(archive) as bundle:
+        # Only the server and its libraries; the zip holds many other tools.
+        for name in bundle.namelist():
+            if name.endswith(".dll") or name == "llama-server.exe" or name.startswith("LICENSE"):
+                bundle.extract(name, ENGINE)
+    archive.unlink()
+    urllib.request.urlretrieve(LLAMA_LICENSE, ENGINE / "LICENSE-llama.cpp")
 
 
 def install_requirements():
@@ -154,8 +187,12 @@ def main():
         raise SystemExit("This script builds the Windows installer; run it on Windows.")
     if not REQ.is_file():
         raise SystemExit(f"{REQ} is missing.")
+    if sys.argv[1:] == ["engine"]:
+        fetch_engine()  # enough to try the built-in model from the project folder
+        return
     build_frontend()
     fresh_build_dir()
+    fetch_engine()
     fetch_embedded_python()
     install_requirements()
     fix_pth()

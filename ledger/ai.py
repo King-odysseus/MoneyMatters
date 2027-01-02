@@ -1,5 +1,6 @@
-"""Optional answers from an AI model behind an OpenAI-compatible address, such
-as one running on this computer (Ollama, LM Studio) or an online service.
+"""Optional answers from an AI model: the one built into the app (local_ai.py),
+or any service behind an OpenAI-compatible address, on this computer (Ollama,
+LM Studio) or online.
 
 Off until an admin fills in the settings. What is sent is the question, the
 recent chat, a summary of the household's figures and the names of its bills,
@@ -22,6 +23,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from . import local_ai
 from .assistant import answer_question
 from .assistant_actions import GUIDE, records_text
 from .common import money
@@ -35,6 +37,10 @@ logger = logging.getLogger(__name__)
 
 # A model loading for the first time on a home computer is slow.
 TIMEOUT_SECONDS = 120
+# The built-in model writes a few words a second on a laptop. Kept under the
+# five minutes after which a browser gives up on a request.
+BUILTIN_TIMEOUT_SECONDS = 270
+BUILTIN_MAX_TOKENS = 1500
 MAX_REPLY_BYTES = 1024 * 1024
 # Room for a block of suggested changes after the words.
 MAX_ANSWER = 8000
@@ -85,6 +91,10 @@ def load_settings():
     except (OSError, ValueError):
         logger.warning("The AI settings file could not be read", exc_info=True)
         return None
+    if isinstance(saved, dict) and saved.get("builtin"):
+        if not local_ai.downloaded():
+            return None
+        return {"builtin": True, "base_url": "", "model": local_ai.MODEL_NAME, "api_key": ""}
     if not isinstance(saved, dict) or not saved.get("base_url") or not saved.get("model"):
         return None
     return saved
@@ -95,6 +105,13 @@ def save_settings(values):
     partial = target.with_name(target.name + ".partial")
     partial.write_text(json.dumps(values), encoding="utf-8")
     partial.replace(target)
+
+
+def start_builtin():
+    """Load the built-in model early, so the first question does not wait for it."""
+    config = load_settings()
+    if config and config.get("builtin") and local_ai.engine_path():
+        local_ai.start_in_background()
 
 
 def _is_home_address(host):
@@ -130,15 +147,28 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def chat(config, messages):
+    asked = {"model": config["model"], "messages": messages}
+    timeout = TIMEOUT_SECONDS
+    if config.get("builtin"):
+        try:
+            address, key = local_ai.ensure_running()
+        except local_ai.LocalAiError as problem:
+            raise AiError(str(problem))
+        except OSError:
+            logger.warning("The AI engine could not be run", exc_info=True)
+            raise AiError("The built-in AI model could not start.")
+        config = {**config, "base_url": address, "api_key": key}
+        asked["max_tokens"] = BUILTIN_MAX_TOKENS
+        timeout = BUILTIN_TIMEOUT_SECONDS
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if config.get("api_key"):
         headers["Authorization"] = f"Bearer {config['api_key']}"
     request = urllib.request.Request(
         config["base_url"] + "/chat/completions", headers=headers, method="POST",
-        data=json.dumps({"model": config["model"], "messages": messages}).encode())
+        data=json.dumps(asked).encode())
     try:
         with urllib.request.build_opener(_NoRedirect).open(
-                request, timeout=TIMEOUT_SECONDS) as response:
+                request, timeout=timeout) as response:
             body = response.read(MAX_REPLY_BYTES)
     except urllib.error.HTTPError as error:
         reason = {401: "it refused the key", 403: "it refused the key",
@@ -241,12 +271,24 @@ class AiImproveView(APIView):
 def _public(config, admin):
     """What the screen may know. The key itself never leaves the server."""
     if config is None:
-        return {"enabled": False}
+        shown = {"enabled": False}
+    elif config.get("builtin"):
+        shown = {"enabled": True, "builtin": True, "model": config["model"],
+                 "host": "this computer", "at_home": True}
+    else:
+        shown = None
+    if admin:
+        # Lets the screen offer the built-in model only where it can run.
+        offer = {"builtin_available": local_ai.engine_path() is not None}
+    else:
+        offer = {}
+    if shown is not None:
+        return {**shown, **offer}
     host = urlsplit(config["base_url"]).hostname or ""
     shown = {"enabled": True, "model": config["model"], "host": host,
              "at_home": _is_home_address(host)}
     if admin:
-        shown.update(base_url=config["base_url"], has_key=bool(config.get("api_key")))
+        shown.update(base_url=config["base_url"], has_key=bool(config.get("api_key")), **offer)
     return shown
 
 
@@ -280,6 +322,7 @@ class AiSettingsView(APIView):
             key = previous.get("api_key", "")
         config = {"base_url": base_url, "model": model, "api_key": key}
         save_settings(config)
+        local_ai.stop()  # another service answers now, so free the memory
         warning = None
         try:
             chat(config, [{"role": "user", "content": "Reply with the word OK."}])
@@ -289,4 +332,54 @@ class AiSettingsView(APIView):
 
     def delete(self, request):
         _settings_file().unlink(missing_ok=True)
-        return Response({"enabled": False})
+        local_ai.stop()
+        return Response(_public(None, True))
+
+
+def use_builtin():
+    save_settings({"builtin": True})
+    local_ai.start_in_background()
+
+
+class BuiltInModelView(APIView):
+    """The built-in model: how its download is going, and for admins, download
+    and use it, pause, or remove it from the computer."""
+
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [IsHouseholdMember()]
+        return [IsHouseholdMember(), IsHouseholdAdmin()]
+
+    def get(self, request):
+        return Response(local_ai.status())
+
+    def post(self, request):
+        """Download if needed, then answer questions with it."""
+        try:
+            local_ai.start_download(use_builtin)
+        except local_ai.LocalAiError as problem:
+            return Response({"detail": str(problem)}, status=status.HTTP_400_BAD_REQUEST)
+        except OSError:
+            logger.warning("The model download could not start", exc_info=True)
+            return Response({"detail": "The download could not start."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        return Response(local_ai.status())
+
+    def put(self, request):
+        """Pause a download."""
+        local_ai.cancel_download()
+        return Response(local_ai.status())
+
+    def delete(self, request):
+        config = load_settings()
+        try:
+            local_ai.remove()
+        except local_ai.LocalAiError as problem:
+            return Response({"detail": str(problem)}, status=status.HTTP_400_BAD_REQUEST)
+        except OSError:
+            logger.warning("The model could not be removed", exc_info=True)
+            return Response({"detail": "The model could not be removed."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if config and config.get("builtin"):
+            _settings_file().unlink(missing_ok=True)
+        return Response(local_ai.status())

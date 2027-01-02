@@ -1,11 +1,14 @@
 """Automatic bills, statement formats, splitting, forecast, summary and reminders."""
+import hashlib
 import io
 import json
 import tempfile
 import threading
+import time
 import zipfile
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import BytesIO
 from unittest import mock
@@ -16,7 +19,7 @@ from pypdf import PdfWriter
 
 from accounts.models import Household
 
-from . import ai
+from . import ai, local_ai
 from .assistant_actions import read_reply
 from .autopay import apply_auto_payments
 from .models import FeatureRecord, RecurringExpense, Transaction
@@ -350,6 +353,76 @@ class AiModelTests(Base):
         shown = self.client.get("/api/assistant/settings/").json()
         self.assertTrue(shown["enabled"])
         self.assertNotIn("base_url", shown)
+
+
+class BuiltInModelTests(Base):
+    """The download and the engine are stood in for: no model, no internet."""
+
+    CONTENT = b"a very small model" * 100
+
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        override = override_settings(DATA_DIR=folder.name)
+        override.enable()
+        self.addCleanup(override.disable)
+        source = self.folder / "source.gguf"
+        source.write_bytes(self.CONTENT)
+        for name, value in (("MODEL_URL", source.as_uri()), ("MODEL_SIZE", len(self.CONTENT)),
+                            ("MODEL_SHA256", hashlib.sha256(self.CONTENT).hexdigest()),
+                            ("SPARE_BYTES", 0), ("engine_path", lambda: source),
+                            ("start_in_background", lambda: None)):
+            patcher = mock.patch.object(local_ai, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        local_ai._download.update(state="idle", error="")
+
+    def download(self):
+        reply = self.client.post("/api/assistant/builtin/")
+        deadline = time.monotonic() + 10
+        while local_ai._download["state"] in ("downloading", "checking"):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.02)
+        return reply
+
+    def test_downloading_the_model_puts_it_in_use(self):
+        # Reading a file address has no HTTP status to look at.
+        with mock.patch.object(local_ai, "_receive",
+                               lambda: local_ai._part_path().write_bytes(self.CONTENT)):
+            self.assertEqual(self.download().status_code, 200)
+        self.assertTrue(local_ai.downloaded())
+        shown = self.client.get("/api/assistant/settings/").json()
+        self.assertEqual((shown["builtin"], shown["model"]), (True, local_ai.MODEL_NAME))
+
+        removed = self.client.delete("/api/assistant/builtin/").json()
+        self.assertFalse(removed["downloaded"])
+        self.assertFalse(self.client.get("/api/assistant/settings/").json()["enabled"])
+
+    def test_a_damaged_download_is_thrown_away(self):
+        with mock.patch.object(local_ai, "_receive",
+                               lambda: local_ai._part_path().write_bytes(b"x" * len(self.CONTENT))):
+            self.download()
+        self.assertIn("damaged", local_ai.status()["error"])
+        self.assertEqual(local_ai.status()["done"], 0)
+        self.assertIsNone(ai.load_settings())
+
+    def test_the_built_in_model_is_asked_on_this_computer(self):
+        local_ai.model_path().parent.mkdir()
+        local_ai.model_path().write_bytes(self.CONTENT)
+        ai.save_settings({"builtin": True})
+        server = HTTPServer(("127.0.0.1", 0), StandInModel)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        StandInModel.seen = []
+        address = (f"http://127.0.0.1:{server.server_port}/v1", "run-key")
+        with mock.patch.object(local_ai, "ensure_running", return_value=address):
+            answer = self.post("/api/assistant/ask/", {"question": "How are we doing?"}).json()
+        self.assertEqual(answer["answer"], "All fine.")
+        _path, key, body = StandInModel.seen[-1]
+        self.assertEqual((key, body["max_tokens"]), ("Bearer run-key", ai.BUILTIN_MAX_TOKENS))
 
 
 class AssistantActionTests(Base):

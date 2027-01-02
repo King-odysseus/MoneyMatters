@@ -117,7 +117,7 @@ function Reply({ text }) {
 }
 
 export function ChatLog({ chat, canWrite, className }) {
-  const { history, sending } = chat;
+  const { ai, history, sending } = chat;
   // A long reply, or forms to check, must not be left below the fold.
   const log = useRef(null);
   useEffect(() => {
@@ -145,7 +145,11 @@ export function ChatLog({ chat, canWrite, className }) {
         </Fragment>
       ))}
       {!history.data && !history.error && <p className="text-sm text-default-500">Loading earlier questions...</p>}
-      {sending && <p className="text-sm text-default-500">Thinking...</p>}
+      {sending && (
+        <p className="text-sm text-default-500">
+          {ai.data?.builtin ? "Thinking... on this computer this can take a minute or more." : "Thinking..."}
+        </p>
+      )}
     </div>
   );
 }

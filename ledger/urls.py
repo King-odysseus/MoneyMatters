@@ -42,6 +42,7 @@ urlpatterns = [
     path("assistant/ask/", api.AssistantAskView.as_view(), name="api-assistant-ask"),
     path("assistant/improve/", ai.AiImproveView.as_view(), name="api-assistant-improve"),
     path("assistant/settings/", ai.AiSettingsView.as_view(), name="api-assistant-settings"),
+    path("assistant/builtin/", ai.BuiltInModelView.as_view(), name="api-assistant-builtin"),
     path("year-end/close/", api.YearEndCloseView.as_view(), name="api-year-end-close"),
     path("year-end/<int:year>/", api.YearEndStatusView.as_view(), name="api-year-end-status"),
     path("year-end/<int:year>/reopen/", api.YearEndReopenView.as_view(),

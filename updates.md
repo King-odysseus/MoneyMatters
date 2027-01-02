@@ -1,5 +1,12 @@
 # Updates
 
+## 2027-01-02 - Built-in AI model (Windows)
+
+- Added: the installed app carries the llama.cpp engine; an admin downloads Qwen3.5 4B (2.7 GB) once from the Assistant page, and it then answers on this computer with no internet (ledger/local_ai.py, features/BuiltInModel.jsx, GET/POST/PUT/DELETE /api/assistant/builtin/). The engine starts and stops with the app.
+- Running from the project folder: `python desktop/build.py engine` fetches the engine.
+- Other OS: no migrations, no new packages. Run `npm test` and `npm run build` in frontend. The engine download in desktop/build.py is Windows only.
+- Windows: server and screen tests pass; download (resumed), answers and shutdown tried with the real model; installer built (167 MB), not installed over the existing copy.
+
 ## 2027-01-01 - Lower message box on the Assistant page (Windows)
 
 - Changed: the message box sits near the bottom of the window (features/Assistant.jsx).

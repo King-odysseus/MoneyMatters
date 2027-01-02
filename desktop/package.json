@@ -27,6 +27,7 @@
     "extraResources": [
       { "from": "build/server", "to": "server" },
       { "from": "build/python", "to": "python" },
+      { "from": "build/llama", "to": "llama" },
       { "from": "reset-password.cmd", "to": "reset-password.cmd" }
     ],
     "win": {

@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Button, Card, CardBody, Input, cn } from "@heroui/react";
-import { del, put } from "../../api";
+import { del, get, put } from "../../api";
 import { useAuth } from "../../auth";
 import { Notice, greeting } from "../../components/ui";
 import { ErrorNote, SectionTitle, useCanWrite } from "./shared";
 import { ChatLog, Composer, useAssistantChat } from "./assistantChat";
+import { BuiltInModel } from "./BuiltInModel";
 import { confirmDialog } from "../../components/confirm";
 
 // Addresses of common services, to save typing them.
@@ -15,8 +16,9 @@ const PRESETS = [
   ["OpenAI", "https://api.openai.com/v1"],
 ];
 
-// Where an admin connects an OpenAI-compatible service. Without one the
-// built-in answers are used and nothing leaves the computer.
+// Where an admin picks the model: the one built into the app, or an
+// OpenAI-compatible service. Without either the built-in answers are used and
+// nothing leaves the computer.
 function AiModel({ current, onChange }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ base_url: "", model: "", api_key: "" });
@@ -24,6 +26,10 @@ function AiModel({ current, onChange }) {
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
+  const reload = useCallback(
+    () => get("/api/assistant/settings/").then(onChange).catch((e) => setError(e.message)),
+    [onChange],
+  );
 
   function edit() {
     setForm({ base_url: current.base_url ?? "", model: current.model ?? "", api_key: "" });
@@ -65,16 +71,19 @@ function AiModel({ current, onChange }) {
 
   return (
     <Card shadow="md" radius="lg">
-      <SectionTitle hint="Use any OpenAI-compatible service for fuller answers."
+      <SectionTitle hint="For fuller answers, and changes filled in for you to check."
         action={!open && (
           <Button size="sm" variant="flat" color="primary" radius="full" onPress={edit}>
-            {current.enabled ? "Change" : "Connect an AI model"}
+            {current.enabled && !current.builtin ? "Change"
+              : current.builtin_available ? "Connect another service" : "Connect an AI model"}
           </Button>
         )}>AI model</SectionTitle>
       <CardBody className="gap-3 px-5 pb-5">
         <p className="text-sm text-default-500">
-          {current.enabled ? `Connected to ${current.model} at ${current.host}.` : "Not connected. The built-in answers are used."}
+          {!current.enabled ? "No AI model yet. The built-in answers are used."
+            : current.builtin ? `Using ${current.model} on this computer.` : `Connected to ${current.model} at ${current.host}.`}
         </p>
+        {current.builtin_available && !open && <BuiltInModel inUse={Boolean(current.builtin)} onChange={reload} />}
         {open && (
           <>
             <div className="flex flex-wrap gap-2">
@@ -97,7 +106,7 @@ function AiModel({ current, onChange }) {
               <Button color="primary" radius="full" isLoading={busy} isDisabled={!form.base_url.trim() || !form.model.trim()}
                 onPress={save}>Save and test</Button>
               <Button variant="flat" radius="full" onPress={() => setOpen(false)}>Cancel</Button>
-              {current.enabled && <Button variant="light" color="danger" radius="full" onPress={remove}>Disconnect</Button>}
+              {current.enabled && !current.builtin && <Button variant="light" color="danger" radius="full" onPress={remove}>Disconnect</Button>}
             </div>
           </>
         )}
@@ -135,6 +144,11 @@ export function Assistant() {
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center">
           <h1 className="text-3xl font-bold tracking-tight">{greeting()}, {name}</h1>
           <p className="mt-2 text-default-500">What are we working on?</p>
+          {isAdmin && ai.data?.builtin_available && !ai.data.enabled && (
+            <Button variant="flat" color="primary" radius="full" className="mt-4" onPress={() => setShowModel(true)}>
+              Get the built-in AI model
+            </Button>
+          )}
         </div>
       )}
       <Composer chat={chat} canWrite={canWrite}
