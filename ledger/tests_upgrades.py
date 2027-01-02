@@ -21,6 +21,7 @@ from accounts.models import Household
 
 from . import ai, local_ai
 from .assistant_actions import read_reply
+from .attachments import read_attachment
 from .autopay import apply_auto_payments
 from .models import FeatureRecord, RecurringExpense, Transaction
 from .statements import read_text
@@ -250,7 +251,27 @@ class StandInModel(BaseHTTPRequestHandler):
         pass
 
 
-class AiModelTests(Base):
+class StreamingStandIn(StandInModel):
+    """Sends its answer a few letters at a time, as the built-in engine does."""
+    pieces = []
+    finished = True
+
+    def do_POST(self):
+        type(self).seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        for piece in self.pieces:
+            event = {"choices": [{"delta": {"content": piece}}]}
+            self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
+        if self.finished:
+            self.wfile.write(b"data: [DONE]\n\n")
+
+
+class StandInService(Base):
+    """Private AI settings, and a stand-in model listening at self.url."""
+    stand_in = StandInModel
+
     def setUp(self):
         super().setUp()
         folder = tempfile.TemporaryDirectory()
@@ -258,13 +279,14 @@ class AiModelTests(Base):
         override = override_settings(DATA_DIR=folder.name)
         override.enable()
         self.addCleanup(override.disable)
-        server = HTTPServer(("127.0.0.1", 0), StandInModel)
+        server = HTTPServer(("127.0.0.1", 0), self.stand_in)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         StandInModel.seen = []
         self.url = f"http://127.0.0.1:{server.server_port}/v1"
 
+class AiModelTests(StandInService):
     def connect(self, **fields):
         values = {"base_url": self.url, "model": "test-model", "api_key": "secret-key", **fields}
         return self.client.put("/api/assistant/settings/", values, format="json")
@@ -353,6 +375,70 @@ class AiModelTests(Base):
         shown = self.client.get("/api/assistant/settings/").json()
         self.assertTrue(shown["enabled"])
         self.assertNotIn("base_url", shown)
+
+
+class StreamedAnswerTests(StandInService):
+    stand_in = StreamingStandIn
+
+    def ask(self, pieces, finished=True, **body):
+        ai.save_settings({"base_url": self.url, "model": "test-model", "api_key": ""})
+        StreamingStandIn.pieces, StreamingStandIn.finished = pieces, finished
+        reply = self.client.post(
+            "/api/assistant/ask/", {"question": "spending", **body},
+            HTTP_ACCEPT="application/x-ndjson, application/json",
+            format="multipart" if "file" in body else "json")
+        self.assertEqual(reply["Content-Type"], "application/x-ndjson")
+        return [json.loads(line) for line in b"".join(reply.streaming_content).splitlines()]
+
+    def test_words_arrive_as_they_are_written_then_the_saved_turn(self):
+        lines = self.ask(["<thi", "nk>hm</think>You spent ", "nothing."])
+        self.assertEqual("".join(x.get("delta", "") for x in lines), "You spent nothing.")
+        turn = lines[-1]["turn"]
+        self.assertEqual(turn["answer"], "You spent nothing.")
+        saved = FeatureRecord.objects.get(kind=FeatureRecord.Kind.ASSISTANT)
+        self.assertEqual((turn["id"], saved.payload["answer"]), (saved.id, "You spent nothing."))
+        self.assertTrue(StreamingStandIn.seen[-1]["stream"])
+
+    def test_suggested_changes_become_forms_at_the_end(self):
+        action = '[{"type": "add_pot", "name": "Boat"}]'
+        turn = self.ask(["Here.\n```actions\n", action, "\n```"])[-1]["turn"]
+        self.assertEqual((turn["answer"], turn["actions"][0]["title"]), ("Here.", "Add a pot"))
+
+    def test_an_answer_cut_off_falls_back_to_the_built_in_one(self):
+        lines = self.ask(["You sp"], finished=False)
+        self.assertIn("Built-in answer: You have spent", lines[-1]["turn"]["answer"])
+
+    def test_a_cut_off_answer_about_a_file_is_not_kept(self):
+        lines = self.ask(["Th"], finished=False, file=SimpleUploadedFile("a.csv", b"a,b"))
+        self.assertIn("part way", lines[-1]["error"])
+        self.assertFalse(FeatureRecord.objects.filter(kind=FeatureRecord.Kind.ASSISTANT).exists())
+
+
+class TotalsTests(Base):
+    def test_columns_of_a_file_are_added_up_here(self):
+        content = (b"Date,Payee,Amount,Balance\n2027-01-01,Rent,\"-1,200.50\",900\n"
+                   b"2027-01-02,Pay,2000,2900\nTotal,,799.50,\n")
+        _name, text = read_attachment(SimpleUploadedFile("bank.csv", content))
+        self.assertIn("column 3 (Amount): 2 figures, total 799.50 "
+                      "(positive 2000, negative -1200.50)", text)
+        self.assertNotIn("(Balance):", text)
+        self.assertNotIn("(Date):", text)
+
+    def test_totals_cover_rows_too_many_to_send(self):
+        content = b"Item,Cost\n" + b"Thing,2\n" * 500
+        _name, text = read_attachment(SimpleUploadedFile("long.csv", content), 300)
+        self.assertIn("(Cost): 500 figures, total 1000", text)
+        self.assertIn("too long to include", text)
+
+    def test_the_built_in_model_is_sent_less(self):
+        self.tx(name="Shop", amount=Decimal("25.00"))
+        turns = [{"question": "q", "answer": "a" * 2000}] * 6
+        full, short = (ai.messages_for({"builtin": builtin}, self.household, "spending", turns)
+                       for builtin in (False, True))
+        self.assertLess(len(short), len(full))
+        self.assertLess(len(json.dumps(short)), len(json.dumps(full)) / 2)
+        self.assertIn("Last 3 months together: money in 0.00, spending and bills 25.00",
+                      short[0]["content"])
 
 
 class BuiltInModelTests(Base):

@@ -78,27 +78,27 @@ def _line(text):
     return " ".join(str(text or "").split())
 
 
-def records_text(household):
+def records_text(household, most=MAX_LISTED):
     """The names the model needs in order to point a change at the right record."""
     def listed(title, rows):
         return f"{title}: " + ("; ".join(rows) if rows else "none") + "."
 
     categories = categories_for(household)
     accounts = FeatureRecord.objects.filter(
-        household=household, kind=FeatureRecord.Kind.ACCOUNT)[:MAX_LISTED]
+        household=household, kind=FeatureRecord.Kind.ACCOUNT)[:most]
     return "\n".join([
         listed("Spending categories", categories["expense"]),
         listed("Income categories", categories["income"]),
         listed("Recurring bills", [
             f"{_line(b.name)} ({b.amount} {b.frequency}, {b.category}, due day {b.due_day or 'month end'})"
-            for b in RecurringExpense.objects.filter(household=household)[:MAX_LISTED]]),
+            for b in RecurringExpense.objects.filter(household=household)[:most]]),
         listed("Regular income", [
             f"{_line(i.name)} ({i.amount}, day {i.due_day or 'not set'})"
-            for i in RecurringIncome.objects.filter(household=household)[:MAX_LISTED]]),
+            for i in RecurringIncome.objects.filter(household=household)[:most]]),
         listed("Budgets", [f"{_line(b.category)} ({b.amount})"
-                           for b in Budget.objects.filter(household=household)[:MAX_LISTED]]),
+                           for b in Budget.objects.filter(household=household)[:most]]),
         listed("Pots", [f"{_line(p.name)} (goal {p.goal_amount or 'none'})"
-                        for p in Pot.objects.filter(household=household)[:MAX_LISTED]]),
+                        for p in Pot.objects.filter(household=household)[:most]]),
         listed("Accounts", [
             f"{_line(a.payload.get('name'))} ({'debt' if a.payload.get('side') == 'owe' else 'own'})"
             for a in accounts]),

@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button, Chip, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, Textarea, cn } from "@heroui/react";
-import { del, get, post } from "../../api";
+import { api, del, get, post } from "../../api";
 import { ErrorNote, useLoad } from "./shared";
 import { ProposedChange } from "./ProposedChange";
 import { confirmDialog } from "../../components/confirm";
@@ -42,6 +42,8 @@ export function useAssistantChat() {
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
+  // The question being answered, and as much of the answer as has arrived.
+  const [draft, setDraft] = useState(null);
   // Stays attached for follow-up questions until removed; the server keeps no copy.
   const [file, setFile] = useState(null);
 
@@ -58,13 +60,21 @@ export function useAssistantChat() {
         body.append("question", trimmed);
         body.append("file", file);
       }
-      const turn = await post("/api/assistant/ask/", body);
+      setDraft({ question: trimmed, file: file?.name, answer: "" });
+      setQuestion("");
+      const turn = await api("/api/assistant/ask/", {
+        method: "POST",
+        body,
+        onDelta: (words) => setDraft((d) => d && { ...d, answer: d.answer + words }),
+      });
       if (turn.actions?.length) proposals.set(turn.id, turn.actions);
       history.setData((turns) => [...turns, { id: turn.id, question: turn.question, answer: turn.answer, file: turn.file }]);
-      setQuestion("");
     } catch (e) {
       setSendError(e.message);
+      // Give the question back to try again, unless a new one has been typed.
+      setQuestion((now) => now || trimmed);
     } finally {
+      setDraft(null);
       setSending(false);
     }
   }
@@ -82,7 +92,7 @@ export function useAssistantChat() {
   }
 
   const started = sending || history.data?.length > 0;
-  return { ai, history, question, setQuestion, file, setFile, sending, sendError, send, clear, started };
+  return { ai, history, question, setQuestion, file, setFile, sending, sendError, draft, send, clear, started };
 }
 
 // A prompt written for another agent, ready to take elsewhere.
@@ -109,6 +119,13 @@ function PromptBlock({ text }) {
   );
 }
 
+// A half-written answer: suggested changes are raw data until the server turns
+// them into forms, and a prompt box may not be closed yet.
+function readable(text) {
+  const shown = text.replace(/```(actions|json)[\s\S]*$/, "").replace(/`{1,3}[a-z]*$/, "");
+  return (shown.split("```").length % 2 ? shown : `${shown}\n\`\`\``).trim();
+}
+
 // Fenced blocks in a reply become prompt boxes; every other line is plain text.
 function Reply({ text }) {
   return text.split(/```[a-z]*\n?([\s\S]*?)```/).map((part, i) =>
@@ -117,20 +134,28 @@ function Reply({ text }) {
 }
 
 export function ChatLog({ chat, canWrite, className }) {
-  const { ai, history, sending } = chat;
+  const { ai, history, sending, draft } = chat;
   // A long reply, or forms to check, must not be left below the fold.
   const log = useRef(null);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [history.data, sending]);
+  // Follow the words as they arrive, unless the person has scrolled up to read.
+  useEffect(() => {
+    const box = log.current;
+    if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 120) box.scrollTop = box.scrollHeight;
+  }, [draft?.answer]);
 
+  const answering = draft ? readable(draft.answer) : "";
   const messages = (history.data ?? []).flatMap((turn) => [
     { from: "you", text: turn.question, file: turn.file },
     { from: "assistant", text: turn.answer, id: turn.id, forms: proposals.get(turn.id) },
   ]);
+  if (draft) messages.push({ from: "you", text: draft.question, file: draft.file });
+  if (answering) messages.push({ from: "assistant", text: answering });
 
   return (
-    <div ref={log} role="log" className={cn("mm-scroll flex min-h-0 flex-col gap-3 overflow-y-auto py-2", className)}>
+    <div ref={log} role="log" aria-busy={sending} className={cn("mm-scroll flex min-h-0 flex-col gap-3 overflow-y-auto py-2", className)}>
       {messages.map((message, i) => (
         <Fragment key={message.id ? `${message.id}-${message.from}` : i}>
           <div className={`max-w-[85%] shrink-0 rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
@@ -145,7 +170,7 @@ export function ChatLog({ chat, canWrite, className }) {
         </Fragment>
       ))}
       {!history.data && !history.error && <p className="text-sm text-default-500">Loading earlier questions...</p>}
-      {sending && (
+      {sending && !answering && (
         <p className="text-sm text-default-500">
           {ai.data?.builtin ? "Thinking... on this computer this can take a minute or more." : "Thinking..."}
         </p>

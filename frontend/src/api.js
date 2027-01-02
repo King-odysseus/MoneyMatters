@@ -23,7 +23,29 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path, { method = "GET", body, params } = {}) {
+// A reply written as it goes: one JSON object a line, ending with the saved
+// {turn} or an {error}.
+async function readStream(res, onDelta) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    pending += decoder.decode(value, { stream: !done });
+    const lines = pending.split("\n");
+    pending = lines.pop();
+    for (const line of lines) {
+      const part = JSON.parse(line);
+      if (part.turn) return part.turn;
+      if (part.error) throw new ApiError(502, { detail: part.error });
+      if (part.delta) onDelta(part.delta);
+    }
+    if (done) throw new ApiError(502, { detail: "The answer was cut off. Ask again." });
+  }
+}
+
+// `onDelta` asks for a streamed reply; the server may still answer in one piece.
+export async function api(path, { method = "GET", body, params, onDelta } = {}) {
   let url = path;
   if (params) {
     const qs = new URLSearchParams(
@@ -31,7 +53,7 @@ export async function api(path, { method = "GET", body, params } = {}) {
     );
     if (qs.toString()) url += (url.includes("?") ? "&" : "?") + qs.toString();
   }
-  const headers = { Accept: "application/json" };
+  const headers = { Accept: onDelta ? "application/x-ndjson, application/json" : "application/json" };
   // Every unsafe method needs the CSRF cookie echoed back, even with no body
   // (sign-out posts empty). Skipping it makes Django reject the request 403.
   if (method !== "GET" && method !== "HEAD") {
@@ -55,6 +77,9 @@ export async function api(path, { method = "GET", body, params } = {}) {
     credentials: "same-origin",
   });
   if (res.status === 204) return null;
+  if (res.ok && res.headers.get("Content-Type")?.startsWith("application/x-ndjson")) {
+    return readStream(res, onDelta);
+  }
   let data = null;
   try {
     data = await res.json();

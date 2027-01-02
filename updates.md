@@ -1,5 +1,12 @@
 # Updates
 
+## 2027-01-02 - Faster, streamed assistant replies (Windows)
+
+- Changed: answers from a connected model appear as they are written (POST /api/assistant/ask/ streams NDJSON when asked to).
+- Changed: totals for the books and for attached spreadsheets and CSV files are worked out by the app and given to the model (ledger/ai.py, ledger/attachments.py). PDF and text files get no totals.
+- Changed: the built-in model is sent 3 months, 2 earlier turns and at most 12,000 characters of an attached file.
+- Other OS: no migrations, no new packages. Run `npm test` and `npm run build` in frontend. Rebuild the desktop app.
+
 ## 2027-01-02 - Built-in AI model (Windows)
 
 - Added: the installed app carries the llama.cpp engine; an admin downloads Qwen3.5 4B (2.7 GB) once from the Assistant page, and it then answers on this computer with no internet (ledger/local_ai.py, features/BuiltInModel.jsx, GET/POST/PUT/DELETE /api/assistant/builtin/). The engine starts with the app, stops after 10 minutes without a question (next question restarts it), and ends with the app.

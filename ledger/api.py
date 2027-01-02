@@ -5,17 +5,21 @@ Every queryset is scoped to the caller's household (from the session), so
 another household's object id 404s instead of leaking data. Writes follow
 the permission roles: VIEWERs are read-only, admin-only actions say so.
 """
+import json
+import logging
 import re
 import secrets
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
+from django.http import StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
+from rest_framework.utils.encoders import JSONEncoder
 from rest_framework.views import APIView
 
 from . import ai
@@ -43,6 +47,8 @@ from .serializers import (
     RecurringExpenseSerializer,
     TransactionSerializer,
 )
+
+logger = logging.getLogger(__name__)
 from .years import (ensure_month_open, ensure_open, fiscal_months, fiscal_year_of,
                     month_range, previous_month)
 
@@ -1080,45 +1086,89 @@ class AssistantAskView(APIView):
                                            "connect one on the Assistant page."},
                                 status=status.HTTP_400_BAD_REQUEST)
             try:
-                attached = read_attachment(upload)
+                attached = read_attachment(
+                    upload, *([ai.BUILTIN_FILE_TEXT] if config.get("builtin") else []))
             except AttachmentError as problem:
                 return Response({"detail": str(problem)}, status=status.HTTP_400_BAD_REQUEST)
-        answer = None
-        forms, proposed = [], ""
-        if config:
-            turns = [r.payload for r in FeatureRecord.objects.filter(
-                household=request.household, kind=FeatureRecord.Kind.ASSISTANT)
-                .order_by("-created_at", "-id")[:ai.HISTORY_TURNS]][::-1]
+        if not config:
+            turn = self._keep(request, question, answer_question(request.household, question))
+            return Response(turn, status=status.HTTP_201_CREATED)
+        turns = [r.payload for r in FeatureRecord.objects.filter(
+            household=request.household, kind=FeatureRecord.Kind.ASSISTANT)
+            .order_by("-created_at", "-id")[:ai.HISTORY_TURNS]][::-1]
+        messages = ai.messages_for(config, request.household, question, turns, attached)
+        if "application/x-ndjson" in request.headers.get("Accept", ""):
+            response = StreamingHttpResponse(
+                self._stream(request, config, question, messages, attached,
+                             timezone.get_current_timezone()),
+                content_type="application/x-ndjson", status=status.HTTP_201_CREATED)
+            response["Cache-Control"] = "no-cache"
+            return response
+        try:
+            turn = self._keep_reply(request, question, ai.chat(config, messages), attached)
+        except ai.AiError as problem:
+            if attached:
+                # The built-in answers cannot read files; keep the question to retry.
+                return Response({"detail": str(problem)}, status=status.HTTP_502_BAD_GATEWAY)
+            turn = self._keep_instead(request, question, problem)
+        return Response(turn, status=status.HTTP_201_CREATED)
+
+    def _stream(self, request, config, question, messages, attached, zone):
+        """One JSON object a line: {"delta"} while the model writes, then the
+        saved {"turn"} or an {"error"}."""
+        def line(value):
+            return json.dumps(value, cls=JSONEncoder) + "\n"
+
+        # Sent at once, so the browser is not left waiting while the model reads.
+        yield line({"delta": ""})
+        try:
             try:
-                answer, forms, proposed = read_reply(
-                    request.household,
-                    ai.ask(config, request.household, question, turns, attached))
+                for kind, text in ai.stream_chat(config, messages):
+                    if kind == "delta":
+                        yield line({"delta": text})
+                        continue
+                    # The middleware that set the person's time zone has finished.
+                    with timezone.override(zone):
+                        turn = self._keep_reply(request, question, text, attached)
             except ai.AiError as problem:
                 if attached:
-                    # The built-in answers cannot read files; keep the question to retry.
-                    return Response({"detail": str(problem)}, status=status.HTTP_502_BAD_GATEWAY)
-                # Still answer, and say why the model did not.
-                answer = (f"{problem}\n\nBuilt-in answer: "
+                    yield line({"error": str(problem)})
+                    return
+                with timezone.override(zone):
+                    turn = self._keep_instead(request, question, problem)
+            yield line({"turn": turn})
+        except Exception:
+            # Too late for an error page: the reply has already begun.
+            logger.exception("The assistant's answer could not be finished")
+            yield line({"error": "The answer could not be finished. Ask again."})
+
+    def _keep_reply(self, request, question, reply, attached):
+        answer, forms, proposed = read_reply(request.household, reply)
+        return self._keep(request, question, answer, forms, proposed, attached)
+
+    def _keep_instead(self, request, question, problem):
+        """Still answer, and say why the model did not."""
+        return self._keep(request, question, f"{problem}\n\nBuilt-in answer: "
                           f"{answer_question(request.household, question)}")
-        if answer is None:
-            answer = answer_question(request.household, question)
+
+    def _keep(self, request, question, answer, forms=(), proposed="", attached=None):
+        extra = {"file": attached[0]} if attached else {}
         record = FeatureRecord.objects.create(
             household=request.household,
             kind=FeatureRecord.Kind.ASSISTANT,
             payload={"question": question, "answer": answer,
-                     **({"proposed": proposed} if proposed else {}),
-                     **({"file": attached[0]} if attached else {})},
+                     **({"proposed": proposed} if proposed else {}), **extra},
             created_by=request.user,
         )
-        return Response({
+        return {
             "id": record.id,
             "question": question,
             "answer": answer,
-            **({"file": attached[0]} if attached else {}),
+            **extra,
             # Forms to check and save; not kept, so an old one is never saved twice.
-            "actions": forms,
+            "actions": list(forms),
             "created_at": record.created_at,
-        }, status=status.HTTP_201_CREATED)
+        }
 
 
 class YearEndCloseView(APIView):
